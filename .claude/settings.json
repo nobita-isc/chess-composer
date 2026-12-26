@@ -2,7 +2,7 @@
   "includeCoAuthoredBy": false,
   "statusLine": {
     "type": "command",
-    "command": "node .claude/statusline.cjs",
+    "command": "node \"${CLAUDE_PROJECT_DIR:-.}/.claude/statusline.cjs\"",
     "padding": 0
   },
   "hooks": {
@@ -60,7 +60,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/usage-context-awareness.cjs",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/usage-context-awareness.cjs\"",
             "timeout": 30
           },
           {
@@ -94,7 +94,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/scout-block.cjs"
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/scout-block.cjs\""
           },
           {
             "type": "command",
@@ -138,7 +138,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/post-edit-simplify-reminder.cjs"
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-edit-simplify-reminder.cjs\""
           }
         ]
       },
@@ -147,7 +147,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/usage-context-awareness.cjs",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/usage-context-awareness.cjs\"",
             "timeout": 10
           }
         ]
