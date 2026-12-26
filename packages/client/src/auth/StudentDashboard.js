@@ -6,6 +6,7 @@
 import { authManager } from './AuthManager.js';
 import { openExercisePuzzleViewer } from '../exercises/ExercisePuzzleViewer.js';
 import { renderStudentCourses } from '../lessons/student-courses-page.js';
+import { renderAnalysisPage } from '../analysis/analysis-page.js';
 
 const STATUS_LABELS = {
   'assigned': 'Assigned',
@@ -48,6 +49,10 @@ export function renderStudentDashboard(container, apiClient, { initialTab = 'exe
           <button class="sidebar-nav-item student-nav-item ${activeTab === 'performance' ? 'active' : ''}" data-tab="performance" title="Performance">
             <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
             <span class="sidebar-label">Performance</span>
+          </button>
+          <button class="sidebar-nav-item student-nav-item ${activeTab === 'analysis' ? 'active' : ''}" data-tab="analysis" title="Game Analysis">
+            <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            <span class="sidebar-label">Analysis</span>
           </button>
         </nav>
         <div class="sidebar-footer">
@@ -105,8 +110,9 @@ export function renderStudentDashboard(container, apiClient, { initialTab = 'exe
   container.querySelectorAll('[data-tab]').forEach(btn => {
     btn.addEventListener('click', () => {
       const tab = btn.dataset.tab;
-      if (tab === 'exercises' || tab === 'performance' || tab === 'courses') {
-        const newHash = tab === 'performance' ? '/performance' : tab === 'courses' ? '/courses' : '/my-exercises';
+      if (['exercises', 'performance', 'courses', 'analysis'].includes(tab)) {
+        const hashByTab = { performance: '/performance', courses: '/courses', analysis: '/analysis', exercises: '/my-exercises' };
+        const newHash = hashByTab[tab];
         if (window.location.hash !== `#${newHash}`) {
           window.location.hash = newHash;
         }
@@ -115,6 +121,7 @@ export function renderStudentDashboard(container, apiClient, { initialTab = 'exe
   });
 
   const contentEl = container.querySelector('#dashboard-content');
+  let pageCleanup = null;
 
   async function renderTab() {
     contentEl.innerHTML = '<div class="loading-cell">Loading...</div>';
@@ -126,6 +133,8 @@ export function renderStudentDashboard(container, apiClient, { initialTab = 'exe
         await renderStudentCourses(contentEl, apiClient);
       } else if (activeTab === 'performance') {
         await renderPerformanceTab();
+      } else if (activeTab === 'analysis') {
+        pageCleanup = renderAnalysisPage(contentEl, apiClient);
       }
     } catch (error) {
       contentEl.innerHTML = `<div class="error-message">Failed to load data: ${escapeHtml(error.message)}</div>`;
@@ -353,6 +362,7 @@ export function renderStudentDashboard(container, apiClient, { initialTab = 'exe
   renderTab();
 
   return () => {
+    if (pageCleanup) { try { pageCleanup(); } catch { /* ignore */ } pageCleanup = null; }
     container.innerHTML = '';
   };
 }

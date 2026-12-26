@@ -14,7 +14,8 @@ const SIDEBAR_MAP = {
   exercises: 'exercises-btn',
   reports: 'admin-btn',
   users: 'users-btn',
-  videos: 'nav-videos'
+  videos: 'nav-videos',
+  analysis: 'nav-analysis'
 }
 
 export function updateSidebarActive(routeName) {
@@ -42,9 +43,15 @@ export function studentGuard() {
   return authManager.isStudent() ? true : ADMIN_DEFAULT_PATH
 }
 
-export function createAdminRoutes({ renderGenerate, renderExercises, renderReports, renderUsers, renderCourses, renderVideos }) {
+export function createAdminRoutes({ renderGenerate, renderExercises, renderReports, renderUsers, renderCourses, renderVideos, renderAnalysis }) {
   const guards = [authGuard, adminGuard]
   return [
+    {
+      path: '/analysis',
+      name: 'analysis',
+      render: renderAnalysis,
+      guards
+    },
     {
       path: '/generate',
       name: 'generate',
@@ -84,13 +91,19 @@ export function createAdminRoutes({ renderGenerate, renderExercises, renderRepor
   ]
 }
 
-export function createStudentRoutes({ renderMyExercises, renderPerformance, renderCourses }) {
+export function createStudentRoutes({ renderMyExercises, renderPerformance, renderCourses, renderAnalysis }) {
   const guards = [authGuard, studentGuard]
   return [
     {
       path: '/my-exercises',
       name: 'my-exercises',
       render: renderMyExercises,
+      guards
+    },
+    {
+      path: '/analysis',
+      name: 'analysis',
+      render: renderAnalysis,
       guards
     },
     {

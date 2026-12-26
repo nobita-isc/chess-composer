@@ -631,6 +631,60 @@ export class ApiClient {
     const response = await this.delete(`/users/${id}`);
     return response;
   }
+
+  // ==================== Game Analysis API ====================
+
+  /** List the current user's game analyses (summaries; admins see all). */
+  async listGameAnalyses(params = {}) {
+    return (await this.get('/game-analyses', params)).data
+  }
+
+  /** Get one game analysis (full row incl. pgn + analysis_json). */
+  async getGameAnalysis(id) {
+    return (await this.get(`/game-analyses/${id}`)).data
+  }
+
+  /** Create game record(s) from pasted PGN text (single or multi-game). */
+  async createGameAnalyses(pgn) {
+    return (await this.post('/game-analyses', { pgn })).data
+  }
+
+  /** Persist computed analysis: { analysis, accuracyWhite, accuracyBlack, engine, depth }. */
+  async saveGameAnalysis(id, payload) {
+    return (await this.put(`/game-analyses/${id}/analysis`, payload)).data
+  }
+
+  /** Delete a game analysis by id. */
+  async deleteGameAnalysis(id) {
+    return this.delete(`/game-analyses/${id}`)
+  }
+
+  /** Upload one or more .pgn files (XHR for progress reporting). */
+  uploadPgnFiles(files, onProgress) {
+    return new Promise((resolve, reject) => {
+      const formData = new FormData()
+      for (const f of files) formData.append('file', f)
+
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', `${this.baseUrl}/game-analyses/upload`)
+      const token = this._authManager?.getAccessToken()
+      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+      if (onProgress) {
+        xhr.upload.addEventListener('progress', (e) => {
+          if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100))
+        })
+      }
+      xhr.onload = () => {
+        try {
+          const data = JSON.parse(xhr.responseText)
+          if (xhr.status >= 200 && xhr.status < 300) resolve(data.data || data)
+          else reject(new Error(data.error || `Upload failed (${xhr.status})`))
+        } catch { reject(new Error('Invalid server response')) }
+      }
+      xhr.onerror = () => reject(new Error('Network error during upload'))
+      xhr.send(formData)
+    })
+  }
 }
 
 // Singleton instance
