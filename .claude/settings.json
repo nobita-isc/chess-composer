@@ -12,10 +12,6 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/session-init.cjs"
-          },
-          {
-            "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-init.cjs\""
           },
           {
@@ -32,19 +28,6 @@
     ],
     "SubagentStart": [
       {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node .claude/hooks/subagent-init.cjs"
-          },
-          {
-            "type": "command",
-            "command": "node .claude/hooks/team-context-inject.cjs"
-          }
-        ]
-      },
-      {
         "hooks": [
           {
             "type": "command",
@@ -58,15 +41,6 @@
       }
     ],
     "SubagentStop": [
-      {
-        "matcher": "Plan",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node .claude/hooks/cook-after-plan-reminder.cjs"
-          }
-        ]
-      },
       {
         "hooks": [
           {
@@ -84,10 +58,6 @@
     "UserPromptSubmit": [
       {
         "hooks": [
-          {
-            "type": "command",
-            "command": "node .claude/hooks/dev-rules-reminder.cjs"
-          },
           {
             "type": "command",
             "command": "node .claude/hooks/usage-context-awareness.cjs",
@@ -115,10 +85,6 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/descriptive-name.cjs"
-          },
-          {
-            "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/descriptive-name.cjs\""
           }
         ]
@@ -129,10 +95,6 @@
           {
             "type": "command",
             "command": "node .claude/hooks/scout-block.cjs"
-          },
-          {
-            "type": "command",
-            "command": "node .claude/hooks/privacy-block.cjs"
           },
           {
             "type": "command",
