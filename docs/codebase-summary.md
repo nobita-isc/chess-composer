@@ -1,8 +1,8 @@
 # Codebase Summary
 
-Chess Composer is a **monorepo** with 2 npm workspaces (client & server), ~15K LOC total. Client is Vanilla JS SPA (Vite). Server is Node.js REST API (Hono). Both share chess.js dependency.
+Chess Composer is a **monorepo** with 2 npm workspaces (client & server), ~16K LOC total. Client is Vanilla JS SPA (Vite). Server is Node.js REST API (Hono). Both share chess.js dependency.
 
-**Last Updated**: 2026-05-04 (includes video library, markdown lesson descriptions, lesson preview, manual save)
+**Last Updated**: 2026-06-28 (includes game analysis with client-side Stockfish WASM engine)
 
 ## Directory Structure
 
@@ -52,7 +52,7 @@ chess_composer/
 └── README.md                    # Project overview
 ```
 
-## Client Architecture (~12,378 LOC, 34 files)
+## Client Architecture (~13,000+ LOC, 40+ files)
 
 ### Entry Point: `src/index.js` (211 LOC)
 - Role-based routing dispatcher
@@ -164,6 +164,30 @@ Chess lessons platform — 3-pane workspace for course/lesson/content CRUD, inli
 - **staticBoard.js** - Non-interactive board display
 - **validation/PuzzleValidator.js** - Input validation
 
+### Analysis Module: `src/analysis/` (~5-6 files, ~1,500+ LOC)
+
+Client-side Stockfish WASM engine + analysis pipeline for game PGN analysis.
+
+**Key components (2026-06-28)**
+- **stockfish-engine.js** (~150 LOC) - Async UCI wrapper for Stockfish WASM Web Worker
+  - `init()`, `analyze(fen, depth)`, `setOption()`, `stop()`, `quit()`
+  - Event-driven (resolves on `bestmove`), command queueing, single analysis at a time
+- **game-analysis-pipeline.js** (~200 LOC) - Sequential batch analysis orchestrator
+  - Iterates games & positions, calls engine, tracks progress, cancelable
+- **move-classifier.js** (~250 LOC) - Chess.com-style 10-category classification
+  - Lichess win% formula: `Win% = 50 + 50·(2/(1+exp(-0.00368208·cp)) − 1)`
+  - Accuracy%: `103.1668·exp(-0.04354·ΔWin%) − 3.1669`
+  - Categories: Brilliant/Great/Best/Excellent/Good/Book/Inaccuracy/Mistake/Miss/Blunder
+- **key-moments-detector.js** (~100 LOC) - Identifies critical positions & eval swings
+- **game-review-ui.js** (~400 LOC) - Chess.com-like review interface
+  - Chessground board + best-move arrow, classified move list, win% eval graph, accuracy panel, keyboard nav
+
+**Architecture**
+- Stockfish vendored to `packages/client/public/stockfish/` (lite, single-threaded, ~7MB WASM)
+- Web Worker spawned by stockfish-engine.js (no UI blocking)
+- One shared engine instance for batch analysis (sequential queue)
+- Configurable depth (14-16), configurable MultiPV for top-N moves
+
 ### Reports Module: `src/reports/` (3 files)
 - **AdminPanel.js** (678 LOC) - Admin dashboard
   - Could split: StatsPanel, ReportsList, UserManagement
@@ -174,7 +198,7 @@ Chess lessons platform — 3-pane workspace for course/lesson/content CRUD, inli
 - **GenerateView.js** (~683 LOC) - Puzzle generation UI
   - Could split: ThemeSelector, FilterPanel, PuzzleGrid, GenerateButton
 
-## Server Architecture (~5,200 LOC, 33 files)
+## Server Architecture (~5,400+ LOC, 35+ files)
 
 ### Entry Point: `src/index.js` (126 LOC)
 - Hono app initialization
@@ -207,7 +231,7 @@ Chess lessons platform — 3-pane workspace for course/lesson/content CRUD, inli
 - Rating range filtering
 - Caching of generated sets
 
-**11 Migrations** (`migrations/001-011.js`)
+**12 Migrations** (`migrations/001-013.js`)
 - 001: Add source field to puzzles
 - 002: Add exercise tables
 - 003: Add puzzle_results table
@@ -219,13 +243,22 @@ Chess lessons platform — 3-pane workspace for course/lesson/content CRUD, inli
 - 009: puzzle_challenges column on lesson_content (multi-puzzle JSON array)
 - 010: Add avg_rating column (if used by grading)
 - 011: Add description column on lesson_content (rich markdown descriptions)
+- 012: Add videos table (video library)
+- 013: Add game_analyses table (game analysis with cached engine results)
 
 ### Auth Module: `src/auth/` (1 file)
 - **AuthService.js** - JWT generation/verification, bcrypt hashing
   - Access token: 15min, refresh token: 7d
   - Password: 10-round bcrypt
 
-### Routes Module: `src/routes/` (11 files, ~1,400 LOC)
+### Analysis Module: `src/analysis/` (2 files, ~150 LOC)
+
+Server-side support for game analysis (dumb storage, client does engine work).
+
+- **game-analysis-repository.js** (~100 LOC) - CRUD for game_analyses table, ownership scoping
+- **pgn-header-parser.js** (~50 LOC) - Split multi-game PGN, extract headers (white, black, result, ECO) via chess.js
+
+### Routes Module: `src/routes/` (12 files, ~1,500+ LOC)
 Each route module registers endpoints for a domain.
 
 **auth.js** - POST /api/auth/login, /refresh, /me
@@ -239,6 +272,7 @@ Each route module registers endpoints for a domain.
 **lichess.js** - Proxy Lichess API (reference puzzles)
 **courses.js** - CRUD courses, lessons; GET /api/courses, /api/courses/:id, assignments
 **lesson-content.js** - CRUD lesson_content items; file upload (video/PDF 100MB max); XP lookup
+**game-analyses.js** - CRUD game analyses; PGN paste/upload (single or multi-game); analysis caching
 
 ### Middleware: `src/middleware/` (2 files)
 - **authMiddleware.js** - JWT verification, token refresh
@@ -433,6 +467,26 @@ videos (
   uploaded_at TEXT,
   uploaded_by TEXT         -- admin user ID
 )
+
+-- Game analysis (2026-06-28)
+game_analyses (
+  id TEXT PRIMARY KEY,
+  owner_user_id TEXT,      -- Student or admin owner
+  title TEXT,              -- From PGN headers (e.g., "White vs Black")
+  white TEXT,              -- Player name
+  black TEXT,
+  result TEXT,             -- '1-0', '0-1', '1/2-1/2'
+  eco TEXT,                -- ECO code
+  pgn TEXT NOT NULL,       -- Full PGN with all moves/comments
+  status TEXT DEFAULT 'pending',  -- 'pending' | 'analyzing' | 'done'
+  engine TEXT,             -- Stockfish version
+  depth INTEGER,           -- Analysis depth (14-16 typical)
+  accuracy_white REAL,     -- Accuracy percentage 0-100
+  accuracy_black REAL,
+  analysis_json TEXT,      -- Per-move classifications, eval, key moments
+  created_at TEXT,
+  updated_at TEXT
+)
 ```
 
 ## Build Pipeline
@@ -527,9 +581,22 @@ videos (
 - Memory footprint: ~500MB (theme index + in-memory cache)
 - Inline grading: instant (no server roundtrip until save)
 
-## Recent Changes (2026-05-04)
+## Recent Changes (2026-06-28)
 
-**New: Video Library, Markdown Descriptions, Lesson Preview**
+**New: Game Analysis with Client-Side Stockfish WASM Engine**
+- stockfish-engine.js: Async UCI wrapper for Stockfish WASM Web Worker
+- game-analysis-pipeline.js: Sequential batch analysis orchestrator
+- move-classifier.js: Chess.com-style 10-category classification with Lichess math
+- key-moments-detector.js: Critical position & eval swing detection
+- game-review-ui.js: Chess.com-like review interface (board + eval graph + summary)
+- pgn-header-parser.js (server): Split multi-game PGN, extract headers
+- game-analysis-repository.js (server): CRUD for game_analyses table with ownership scoping
+- /api/game-analyses routes: POST (paste/upload PGN), GET (list/detail), PUT (persist analysis), DELETE
+- Migration 013: game_analyses table with owner_user_id, title, white, black, result, eco, pgn, status, engine, depth, accuracy_white, accuracy_black, analysis_json
+- Stockfish vendor: Lite single-threaded WASM bundled to packages/client/public/stockfish/
+- scripts/fetch-stockfish.mjs: One-shot vendor script with CDN fallback
+
+**Previous (2026-05-04): Video Library, Markdown Descriptions, Lesson Preview**
 - video-library-page.js (admin): upload mp4/webm/mov (max 500MB), folder organization, copy URL, search
 - /api/videos/* routes: admin-only CRUD for library management
 - shared/video-url-resolver.js: auto-detect YouTube embeds (iframe) vs. raw video (`<video>` tag)

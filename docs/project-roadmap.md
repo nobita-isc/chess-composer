@@ -1,17 +1,17 @@
 # Development Roadmap
 
-Chess Composer tracks progress through defined phases. Current status: **Phase 5 complete, Phase 6 complete, Phase 6b (Lessons Platform) complete, Phase 6c (Rich Content Descriptions) complete, Phase 6d (Course Management UX Overhaul) complete**.
+Chess Composer tracks progress through defined phases. Current status: **Phase 5 complete, Phase 6 complete, Phase 6b (Lessons Platform) complete, Phase 6c (Rich Content Descriptions) complete, Phase 6d (Course Management UX Overhaul) complete, Phase 6e (Game Analysis) complete**.
 
-**Latest Updates (2026-05-03)**
-- Course Management UX Overhaul: 3-pane workspace (Courses | Lessons | Editor)
-- Breadcrumb navigation: context-aware path display
-- Inline editors: lesson title/description, content URLs with debounced auto-save
-- Editable video URLs: now updatable field (was immutable)
-- Selection persistence: URL hash + localStorage for state recovery
-- Pane splitter utility: extracted to shared/pane-splitter.js
-- Scroll restoration: persists position after puzzle composer round-trips
-- New modules: 12 pane/editor files + 3 shared utilities
-- Deleted: lesson-content-editor.js (refactored into pane structure)
+**Latest Updates (2026-06-28)**
+- Game Analysis: Client-side Stockfish WASM engine for PGN game analysis
+- Move classification: Chess.com-style 10-category system (Brilliant/Great/Best/Excellent/Good/Book/Inaccuracy/Mistake/Miss/Blunder)
+- Lichess math: Win% formula + accuracy% calculation
+- Batch analysis: Sequential queue, one shared engine, configurable depth (14-16)
+- Review UI: Chess.com-like board, eval graph, key moments, accuracy summary, keyboard nav
+- Database: game_analyses table (migration 013) with owner-scoped access
+- API: /api/game-analyses for paste/upload/analysis CRUD
+- Stockfish vendor: Lite single-threaded WASM to packages/client/public/stockfish/
+- Server role: Dumb storage only (chess.js PGN parsing); all analysis client-side
 
 ## Phase Overview
 
@@ -25,7 +25,8 @@ Chess Composer tracks progress through defined phases. Current status: **Phase 5
 | 6 | Performance & UX | ✅ Complete | 100% | 2026-03-28 | UI modernization, inline grading, bug fixes |
 | 6b | Chess Lessons Platform | ✅ Complete | 100% | 2026-03-28 | Courses, puzzle composer redesign, gamification |
 | 6c | Rich Content Descriptions | ✅ Complete | 100% | 2026-04-12 | Markdown descriptions, download learning materials, UX polish |
-| **6d** | **Course Management UX Overhaul** | **✅ Complete** | **100%** | **2026-05-03** | **3-pane workspace, inline editors, selection persistence** |
+| 6d | Course Management UX Overhaul | ✅ Complete | 100% | 2026-05-03 | 3-pane workspace, inline editors, selection persistence |
+| **6e** | **Game Analysis (Stockfish WASM)** | **✅ Complete** | **100%** | **2026-06-28** | **Client-side engine, PGN analysis, move classification, replay UI** |
 | 7 | Deployment | 📋 Planned | 0% | 2026-05-31 | Docker, CI/CD, hosting |
 
 ## Phase 1: Foundation & Setup ✅ COMPLETE
@@ -333,6 +334,52 @@ Chess Composer tracks progress through defined phases. Current status: **Phase 5
 
 ---
 
+## Phase 6e: Game Analysis (Stockfish WASM) ✅ COMPLETE
+
+**Completed**: 2026-06-28
+
+### Objectives
+- ✅ Client-side Stockfish WASM engine (Web Worker, no server CPU)
+- ✅ Async UCI wrapper with command queueing
+- ✅ Sequential batch analysis with configurable depth
+- ✅ Chess.com-style move classification (10 categories)
+- ✅ Lichess win% loss math + accuracy% calculation
+- ✅ Key moments detection (critical positions, eval swings)
+- ✅ Game review UI (board, eval graph, move list, summary)
+- ✅ PGN upload/paste (single or multi-game, split on `[Event]`)
+- ✅ Database persistence (migration 013: game_analyses table)
+- ✅ Owner-scoped access (admin sees all, students see own)
+
+### Deliverables
+- ✅ `packages/client/src/analysis/` (6 modules: engine wrapper, pipeline, classifier, moments, UI)
+- ✅ `packages/server/src/analysis/` (2 modules: repository, PGN parser)
+- ✅ `packages/client/public/stockfish/` (vendored lite WASM engine)
+- ✅ `scripts/fetch-stockfish.mjs` (one-shot vendor script with CDN fallback)
+- ✅ `server/src/routes/game-analyses.js` (6 endpoints: POST /, POST /upload, GET /, GET /:id, PUT /:id/analysis, DELETE /:id)
+- ✅ Migration 013: game_analyses table + indices (owner_user_id, created_at)
+
+### Architecture Decisions
+- **Client-side engine only**: Stockfish WASM in Web Worker, zero server CPU cost
+- **Server is dumb storage**: No engine on server, just PGN + metadata + cached analysis JSON
+- **Batch analysis**: Sequential queue (one shared engine instance), progress bar, cancelable
+- **Stockfish vendor**: Lite single-threaded (~7MB WASM) bundled to public/stockfish/; CDN fallback
+- **Multi-game support**: Split PGN on `[Event]` boundaries; each becomes separate record
+- **Access control**: Ownership scoped (owner_user_id); admins see all, students see only own
+
+### Key Data Model
+- **game_analyses**: id, owner_user_id, title, white, black, result, ECO, pgn, status, engine, depth, accuracy_white, accuracy_black, analysis_json, created_at, updated_at
+- **analysis_json**: Per-move classifications, eval (in centipawns), key moments, lines, accuracy metrics
+- **Classification**: Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss, Blunder
+
+### Metrics
+- ✅ Engine analysis resolves with legal bestMove + numeric eval (no CDN dependency)
+- ✅ Batch analysis supports configurable depth (14-16 default)
+- ✅ Multi-PV (top-N moves) supported
+- ✅ Owner-scoped security enforced at repository layer
+- ✅ Works in dev (npm run dev) and built PWA (offline capable)
+
+---
+
 ## Phase 7: Deployment 📋 PLANNED
 
 **Target**: 2026-04-30 | **Current**: 0% started
@@ -412,11 +459,13 @@ Phase 1 ✅
     │       │       ├─→ Phase 4 ✅
     │       │       │       ├─→ Phase 5 ✅
     │       │       │       │       ├─→ Phase 6 ✅
-    │       │       │       │       └─→ Phase 6b ✅ (Lessons Platform)
-    │       │       │       │               └─→ Phase 6c ✅ (Content Descriptions)
-    │       │       │       │                       └─→ Phase 6d ✅ (Course Management UX)
-    │       │       │       │                               └─→ Phase 7 📋
-    │       │       │       │                                   └─→ Phase 8 (future)
+    │       │       │       │       ├─→ Phase 6b ✅ (Lessons Platform)
+    │       │       │       │       │   └─→ Phase 6c ✅ (Content Descriptions)
+    │       │       │       │       │       └─→ Phase 6d ✅ (Course Management UX)
+    │       │       │       │       │
+    │       │       │       │       └─→ Phase 6e ✅ (Game Analysis)
+    │       │       │       │               └─→ Phase 7 📋
+    │       │       │       │                   └─→ Phase 8 (future)
 ```
 
 No blocking dependencies. Each phase builds on previous.
@@ -452,6 +501,7 @@ No blocking dependencies. Each phase builds on previous.
 2026-03-28: Phase 6b ✅ Chess Lessons Platform
 2026-04-12: Phase 6c ✅ Rich Content Descriptions
 2026-05-03: Phase 6d ✅ Course Management UX Overhaul
+2026-06-28: Phase 6e ✅ Game Analysis (Stockfish WASM)
 2026-05-31: Phase 7  📋 Deployment
 2026-07-31: Phase 8  📋 Mobile App (future)
 2026-12-31: Phase 9  📋 Advanced Features (future)

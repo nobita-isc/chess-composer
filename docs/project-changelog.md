@@ -8,6 +8,42 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/) conventio
 
 ## Unreleased
 
+## [2026-06-28] — Game Analysis: Client-Side Stockfish WASM Engine
+
+### Added
+- **Game Analysis feature**: Upload/paste PGN games (single or multi-game), analyze with client-side Stockfish WASM engine
+- **Stockfish WASM Web Worker** (`packages/client/public/stockfish/`): Bundled lite single-threaded engine (no COOP/COEP headers needed); CDN fallback via `scripts/fetch-stockfish.mjs`
+- **Engine wrapper** (`packages/client/src/analysis/stockfish-engine.js`): Async UCI interface with command queueing
+- **Analysis pipeline** (`packages/client/src/analysis/`): Sequential batch analysis, configurable depth (14-16 default), cancelable
+- **Move classification** (chess.com-style): 10 categories (Brilliant/Great/Best/Excellent/Good/Book/Inaccuracy/Mistake/Miss/Blunder) based on Lichess win% loss math
+- **Key moments detection**: Flags critical positions, eval swings, surprising moves
+- **Game review UI** (chess.com-like): Chessground board with best-move arrow, classified move list, win% eval graph with key-moment markers, accuracy/summary panel, keyboard navigation
+- **Batch multi-game analysis**: Sequential queue, one shared engine, per-game progress
+- **Database table** (migration 013): `game_analyses` — owner-scoped storage for games + cached analysis
+- **API endpoints** (`/api/game-analyses`): POST (paste/upload PGN), GET (list, detail), PUT /analysis (persist results), DELETE
+
+### Technical Details
+- **Server role**: Dumb storage only — PGN parsing (chess.js), no engine on server
+- **Client role**: All analysis CPU-bound via Stockfish WASM in Web Worker
+- **Access control**: Admin sees all games, students see only own (owner_user_id scoped)
+- **Data model**: PGN + headers (white, black, result, ECO, title) + analysis JSON (per-move classification, eval, accuracy %)
+- **Architecture files**: analysis-pipeline.js, move-classifier.js, key-moments-detector.js, game-review-ui.js, game-analysis-repository.js, pgn-header-parser.js
+
+### Files Added
+- `packages/client/src/analysis/` — Engine wrapper, pipeline, classifier, moments, UI components
+- `packages/server/src/analysis/` — Repository, PGN parser
+- `packages/client/public/stockfish/` — Vendored Stockfish WASM + JS loader
+- `scripts/fetch-stockfish.mjs` — One-shot vendor script (CDN fallback)
+- `packages/server/src/routes/game-analyses.js` — API routes
+- Migration 013: `game_analyses` table + indices
+
+### Security
+- PGN size validation (1–2 MB text, 5 MB file), game count cap per upload
+- Filename sanitization on file upload
+- Strict ownership scoping (owner_user_id), no data leakage
+
+---
+
 ## [2026-05-04] — Video Library, Markdown Descriptions, Lesson Preview
 
 ### Added

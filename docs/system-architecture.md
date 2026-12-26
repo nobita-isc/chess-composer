@@ -242,7 +242,7 @@ Response formatting
 Client
 ```
 
-### Route Modules (11 total)
+### Route Modules (12 total)
 
 | Module | Endpoints | Methods | Status |
 |--------|-----------|---------|--------|
@@ -257,7 +257,8 @@ Client
 | lichess.js | /api/lichess/... | GET (proxy) | ✅ |
 | courses.js | /api/courses/*, /api/courses/:id/lessons, assignments | CRUD + course preview | ✅ |
 | lesson-content.js | /api/lessons/:id/content, /api/content/*, file upload (100MB), learning materials | CRUD + POST upload | ✅ |
-| videos.js | /api/videos/* (list, upload, delete, search) | CRUD | ✅ New |
+| videos.js | /api/videos/* (list, upload, delete, search) | CRUD | ✅ |
+| game-analyses.js | /api/game-analyses/* (PGN paste/upload, analysis CRUD) | CRUD + POST upload | ✅ New |
 
 ### Service Layer Example
 
@@ -731,6 +732,104 @@ Student: lesson-player.js loads content
 ```
 
 **Key Pattern**: `safe-markdown.js` centralizes markdown rendering to prevent XSS across all components. All user markdown → `safeMarkdown()` → HTML.
+
+### Game Analysis Flow (Client-Side WASM Engine)
+
+```
+Upload/Paste PGN ─► Server stores record (header parsing, status='pending')
+   │
+   ├─ GET /api/game-analyses/:id (full PGN text)
+   │
+   ▼
+Client: Stockfish WASM Worker (packages/client/public/stockfish/stockfish.js)
+   │
+   ├─ stockfish-engine.js: async UCI wrapper (`init()`, `analyze(fen, depth)`)
+   ├─ Client spawns Web Worker (no UI blocking)
+   ├─ One-shot vendor via scripts/fetch-stockfish.mjs (CDN fallback)
+   │
+   ▼
+Analysis Pipeline (packages/client/src/analysis/):
+   │
+   ├─ game-analysis-pipeline.js: Sequential game loop
+   │  └─ For each game & each position:
+   │     • Call engine.analyze(fen, {depth=14-16})
+   │     • Capture bestMove, evalCp, legal moves, key positions
+   │
+   ├─ move-classifier.js: Chess.com-style 10-category classification
+   │  └─ Categories: Brilliant / Great / Best / Excellent / Good / Book
+   │              Inaccuracy / Mistake / Miss / Blunder
+   │  └─ Math: Win% via Lichess formula, Win% loss → category band
+   │  └─ Accuracy% = 103.1668·exp(-0.04354·ΔWin%) − 3.1669
+   │
+   │  Algorithm (how good/bad is decided — it is purely engine valuation):
+   │    1. Engine evaluates each position → centipawns (side-to-move)
+   │    2. cp → Win% (Lichess curve); loss = Win%(best move) − Win%(played)
+   │    3. Band the loss → category. Engine's own #1 move is never an error
+   │       (guards 1-ply search-depth eval artifacts).
+   │    4. Opening (ply ≤ 16) is lenient: normal development = Book; only a
+   │       serious drop (≥25% win) is flagged. Shallow-depth opening evals are
+   │       noisy, so e.g. 1...c5 (Sicilian) stays Book, not "inaccuracy".
+   │  Thresholds (middlegame): inaccuracy ≥8, mistake ≥16, blunder ≥30 (Win% lost).
+   │  NOTE: accuracy is bounded by ENGINE STRENGTH. Default engine is **Stockfish 18
+   │  Lite (WASM, single-threaded, ~7MB, embedded NNUE net)** vendored via
+   │  scripts/fetch-stockfish.mjs (GitHub releases) and selected through
+   │  public/stockfish/engine.json. Loader order: manifest build → bundled
+   │  stockfish.js (offline fallback) → CDN. Run fetch-stockfish.mjs to (re)vendor.
+   │
+   ├─ key-moments-detector.js: Flag surprising/critical moves
+   │
+   ├─ game-review-ui.js: Chessground board + eval graph + move list
+   │  └─ Best-move green arrow, classified badge per move
+   │  └─ Win% graph with key-moment markers (clickable jump)
+   │  └─ Accuracy summary (per-side %), keyboard nav
+   │
+   ▼
+POST /api/game-analyses/:id/analysis
+   └─ Client sends: { analysis_json: {...}, accuracy_white, accuracy_black, engine, depth, status='done' }
+   
+   ▼
+Server caches analysis (no re-analysis on reopen)
+   └─ Status: 'done', persisted in game_analyses.analysis_json
+```
+
+**Database Table: game_analyses (migration 013)**
+```sql
+game_analyses (
+  id TEXT PRIMARY KEY,
+  owner_user_id TEXT,         -- Admin or student owner
+  title TEXT,                 -- Computed from PGN headers (e.g., "Player1 vs Player2")
+  white TEXT,                 -- Player name
+  black TEXT,
+  result TEXT,                -- '1-0', '0-1', '1/2-1/2'
+  eco TEXT,                   -- ECO code
+  pgn TEXT NOT NULL,          -- Full PGN, preserves all moves/comments
+  status TEXT DEFAULT 'pending',  -- 'pending' | 'analyzing' | 'done'
+  engine TEXT,                -- Stockfish version used
+  depth INTEGER,              -- Analysis depth (14-16 typical)
+  accuracy_white REAL,        -- Percentage 0-100
+  accuracy_black REAL,
+  analysis_json TEXT,         -- Per-move classifications, eval, key moments
+  created_at TEXT,
+  updated_at TEXT
+)
+Indexes: owner_user_id, created_at
+```
+
+**API Endpoints: /api/game-analyses**
+- `POST /` — body `{ pgn }` (single or multi-game) → split & create records
+- `POST /upload` — multipart `.pgn` file(s) → split & create
+- `GET /` — list current user's games (admin → all); owner-scoped
+- `GET /:id` — full record incl. analysis_json (ownership-checked)
+- `PUT /:id/analysis` — client persists computed results (status='done')
+- `DELETE /:id`
+
+**Key Architectural Decisions**
+1. **Client-side engine only** — Stockfish WASM runs in Web Worker, zero server CPU
+2. **Server is dumb storage** — No engine, just PGN + metadata + analysis JSON cache
+3. **Batch analysis** — Sequential queue (one shared engine), progress bar, cancelable
+4. **Stockfish vendor** — Bundled in `packages/client/public/stockfish/` for offline PWA; CDN fallback via `scripts/fetch-stockfish.mjs`
+5. **Multi-game PGN** — Split on `[Event]` header boundaries; each becomes a separate record; owned by uploader
+6. **Access control** — Admins see all, students see only their own games (owner_user_id)
 
 ## Performance Architecture
 

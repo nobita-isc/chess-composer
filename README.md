@@ -64,6 +64,7 @@ Teacher grades submissions → PDF gradesheet export
 | Gamification (XP, streaks, badges) | ✅ Complete |
 | File uploads (video, PDF, 100MB) | ✅ Complete |
 | PWA offline support | ✅ Complete |
+| Game analysis (Stockfish WASM engine) | ✅ Complete |
 
 ## Database Schema
 
@@ -122,6 +123,7 @@ All endpoints return `{ success: boolean, data?: T, error?: string }`.
 | `/api/courses/*` | Course CRUD, lessons, assignments |
 | `/api/lessons/*` | Lesson CRUD, content management |
 | `/api/content/*` | Content CRUD, file upload, descriptions |
+| `/api/game-analyses/*` | PGN upload/paste, analysis CRUD, cached results |
 | `/api/my/courses/*` | Student course enrollment & progress |
 | `/api/my/gamification` | Student XP, badges, streaks |
 
