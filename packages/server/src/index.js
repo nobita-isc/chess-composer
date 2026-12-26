@@ -31,6 +31,7 @@ import studentExercises from './routes/student-exercises.js';
 import coursesRoute from './routes/courses.js';
 import lessonContentRoute from './routes/lesson-content.js';
 import videosRoute from './routes/videos.js';
+import gameAnalysesRoute from './routes/game-analyses.js';
 
 const app = new Hono();
 
@@ -105,6 +106,7 @@ app.route('/api/student-exercises', studentExercises);
 app.route('/api/courses', coursesRoute);
 app.route('/api', lessonContentRoute);
 app.route('/api/videos', videosRoute);
+app.route('/api/game-analyses', gameAnalysesRoute);
 
 // Serve uploaded video library files with range request support
 app.get('/uploads/videos/:filename', (c) => {
