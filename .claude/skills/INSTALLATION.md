@@ -21,8 +21,8 @@ chmod +x install.sh
 The script will:
 - Detect your OS (Linux or macOS)
 - Install package managers (Homebrew for macOS, apt-get for Linux)
-- Install system dependencies (FFmpeg, ImageMagick)
-- Install Node.js and global packages (rmbg-cli, pnpm, wrangler, repomix)
+- Install system dependencies (librsvg for `adf-tech-graph`)
+- Install Node.js and global packages (pnpm)
 - Create Python virtual environment
 - Install Python packages for all skills
 - Install test dependencies
@@ -49,7 +49,7 @@ Options:
 
 The script will:
 - Install Chocolatey package manager (if needed)
-- Install system dependencies (FFmpeg, ImageMagick)
+- Install system dependencies (librsvg's `rsvg-convert` for `adf-tech-graph`)
 - Install Node.js and global packages
 - Create Python virtual environment
 - Install Python packages
@@ -58,20 +58,14 @@ The script will:
 ### What Gets Installed
 
 **System Tools:**
-- FFmpeg (video/audio processing)
-- ImageMagick (image processing)
+- librsvg (`rsvg-convert`, SVG to PNG export for `adf-tech-graph`)
 
 **Node.js Packages (global):**
-- rmbg-cli (AI background removal)
 - pnpm (package manager)
-- wrangler (Cloudflare CLI)
-- repomix (repository packaging)
 
 **Python Packages:**
-- google-genai (Gemini API)
-- pypdf, python-docx (document processing)
-- Pillow (image processing)
-- pytest, pytest-cov (testing)
+- each skill's `scripts/requirements.txt`
+- pyyaml for `.claude/scripts/` and pytest for the tests
 
 ## Manual Installation
 
@@ -86,8 +80,8 @@ If you prefer manual installation or the automated script fails:
 python3 -m venv .venv
 source .venv/bin/activate  # On Windows: .venv\Scripts\activate
 
-# Install all skill dependencies
-pip install -r .claude/skills/ai-multimodal/scripts/requirements.txt
+# Install the dependencies of every skill that has a requirements file
+for req in .claude/skills/*/scripts/requirements.txt; do pip install -r "$req"; done
 
 # Install test dependencies for development
 pip install pytest pytest-cov pytest-mock
@@ -98,7 +92,7 @@ pip install pytest pytest-cov pytest-mock
 Navigate to specific skill and install:
 
 ```bash
-cd .claude/skills/ai-multimodal/scripts
+cd .claude/skills/<skill>/scripts
 pip install -r requirements.txt
 ```
 
@@ -106,53 +100,17 @@ pip install -r requirements.txt
 
 ### Python Package Dependencies
 
-Most skills use only Python standard library. Only **ai-multimodal** requires external packages:
-
-**ai-multimodal** (`.claude/skills/ai-multimodal/scripts/requirements.txt`):
-- `google-genai>=0.1.0` - Google Gemini API
-- `pypdf>=4.0.0` - PDF processing
-- `python-docx>=1.0.0` - DOCX conversion
-- `docx2pdf>=0.1.8` - PDF conversion (Windows only)
-- `markdown>=3.5.0` - Markdown processing
-- `Pillow>=10.0.0` - Image processing
-- `python-dotenv>=1.0.0` - Environment variables
+Most skills use only the Python standard library. Skills with a `scripts/requirements.txt` list their own packages; no skill needs an AI model API key.
 
 ### System Tool Dependencies
 
 Several skills require external CLI tools:
 
-#### media-processing
-- **FFmpeg**: Video/audio processing
-  - Ubuntu/Debian: `sudo apt-get install ffmpeg`
-  - macOS: `brew install ffmpeg`
-  - Windows: `choco install ffmpeg`
-- **ImageMagick**: Image processing
-  - Ubuntu/Debian: `sudo apt-get install imagemagick`
-  - macOS: `brew install imagemagick`
-  - Windows: `choco install imagemagick`
-- **RMBG CLI**: AI background removal
-  - All platforms: `npm install -g rmbg-cli`
-
-#### devops
-- **Cloudflare Wrangler**: `npm install -g wrangler`
-- **Docker**: https://docs.docker.com/get-docker/
-- **Google Cloud CLI**: https://cloud.google.com/sdk/docs/install
-
-#### better-auth, repomix, shopify
-- **Node.js 18+**: https://nodejs.org/
-- **Better Auth**: `npm install better-auth`
-- **Repomix**: `npm install -g repomix`
-- **Shopify CLI**: `npm install -g @shopify/cli @shopify/theme`
-
-#### databases
-- **PostgreSQL client**: `sudo apt-get install postgresql-client` (Linux)
-- **MongoDB Shell**: https://www.mongodb.com/try/download/shell
-- **MongoDB Tools**: https://www.mongodb.com/try/download/database-tools
-
-#### web-frameworks, ui-styling
-- **Node.js 18+**: https://nodejs.org/
-- **pnpm**: `npm install -g pnpm`
-- **yarn**: `npm install -g yarn`
+#### adf-tech-graph
+- **librsvg** (`rsvg-convert`): SVG to PNG export
+  - Ubuntu/Debian: `sudo apt-get install librsvg2-bin`
+  - macOS: `brew install librsvg`
+  - Windows: `choco install rsvg-convert`
 
 ## Installation by Platform
 
@@ -163,18 +121,17 @@ Several skills require external CLI tools:
 python3 -m venv .venv
 source .venv/bin/activate
 
-# Python packages (ai-multimodal only)
-cd .claude/skills/ai-multimodal/scripts
-pip install -r requirements.txt
+# Python packages
+for req in .claude/skills/*/scripts/requirements.txt; do pip install -r "$req"; done
 
 # System tools
 sudo apt-get update
-sudo apt-get install -y ffmpeg imagemagick postgresql-client
+sudo apt-get install -y librsvg2-bin
 
 # Node.js and tools
 curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
 sudo apt-get install -y nodejs
-npm install -g pnpm wrangler repomix rmbg-cli @shopify/cli
+npm install -g pnpm
 ```
 
 ### macOS
@@ -184,16 +141,15 @@ npm install -g pnpm wrangler repomix rmbg-cli @shopify/cli
 python3 -m venv .venv
 source .venv/bin/activate
 
-# Python packages (ai-multimodal only)
-cd .claude/skills/ai-multimodal/scripts
-pip install -r requirements.txt
+# Python packages
+for req in .claude/skills/*/scripts/requirements.txt; do pip install -r "$req"; done
 
 # System tools via Homebrew
-brew install ffmpeg imagemagick postgresql
+brew install librsvg
 
 # Node.js and tools
 brew install node
-npm install -g pnpm wrangler repomix rmbg-cli @shopify/cli
+npm install -g pnpm
 ```
 
 ### Windows
@@ -203,15 +159,14 @@ npm install -g pnpm wrangler repomix rmbg-cli @shopify/cli
 python -m venv .venv
 .venv\Scripts\activate
 
-# Python packages (ai-multimodal only)
-cd .claude\skills\ai-multimodal\scripts
-pip install -r requirements.txt
+# Python packages
+Get-ChildItem .claude\skills\*\scripts\requirements.txt | ForEach-Object { pip install -r $_.FullName }
 
 # System tools via Chocolatey
-choco install ffmpeg imagemagick nodejs
+choco install rsvg-convert nodejs
 
 # Node.js tools
-npm install -g pnpm wrangler repomix rmbg-cli @shopify/cli
+npm install -g pnpm
 ```
 
 ## Testing Dependencies
@@ -233,14 +188,12 @@ python -m pytest tests/ -v --cov=. --cov-report=term-missing
 
 ## Environment Variables
 
-Skills respect environment variable loading priority:
+No ADF skill reads `.claude/skills/.env` or `.claude/skills/<skill>/.env`. The files that are read:
 
-1. **process.env** (highest priority - runtime environment)
-2. **`.claude/skills/{skill-name}/.env`** (skill-specific config)
-3. **`.claude/skills/.env`** (shared skills config)
-4. **`.claude/.env`** (global Claude config)
+1. **`adf-quality-gates`**: the project-root `.env`, and only `QUALITY_GATES_*`, `SONAR_*` and `BASE_SHA`.
+2. **Notification hooks**: the runtime environment, then `~/.claude/.env`, then `.claude/.env`.
 
-Example `.env` files are provided where needed (e.g., `devops/.env.example`).
+Example `.env` files are provided where needed.
 
 ## Troubleshooting
 
@@ -255,7 +208,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 
 # Or use pipx for CLI tools
-pipx install google-genai
+pipx install <tool>
 ```
 
 ### Missing System Tools
@@ -264,12 +217,12 @@ If scripts fail with "command not found":
 
 ```bash
 # Check if tool is installed
-which ffmpeg
+which rsvg-convert
 which docker
 which node
 
 # Verify tool works
-ffmpeg -version
+rsvg-convert --version
 docker --version
 node --version
 ```
@@ -286,28 +239,15 @@ chmod +x .claude/skills/*/scripts/*.py
 
 If you only want to use specific skills:
 
-**For ai-multimodal only:**
+**For adf-tech-graph PNG export only:**
 ```bash
-pip install google-genai pypdf python-docx markdown Pillow python-dotenv
-```
-
-**For media-processing only:**
-```bash
-# macOS
-brew install ffmpeg imagemagick
-npm install -g rmbg-cli
-
-# Linux
-sudo apt-get install ffmpeg imagemagick
-npm install -g rmbg-cli
-
-# Windows
-choco install ffmpeg imagemagick
-npm install -g rmbg-cli
+brew install librsvg                 # macOS
+sudo apt-get install librsvg2-bin    # Linux
+choco install rsvg-convert           # Windows
 ```
 
 **For other skills:**
-Most other skills (better-auth, repomix, shopify, devops, web-frameworks, ui-styling, databases) use only Python stdlib and require no `pip install`.
+Most other skills use only the Python standard library and need no `pip install`.
 
 ## Development Setup
 
@@ -326,28 +266,6 @@ pytest .claude/skills/*/scripts/tests/ -v
 # Check coverage across all skills
 pytest .claude/skills/*/scripts/tests/ --cov=.claude/skills --cov-report=html
 ```
-
-## Skill-Specific Notes
-
-### ai-multimodal
-- Requires `GEMINI_API_KEY` in environment
-- Get API key: https://aistudio.google.com/app/apikey
-- Windows users: `docx2pdf` requires Microsoft Word installed
-
-### media-processing
-- FFmpeg must be in PATH
-- ImageMagick must be in PATH
-- RMBG CLI must be installed globally
-- Test with: `ffmpeg -version`, `convert -version`, and `rmbg --version`
-
-### devops
-- Cloudflare: Requires `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
-- GCloud: Requires `GOOGLE_APPLICATION_CREDENTIALS` path to service account JSON
-- Docker: Must have Docker daemon running
-
-### shopify
-- Requires Shopify CLI authentication: `shopify auth login`
-- Partner account needed for app development
 
 ## Getting Help
 

@@ -18,14 +18,20 @@ try {
   const os = require('os');
   const {
     loadConfig,
+    readSessionState,
     writeEnv,
-    writeSessionState,
+    updateSessionState,
     resolvePlanPath,
     getReportsPath,
     resolveNamingPattern,
     extractTaskListId,
-    isHookEnabled
-  } = require('./lib/ck-config-utils.cjs');
+    isHookEnabled,
+    getProjectRoot
+  } = require('./lib/adf-config-utils.cjs');
+  const { createHookTimer, logHookCrash } = require('./lib/hook-logger.cjs');
+  const { loadState, refreshStatuslineSnapshot } = require('./lib/session-state-manager.cjs');
+  const { createEmptyActivitySnapshot } = require('./lib/statusline-session-cache.cjs');
+  const { listConventions, formatConventionsIndex, detectLegacyLayout, formatLegacyNotice, detectDocSite } = require('./lib/docs-layout.cjs');
 
   // Early exit if hook disabled in config
   if (!isHookEnabled('session-init')) {
@@ -34,20 +40,17 @@ try {
 
   // Import shared project detection logic
   const {
-    detectProjectType,
     detectPackageManager,
     detectFramework,
-    getPythonVersion,
-    getGitRemoteUrl,
     getGitBranch,
     getGitRoot,
-    buildContextOutput,
-    execSafe
+    buildContextOutput
   } = require('./lib/project-detector.cjs');
+  const { detectRepoShape } = require('./lib/repo-shape-detector.cjs');
 
 /**
  * One-time cleanup for orphaned .shadowed/ directories from skill-dedup hook (Issue #422)
- * The hook was disabled due to race conditions; this restores any orphaned skills.
+ * The hook is disabled, but existing orphaned skills still need recovery on startup.
  */
 function cleanupOrphanedShadowedSkills() {
   const shadowedDir = path.join(process.cwd(), '.claude', 'skills', '.shadowed');
@@ -56,7 +59,7 @@ function cleanupOrphanedShadowedSkills() {
   const skillsDir = path.join(process.cwd(), '.claude', 'skills');
   const restored = [];
   const skipped = [];
-  const kept = []; // Skills kept for manual review (content differs)
+  const kept = [];
 
   try {
     const entries = fs.readdirSync(shadowedDir, { withFileTypes: true });
@@ -69,112 +72,92 @@ function cleanupOrphanedShadowedSkills() {
         if (!fs.existsSync(dest)) {
           fs.renameSync(src, dest);
           restored.push(entry.name);
-        } else {
-          // Skill exists in local - verify content match before deleting orphaned copy
-          const orphanedSkill = path.join(src, 'SKILL.md');
-          const localSkill = path.join(dest, 'SKILL.md');
-          if (fs.existsSync(orphanedSkill) && fs.existsSync(localSkill)) {
-            const orphanedContent = fs.readFileSync(orphanedSkill, 'utf8');
-            const localContent = fs.readFileSync(localSkill, 'utf8');
-            if (orphanedContent === localContent) {
-              // Content identical - safe to remove orphaned duplicate
-              fs.rmSync(src, { recursive: true, force: true });
-              skipped.push(entry.name);
-            } else {
-              // Content differs - user may have edited orphaned version, keep for review
-              kept.push(entry.name);
-            }
-          } else {
-            // Missing SKILL.md - safe to remove orphaned copy
+          continue;
+        }
+
+        const orphanedSkill = path.join(src, 'SKILL.md');
+        const localSkill = path.join(dest, 'SKILL.md');
+        if (fs.existsSync(orphanedSkill) && fs.existsSync(localSkill)) {
+          const orphanedContent = fs.readFileSync(orphanedSkill, 'utf8');
+          const localContent = fs.readFileSync(localSkill, 'utf8');
+          if (orphanedContent === localContent) {
             fs.rmSync(src, { recursive: true, force: true });
             skipped.push(entry.name);
+          } else {
+            kept.push(entry.name);
           }
+        } else {
+          fs.rmSync(src, { recursive: true, force: true });
+          skipped.push(entry.name);
         }
-      } catch (err) {
-        process.stderr.write(`[session-init] Failed to process "${entry.name}": ${err.message}\n`);
+      } catch (error) {
+        process.stderr.write(`[session-init] Failed to process "${entry.name}": ${error.message}\n`);
       }
     }
-    // Clean up manifest and shadowed dir if empty
+
     const manifestFile = path.join(shadowedDir, '.dedup-manifest.json');
     if (fs.existsSync(manifestFile)) fs.unlinkSync(manifestFile);
-    // Only remove shadowed dir if empty (kept skills may remain)
-    const remaining = fs.readdirSync(shadowedDir);
-    if (remaining.length === 0) fs.rmdirSync(shadowedDir);
+    if (fs.existsSync(shadowedDir) && fs.readdirSync(shadowedDir).length === 0) {
+      fs.rmdirSync(shadowedDir);
+    }
+
     return { restored, skipped, kept };
-  } catch (err) {
-    process.stderr.write(`[session-init] Shadowed cleanup error: ${err.message}\n`);
+  } catch (error) {
+    process.stderr.write(`[session-init] Shadowed cleanup error: ${error.message}\n`);
     return { restored, skipped, kept };
   }
 }
 
-/**
- * Detect if this session is running inside an Agent Team.
- * Scans ~/.claude/teams/ for active team configs and checks membership.
- * Note: Returns first team found — Claude Code supports one team per session.
- * Note: Team lifecycle (creation/cleanup) is managed by Claude Code, not this hook.
- * @returns {{ teamName: string, memberCount: number } | null}
- */
-function detectAgentTeam() {
-  try {
-    const teamsDir = path.join(os.homedir(), '.claude', 'teams');
-    if (!fs.existsSync(teamsDir)) return null;
-
-    const teams = fs.readdirSync(teamsDir, { withFileTypes: true });
-    for (const entry of teams) {
-      if (!entry.isDirectory()) continue;
-      const configPath = path.join(teamsDir, entry.name, 'config.json');
-      if (!fs.existsSync(configPath)) continue;
-      try {
-        const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-        if (config.members && config.members.length > 0) {
-          return { teamName: entry.name, memberCount: config.members.length };
-        }
-      } catch { /* skip malformed configs */ }
-    }
-    return null;
-  } catch {
-    return null;
-  }
+function shouldWarmStatuslineCache(source, snapshot) {
+  if (!['startup', 'resume', 'compact'].includes(source)) return false;
+  return !snapshot || snapshot.warmed !== true;
 }
 
 /**
  * Main hook execution
  */
 async function main() {
+  const timer = createHookTimer('session-init', { event: 'SessionStart' });
   try {
-    // Issue #422: One-time cleanup of orphaned .shadowed/ from disabled skill-dedup hook
     const shadowedCleanup = cleanupOrphanedShadowedSkills();
-
     const stdin = fs.readFileSync(0, 'utf-8').trim();
     const data = stdin ? JSON.parse(stdin) : {};
     const envFile = process.env.CLAUDE_ENV_FILE;
     const source = data.source || 'unknown';
     const sessionId = data.session_id || null;
+    const existingSession = sessionId ? readSessionState(sessionId) : null;
 
     const config = loadConfig();
+    const sessionStateEnabled = config.hooks?.['session-state'] !== false;
 
+    // Base for absolute plans/reports/docs paths and for shape detection: the project root (see getProjectRoot)
+    const baseDir = getProjectRoot();
+
+    const override = config.project?.type;
+    const shape = detectRepoShape(baseDir, {});
     const detections = {
-      type: detectProjectType(config.project?.type),
+      type: override && override !== 'auto' ? override : shape.type,
       pm: detectPackageManager(config.project?.packageManager),
       framework: detectFramework(config.project?.framework)
     };
 
-    // Resolve plan - now returns { path, resolvedBy }
-    const resolved = resolvePlanPath(null, config);
+    // Resolve with the session id so a plan saved by set-active-plan survives compact and resume (/clear starts a new session id and so a fresh plan)
+    const resolved = resolvePlanPath(sessionId, config);
 
-    // CRITICAL FIX: Only persist explicitly-set plans to session state
-    // Branch-matched plans are "suggested" - stored separately, not as activePlan
-    // This prevents stale plan pollution on fresh sessions
     if (sessionId) {
-      writeSessionState(sessionId, {
+      updateSessionState(sessionId, prev => ({
+        ...prev,
         sessionOrigin: process.cwd(),
-        // Only session-resolved plans are truly "active"
         activePlan: resolved.resolvedBy === 'session' ? resolved.path : null,
-        // Track suggested plan separately (for UI hints, not for report paths)
         suggestedPlan: resolved.resolvedBy === 'branch' ? resolved.path : null,
         timestamp: Date.now(),
-        source
-      });
+        source,
+        statusline: prev.statusline || createEmptyActivitySnapshot()
+      }));
+    }
+
+    if (sessionStateEnabled && sessionId && shouldWarmStatuslineCache(source, existingSession?.statusline)) {
+      await refreshStatuslineSnapshot(data);
     }
 
     // Reports path only uses active plans, not suggested ones
@@ -183,12 +166,10 @@ async function main() {
     // Extract task list ID for Claude Code Tasks coordination (shared helper)
     const taskListId = extractTaskListId(resolved);
 
-    // Collect static environment info (computed once per session)
+    // Keep startup metadata cheap. Expensive enrichment is intentionally deferred.
     const staticEnv = {
       nodeVersion: process.version,
-      pythonVersion: getPythonVersion(),
       osPlatform: process.platform,
-      gitUrl: getGitRemoteUrl(),
       gitBranch: getGitBranch(),
       gitRoot: getGitRoot(),
       user: process.env.USERNAME || process.env.USER || process.env.LOGNAME || os.userInfo().username,
@@ -197,29 +178,25 @@ async function main() {
       claudeSettingsDir: path.resolve(__dirname, '..')
     };
 
-    // Compute base directory for absolute paths (Issue #327: use CWD for subdirectory support)
-    // Git root is kept in staticEnv for reference, but CWD determines where files are created
-    const baseDir = process.cwd();
-
     // Compute resolved naming pattern (date + issue resolved, {slug} kept as placeholder)
     const namePattern = resolveNamingPattern(config.plan, staticEnv.gitBranch);
 
     if (envFile) {
       // Session & plan config
-      writeEnv(envFile, 'CK_SESSION_ID', sessionId || '');
-      writeEnv(envFile, 'CK_PLAN_NAMING_FORMAT', config.plan.namingFormat);
-      writeEnv(envFile, 'CK_PLAN_DATE_FORMAT', config.plan.dateFormat);
-      writeEnv(envFile, 'CK_PLAN_ISSUE_PREFIX', config.plan.issuePrefix || '');
-      writeEnv(envFile, 'CK_PLAN_REPORTS_DIR', config.plan.reportsDir);
+      writeEnv(envFile, 'ADF_SESSION_ID', sessionId || '');
+      writeEnv(envFile, 'ADF_PLAN_NAMING_FORMAT', config.plan.namingFormat);
+      writeEnv(envFile, 'ADF_PLAN_DATE_FORMAT', config.plan.dateFormat);
+      writeEnv(envFile, 'ADF_PLAN_ISSUE_PREFIX', config.plan.issuePrefix || '');
+      writeEnv(envFile, 'ADF_PLAN_REPORTS_DIR', config.plan.reportsDir);
 
       // NEW: Resolved naming pattern for DRY file naming in agents
       // Example: "251212-1830-GH-88-{slug}" or "251212-1830-{slug}"
-      // Agents use: `{agent-type}-$CK_NAME_PATTERN.md` and substitute {slug}
-      writeEnv(envFile, 'CK_NAME_PATTERN', namePattern);
+      // Agents use: `{agent-type}-$ADF_NAME_PATTERN.md` and substitute {slug}
+      writeEnv(envFile, 'ADF_NAME_PATTERN', namePattern);
 
       // Plan resolution
-      writeEnv(envFile, 'CK_ACTIVE_PLAN', resolved.resolvedBy === 'session' ? resolved.path : '');
-      writeEnv(envFile, 'CK_SUGGESTED_PLAN', resolved.resolvedBy === 'branch' ? resolved.path : '');
+      writeEnv(envFile, 'ADF_ACTIVE_PLAN', resolved.resolvedBy === 'session' ? resolved.path : '');
+      writeEnv(envFile, 'ADF_SUGGESTED_PLAN', resolved.resolvedBy === 'branch' ? resolved.path : '');
 
       // Claude Code Tasks integration - enables multi-session/subagent coordination
       // Task list ID = plan directory name (shared across all sessions working on same plan)
@@ -228,57 +205,109 @@ async function main() {
       }
 
       // Paths - use absolute paths based on CWD for subdirectory workflow support (Issue #327)
-      writeEnv(envFile, 'CK_GIT_ROOT', staticEnv.gitRoot || '');
-      writeEnv(envFile, 'CK_REPORTS_PATH', path.join(baseDir, reportsPath));
-      writeEnv(envFile, 'CK_DOCS_PATH', path.join(baseDir, config.paths.docs));
-      writeEnv(envFile, 'CK_PLANS_PATH', path.join(baseDir, config.paths.plans));
-      writeEnv(envFile, 'CK_PROJECT_ROOT', process.cwd());
+      writeEnv(envFile, 'ADF_GIT_ROOT', staticEnv.gitRoot || '');
+      writeEnv(envFile, 'ADF_REPORTS_PATH', path.isAbsolute(reportsPath) ? reportsPath : path.join(baseDir, reportsPath));
+      writeEnv(envFile, 'ADF_DOCS_PATH', path.join(baseDir, config.paths.docs));
+      writeEnv(envFile, 'ADF_PLANS_PATH', path.join(baseDir, config.paths.plans));
+      writeEnv(envFile, 'ADF_PROJECT_ROOT', baseDir);
 
       // Project detection
-      writeEnv(envFile, 'CK_PROJECT_TYPE', detections.type || '');
-      writeEnv(envFile, 'CK_PACKAGE_MANAGER', detections.pm || '');
-      writeEnv(envFile, 'CK_FRAMEWORK', detections.framework || '');
+      writeEnv(envFile, 'ADF_PROJECT_TYPE', detections.type || '');
+      writeEnv(envFile, 'ADF_PACKAGE_MANAGER', detections.pm || '');
+      writeEnv(envFile, 'ADF_FRAMEWORK', detections.framework || '');
 
       // NEW: Static environment info (so other hooks don't need to recompute)
-      writeEnv(envFile, 'CK_NODE_VERSION', staticEnv.nodeVersion);
-      writeEnv(envFile, 'CK_PYTHON_VERSION', staticEnv.pythonVersion || '');
-      writeEnv(envFile, 'CK_OS_PLATFORM', staticEnv.osPlatform);
-      writeEnv(envFile, 'CK_GIT_URL', staticEnv.gitUrl || '');
-      writeEnv(envFile, 'CK_GIT_BRANCH', staticEnv.gitBranch || '');
-      writeEnv(envFile, 'CK_USER', staticEnv.user);
-      writeEnv(envFile, 'CK_LOCALE', staticEnv.locale);
-      writeEnv(envFile, 'CK_TIMEZONE', staticEnv.timezone);
-      writeEnv(envFile, 'CK_CLAUDE_SETTINGS_DIR', staticEnv.claudeSettingsDir);
+      writeEnv(envFile, 'ADF_NODE_VERSION', staticEnv.nodeVersion);
+      writeEnv(envFile, 'ADF_OS_PLATFORM', staticEnv.osPlatform);
+      writeEnv(envFile, 'ADF_GIT_BRANCH', staticEnv.gitBranch || '');
+      writeEnv(envFile, 'ADF_USER', staticEnv.user);
+      writeEnv(envFile, 'ADF_LOCALE', staticEnv.locale);
+      writeEnv(envFile, 'ADF_TIMEZONE', staticEnv.timezone);
+      writeEnv(envFile, 'ADF_CLAUDE_SETTINGS_DIR', staticEnv.claudeSettingsDir);
 
       // Locale config
       if (config.locale?.thinkingLanguage) {
-        writeEnv(envFile, 'CK_THINKING_LANGUAGE', config.locale.thinkingLanguage);
+        writeEnv(envFile, 'ADF_THINKING_LANGUAGE', config.locale.thinkingLanguage);
       }
       if (config.locale?.responseLanguage) {
-        writeEnv(envFile, 'CK_RESPONSE_LANGUAGE', config.locale.responseLanguage);
+        writeEnv(envFile, 'ADF_RESPONSE_LANGUAGE', config.locale.responseLanguage);
       }
 
-      // Plan validation config (for /plan validate, /plan --hard, /plan --parallel)
+      // Plan validation config (for /adf-plan validate and the validation step of /adf-plan)
       const validation = config.plan?.validation || {};
-      writeEnv(envFile, 'CK_VALIDATION_MODE', validation.mode || 'prompt');
-      writeEnv(envFile, 'CK_VALIDATION_MIN_QUESTIONS', validation.minQuestions || 3);
-      writeEnv(envFile, 'CK_VALIDATION_MAX_QUESTIONS', validation.maxQuestions || 8);
-      writeEnv(envFile, 'CK_VALIDATION_FOCUS_AREAS', (validation.focusAreas || ['assumptions', 'risks', 'tradeoffs', 'architecture']).join(','));
+      writeEnv(envFile, 'ADF_VALIDATION_MODE', validation.mode || 'prompt');
+      writeEnv(envFile, 'ADF_VALIDATION_MIN_QUESTIONS', validation.minQuestions || 3);
+      writeEnv(envFile, 'ADF_VALIDATION_MAX_QUESTIONS', validation.maxQuestions || 8);
+      writeEnv(envFile, 'ADF_VALIDATION_FOCUS_AREAS', (validation.focusAreas || ['assumptions', 'risks', 'tradeoffs', 'architecture']).join(','));
 
 
     }
 
-    // Agent Teams detection — detect once, used for env vars and console output
-    const teamInfo = detectAgentTeam();
-    if (envFile && teamInfo) {
-      writeEnv(envFile, 'CK_AGENT_TEAM', teamInfo.teamName);
-      writeEnv(envFile, 'CK_AGENT_TEAM_MEMBERS', teamInfo.memberCount);
-    }
+    console.log(`Session ${source}. ${buildContextOutput(config, detections, resolved, staticEnv.gitRoot, shape)}`);
 
-    console.log(`Session ${source}. ${buildContextOutput(config, detections, resolved, staticEnv.gitRoot)}`);
+    // Workspace or monorepo: members, search reach, system map and the scope to work in, and contract drift (best effort; the drift line may spawn git once on a cache miss, within its time budget)
+    try {
+      const { buildWorkspaceContext } = require('./lib/workspace-session-context.cjs');
+      const { lines } = buildWorkspaceContext({ baseDir, config, shapeType: detections.type, resolvedPlan: resolved, cwd: process.cwd() });
+      if (lines.length > 0) console.log(lines.join('\n'));
+    } catch (_) { /* workspace hints are best effort */ }
 
-    // Issue #422: Notify user if orphaned skills were recovered from .shadowed/
-    const hasCleanup = shadowedCleanup.restored.length > 0 || shadowedCleanup.skipped.length > 0 || shadowedCleanup.kept.length > 0;
+    // A member repo that carries the marker: where its workspace lives, or that the workspace's system-context block moved on (file reads only)
+    try {
+      if (detections.type !== 'workspace' && fs.existsSync(path.join(baseDir, '.adf-workspace.json'))) {
+        const { memberContextLines } = require('./lib/workspace-session-context.cjs');
+        const memberLines = memberContextLines({ baseDir });
+        if (memberLines.length > 0) console.log(memberLines.join('\n'));
+      }
+    } catch (_) { /* member hints are best effort */ }
+
+    // Project conventions as an index (the agent reads a file when a task needs it), and the old docs layout if still present
+    try {
+      const showLegacy = config.docs?.legacyLayoutNotice !== false;
+      const legacy = showLegacy ? detectLegacyLayout(baseDir, { docs: config.paths.docs, plans: config.paths.plans }) : [];
+      const docSite = legacy.length > 0 && config.paths.docs === 'docs' ? detectDocSite(baseDir) : null;
+      const docsLines = [
+        ...formatConventionsIndex(listConventions(path.join(baseDir, config.paths.docs)), config.paths.docs),
+        ...formatLegacyNotice(legacy, { docSite }),
+      ];
+      if (docsLines.length > 0) console.log(`\n${docsLines.join('\n')}`);
+    } catch (_) { /* docs hints are best effort */ }
+
+    // Deployment docs: deploy config without filled docs, or environment files not verified for a while (own block so a failure never hides the index above)
+    try {
+      const { deployDocsNudge } = require('./lib/deploy-docs-nudge.cjs');
+      const nudge = deployDocsNudge({ baseDir, docsDir: path.join(baseDir, config.paths.docs), notice: config.docs?.deployNotice, staleDays: config.docs?.deployStaleDays });
+      if (nudge.length > 0) console.log(`\n${nudge.join('\n')}`);
+    } catch (_) { /* deployment hints are best effort */ }
+
+    // Auto mode is never silent: one line says that asks become allows and how to get them back
+    try {
+      const modeLine = require('./lib/adf-mode.cjs').modeLine(baseDir);
+      if (modeLine) console.log(`\n${modeLine}`);
+    } catch (_) { /* best effort */ }
+
+    // The git workflow in one line, so branch, PR and release steps start from the project's rules
+    try {
+      const { getGitConfig } = require('./lib/git-flow-config.cjs');
+      const { resolveMemberGitSource, findWorkspaceRoot } = require('./lib/workspace-manifest.cjs');
+      const sessionDir = process.cwd();
+      const member = resolveMemberGitSource(sessionDir);
+      const gitFlow = getGitConfig(member ? sessionDir : baseDir);
+      const rules = `${gitFlow.flow} (main: ${gitFlow.mainBranch}, enforcement: ${gitFlow.enforcement}`;
+      const steps = `Before branch, PR, merge or release steps, read ${config.paths.docs}/conventions/git-workflow.md if present and run "node .claude/skills/adf-git/scripts/git-flow.cjs status". Stage files by name.`;
+      if (member) {
+        // Inside a member: its own rules, and where they come from
+        console.log(`\nGit workflow: ${rules}, source: ${member.source}) for member ${member.member}. ${steps}`);
+      } else if (gitFlow.enabled) {
+        const workspace = findWorkspaceRoot(sessionDir) ? ' (workspace repo: plans, docs, map). Members use their own rules; run workspace.cjs repos.' : '.';
+        console.log(`\nGit workflow: ${rules})${workspace} ${steps}`);
+      }
+    } catch (_) { /* best effort */ }
+
+    const hasCleanup =
+      shadowedCleanup.restored.length > 0 ||
+      shadowedCleanup.skipped.length > 0 ||
+      shadowedCleanup.kept.length > 0;
     if (hasCleanup) {
       console.log(`\n[!] SKILL-DEDUP CLEANUP (Issue #422):`);
       console.log(`Recovered orphaned .shadowed/ directory from disabled skill-dedup hook.`);
@@ -294,11 +323,25 @@ async function main() {
       }
     }
 
-    // Agent Teams: Show team context if running inside a team (uses cached result)
-    if (teamInfo) {
-      console.log(`[i] Agent Team detected: "${teamInfo.teamName}" (${teamInfo.memberCount} members)`);
-      console.log(`    Team config: ~/.claude/teams/${teamInfo.teamName}/config.json`);
-      console.log(`    Use /team skill for orchestration templates.`);
+    if (sessionStateEnabled && (source === 'startup' || source === 'compact')) {
+      // Compact recovery reads this session's own file; the folder-wide latest.md is only the startup carry-over
+      const previousState = source === 'compact'
+        ? (sessionId ? loadState(process.cwd(), sessionId) : null)
+        : loadState(process.cwd());
+      if (previousState) {
+        if (source === 'compact') {
+          console.log('\n--- Session State (Post-Compaction Recovery) ---');
+          console.log(previousState);
+          console.log('--- End Session State ---\n');
+          console.log('Context was compacted. Above is your last saved progress. Resume from where you left off.');
+          console.log('IMPORTANT: Re-read active plan files and todo list. Do NOT re-do completed work.');
+        } else {
+          console.log('\n--- Previous Session State ---');
+          console.log(previousState);
+          console.log('--- End Session State ---\n');
+          console.log('Review above state from your last session. Continue where you left off or start fresh.');
+        }
+      }
     }
 
     // Info: Show git root when running from subdirectory (Issue #327: now supported)
@@ -326,23 +369,20 @@ async function main() {
       });
     }
 
+    timer.end({ status: 'ok', exit: 0, note: source || 'session-start' });
     process.exit(0);
   } catch (error) {
     console.error(`SessionStart hook error: ${error.message}`);
+    logHookCrash('session-init', error, { event: 'SessionStart' });
     process.exit(0);
   }
   }
 
   main();
 } catch (e) {
-  // Minimal crash logging (zero deps — only Node builtins)
   try {
-    const fs = require('fs');
-    const p = require('path');
-    const logDir = p.join(__dirname, '.logs');
-    if (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true });
-    fs.appendFileSync(p.join(logDir, 'hook-log.jsonl'),
-      JSON.stringify({ ts: new Date().toISOString(), hook: p.basename(__filename, '.cjs'), status: 'crash', error: e.message }) + '\n');
+    const { logHookCrash } = require('./lib/hook-logger.cjs');
+    logHookCrash('session-init', e, { event: 'SessionStart' });
   } catch (_) {}
   process.exit(0); // fail-open
 }

@@ -11,6 +11,9 @@ import { authManager } from './auth/AuthManager.js'
 import { renderLoginView } from './auth/LoginView.js'
 import { renderStudentDashboard } from './auth/StudentDashboard.js'
 import { renderUsersPage } from './auth/UserManagementPanel.js'
+import { renderCoursesPage } from './lessons/CourseManagementPage.js'
+import { renderVideoManagerPage } from './lessons/video-manager-page.js'
+import { renderAnalysisPage } from './analysis/analysis-page.js'
 import { HashRouter } from './core/HashRouter.js'
 import {
   createAdminRoutes,
@@ -80,8 +83,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       renderMyExercises: (container) => {
         return renderStudentDashboard(container, apiClient, { initialTab: 'exercises' })
       },
+      renderCourses: (container) => {
+        return renderStudentDashboard(container, apiClient, { initialTab: 'courses' })
+      },
       renderPerformance: (container) => {
         return renderStudentDashboard(container, apiClient, { initialTab: 'performance' })
+      },
+      renderAnalysis: (container) => {
+        return renderStudentDashboard(container, apiClient, { initialTab: 'analysis' })
       }
     })
 
@@ -135,6 +144,26 @@ document.addEventListener('DOMContentLoaded', async () => {
       <span class="sidebar-label">Users</span>
     `
     dynamicNav.appendChild(usersBtn)
+
+    const videosBtn = document.createElement('button')
+    videosBtn.id = 'nav-videos'
+    videosBtn.className = 'sidebar-nav-item'
+    videosBtn.title = 'Video Library'
+    videosBtn.innerHTML = `
+      <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+      <span class="sidebar-label">Videos</span>
+    `
+    dynamicNav.appendChild(videosBtn)
+
+    const analysisBtn = document.createElement('button')
+    analysisBtn.id = 'nav-analysis'
+    analysisBtn.className = 'sidebar-nav-item'
+    analysisBtn.title = 'Game Analysis'
+    analysisBtn.innerHTML = `
+      <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+      <span class="sidebar-label">Analysis</span>
+    `
+    dynamicNav.appendChild(analysisBtn)
   }
 
   // Initialize puzzle generator
@@ -158,7 +187,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       )
     },
     renderReports: (container) => renderAdminPage(container, apiClient),
-    renderUsers: (container) => renderUsersPage(container, apiClient)
+    renderCourses: (container) => renderCoursesPage(container, apiClient),
+    renderUsers: (container) => renderUsersPage(container, apiClient),
+    renderVideos: (container) => renderVideoManagerPage(container),
+    renderAnalysis: (container) => renderAnalysisPage(container, apiClient)
   })
 
   const router = new HashRouter({
@@ -199,8 +231,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   const navMap = {
     'nav-generate': '/generate',
     'exercises-btn': '/exercises',
+    'nav-courses': '/courses',
     'admin-btn': '/reports',
-    'users-btn': '/users'
+    'users-btn': '/users',
+    'nav-videos': '/videos',
+    'nav-analysis': '/analysis'
   }
 
   Object.entries(navMap).forEach(([btnId, path]) => {

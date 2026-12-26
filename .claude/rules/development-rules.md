@@ -1,52 +1,46 @@
+---
+trigger: model_decision
+description: "Use this file when editing code, tests, scripts or configuration, or when committing, running tests, handling secrets, or running processes on a shared machine."
+---
 # Development Rules
 
-**IMPORTANT:** Analyze the skills catalog and activate the skills that are needed for the task during the process.
-**IMPORTANT:** You ALWAYS follow these principles: **YAGNI (You Aren't Gonna Need It) - KISS (Keep It Simple, Stupid) - DRY (Don't Repeat Yourself)**
+Use this file when editing code, tests, scripts or configuration, or when committing, running tests, handling secrets, or running processes on a shared machine.
 
-## General
-- **File Naming**: Use kebab-case for file names with a meaningful name that describes the purpose of the file, doesn't matter if the file name is long, just make sure when LLMs read the file names while using Grep or other tools, they can understand the purpose of the file right away without reading the file content.
-- **File Size Management**: Keep individual code files under 200 lines for optimal context management
-  - Split large files into smaller, focused components/modules
-  - Use composition over inheritance for complex widgets
-  - Extract utility functions into separate modules
-  - Create dedicated service classes for business logic
-- When looking for docs, activate `docs-seeker` skill (`context7` reference) for exploring latest docs.
-- Use `gh` bash command to interact with Github features if needed
-- Use `psql` bash command to query Postgres database for debugging if needed
-- Use `ai-multimodal` skill for describing details of images, videos, documents, etc. if needed
-- Use `ai-multimodal` skill and `imagemagick` skill for generating and editing images, videos, documents, etc. if needed
-- Use `sequential-thinking` and `debug` skills for sequential thinking, analyzing code, debugging, etc. if needed
-- **[IMPORTANT]** Follow the codebase structure and code standards in `./docs` during implementation.
-- **[IMPORTANT]** Do not just simulate the implementation or mocking them, always implement the real code.
+## Baseline
 
-## Code Quality Guidelines
-- Read and follow codebase structure and code standards in `./docs`
-- Don't be too harsh on code linting, but **make sure there are no syntax errors and code are compilable**
-- Prioritize functionality and readability over strict style enforcement and code formatting
-- Use reasonable code quality standards that enhance developer productivity
-- Use try catch error handling & cover security standards
-- Use `code-reviewer` agent to review code after every implementation
+- Follow project docs in `docs/` and existing local patterns.
+- Prefer YAGNI, KISS, and DRY in that order.
+- Implement real behavior. Do not add fake data, mocks, or temporary shortcuts just to satisfy a check.
+- Keep changes scoped to the request and the affected contracts.
+- Use descriptive kebab-case file names for new files, even if long so Grep and Glob find them, when the repo has no stronger convention.
+- Split a code file past about 200 lines along real boundaries (functions, classes, concerns) when it reduces real complexity; check existing modules first. Not for Markdown, plain text, shell scripts, config or env files.
+- Before asking the user to choose between approaches, show the options and your reasoning in the response first; never ask about analysis the user has not seen.
+- Work in the current project. Do not edit `~/.claude/skills` or other global config unless the user explicitly asks.
 
-## Pre-commit/Push Rules
-- Run linting before commit
-- Run tests before push (DO NOT ignore failed tests just to pass the build or github actions)
-- Keep commits focused on the actual code changes
-- **DO NOT** commit and push any confidential information (such as dotenv files, API keys, database credentials, etc.) to git repository!
-- Create clean, professional commit messages without AI references. Use conventional commit format.
+## Quality Gates
 
-## Code Implementation
-- Write clean, readable, and maintainable code
-- Follow established architectural patterns
-- Implement features according to specifications
-- Handle edge cases and error scenarios
-- **DO NOT** create new enhanced files, update to the existing files directly.
+- Run the narrowest useful test first, then broaden when shared behavior or public contracts changed.
+- Do not hide failing tests, lint, type, build, or syntax errors.
+- Preserve public contracts unless the change intentionally updates them and the user accepted that scope.
+- Review every change before calling it done: review your own diff for small changes; use the `code-reviewer` agent for multi-file, cross-module or public-contract changes.
+- Report a check as passing only after actually running it.
+- For a bug: prove the cause before changing behavior (`file:line` evidence, not a guess) and add a regression test that fails without the fix; for a lint, type, config or merge blocker, the failing check itself is the test. When the trigger lies outside the reported scope or cannot be reproduced, the cause to prove is the in-scope defect that turns the reported state into the symptom; list the trigger as open (`primary-workflow.md`, Bugs).
+- A test written to guard a fix must be shown to fail with the fix removed (revert it locally, run once, restore) before the fix counts as done.
+- Tests do not depend on wall-clock budgets: inject the clock, and bound performance by growth ratio or operation counts, never by a fixed number of seconds that load can break.
+- In shell scripts, clean up in an `EXIT` trap only; a `HUP`, `INT` or `TERM` trap must end with `exit`. A long child runs in the background with `wait`, so a signal stops it at once instead of after it finishes.
+- No stress testing while developing: never run the same tests repeatedly or in parallel to provoke a flaky failure. Find the cause by reading the code (wall-clock time, retries, locks, shared temp files) and prove the fix with one run plus the normal gates.
+- Run heavy work (full test suites, mutation runs, browser layout checks) on the designated CI or build host, one run at a time per machine. Keep the developer's own machine to compile checks and single targeted tests, except when the project has no CI or build host: then run the full suite once on the developer's machine before each merge, still one run at a time and never repeated to chase a flaky failure.
+- Git: commit or push only when the user asks (`/adf-autopilot on`, given by the user, is that ask for commits, pushes and opening pull requests on autopilot's own branches; for a release or deploy it is the exception in `deployment.md`), stage files by name, keep commits focused, never force-push the main or a release branch.
+- Commits use the conventional shape (`type(scope): description`), which ADF's changelog and release tooling read, and carry no AI references; in Claude Code, unless `git.enforcement` is off, the commit hook checks both. Types, scopes, header length, ticket ids and body rules: the "Commits" section of `docs/conventions/git-workflow.md`; without that file, header at most 72 characters and no plan or phase ids.
+- Never commit secrets, dotenv files, tokens, private keys, database credentials, or personal data.
 
-## Visual Aids
-- Use `/preview --explain` when explaining unfamiliar code patterns or complex logic
-- Use `/preview --diagram` for architecture diagrams and data flow visualization
-- Use `/preview --slides` for step-by-step walkthroughs and presentations
-- Use `/preview --ascii` for terminal-friendly diagrams (no browser needed to understand)
-- **Plan context:** Active plan determined from `## Plan Context` in hook injection; visuals save to `{plan_dir}/visuals/`
-- If no active plan, fallback to `plans/visuals/` directory
-- For Mermaid diagrams, use `/mermaidjs-v11` skill for v11 syntax rules
-- See `primary-workflow.md` → Step 6 for workflow integration
+## Processes and shared machines
+
+- On a shared host, each agent gets its own folder and each run its own temp dir (`mktemp -d` inside that folder, set as `TMPDIR`). Delete only inside your own folders, and never `rm -rf` a temp dir a run of yours might still be using.
+- Stop only processes you started: record their PID, or start them with `setsid` and stop the group with `kill -- -<pgid>`. Never use a user-wide `pkill -f <pattern>`: on a shared account it kills other agents' runs.
+
+## Tooling
+
+- Use `gh` for GitHub operations when needed.
+- Before writing code against a library or platform API, follow `stack-docs.md`: pinned version first, then that version's docs.
+- Use relevant skills by reading their descriptions first, then opening only the needed `SKILL.md`.

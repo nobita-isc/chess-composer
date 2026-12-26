@@ -13,33 +13,14 @@ except ModuleNotFoundError:
         "PyYAML is required. Install with: python3 -m pip install -r .claude/scripts/requirements.txt"
     )
 
-# Exact mappings for high-signal CK skills to avoid falling into "other".
+# Exact mappings for high-signal skills to avoid falling into "other".
 EXACT_CATEGORY_MAP = {
-    "ask": "utilities",
-    "code-review": "utilities",
-    "coding-level": "utilities",
-    "debug": "utilities",
-    "docs": "utilities",
-    "journal": "utilities",
-    "plan": "utilities",
-    "research": "utilities",
-    "sequential-thinking": "utilities",
-    "test": "utilities",
-    "watzup": "utilities",
-    "find-skills": "dev-tools",
-    "git": "dev-tools",
-    "kanban": "dev-tools",
-    "plans-kanban": "dev-tools",
-    "scout": "dev-tools",
-    "use-mcp": "dev-tools",
-    "worktree": "dev-tools",
-    "preview": "utilities",
-    "project-management": "utilities",
-    "bootstrap": "utilities",
-    "brainstorm": "utilities",
-    "cook": "utilities",
-    "fix": "utilities",
-    "team": "dev-tools",
+    "adf-code-review": "utilities",
+    "adf-plan": "utilities",
+    "adf-brief": "utilities",
+    "adf-git": "dev-tools",
+    "adf-bootstrap": "utilities",
+    "adf-brainstorm": "utilities",
 }
 
 def extract_frontmatter(content: str) -> Dict:
@@ -90,7 +71,7 @@ def scan_skills(base_path: Path) -> List[Dict]:
         if skill_name == 'template-skill':
             continue
 
-        # Handle nested skills (like document-skills/*)
+        # Handle nested skills (like group/skill)
         if skill_dir.parent.name != 'skills':
             parent_name = skill_dir.parent.name
             skill_name = f"{parent_name}/{skill_name}"
@@ -103,8 +84,8 @@ def scan_skills(base_path: Path) -> List[Dict]:
             if not description:
                 description = extract_first_paragraph(content)
 
-            # Categorize based on content/name
-            category = categorize_skill(skill_name, description, content)
+            # Declared frontmatter category wins; heuristics only fill the gap
+            category = frontmatter.get('category') or categorize_skill(skill_name, description, content)
 
             skill_entry = {
                 'name': skill_name,
@@ -137,7 +118,7 @@ def categorize_skill(name: str, description: str, content: str) -> str:
         return 'ai-ml'
 
     # Frontend
-    if any(x in lower_name for x in ['frontend', 'ui', 'design', 'aesthetic', 'threejs']):
+    if any(x in lower_name for x in ['frontend', 'ui', 'design', 'aesthetic']):
         return 'frontend'
 
     # Backend
@@ -153,15 +134,15 @@ def categorize_skill(name: str, description: str, content: str) -> str:
         return 'database'
 
     # Development Tools
-    if any(x in lower_name for x in ['mcp', 'skill-creator', 'repomix', 'docs-seeker']):
+    if any(x in lower_name for x in ['mcp']):
         return 'dev-tools'
 
     # Multimedia
-    if any(x in lower_name for x in ['media', 'chrome-devtools', 'document-skills']):
+    if any(x in lower_name for x in ['media']):
         return 'multimedia'
 
     # Frameworks
-    if any(x in lower_name for x in ['web-frameworks', 'mobile', 'shopify']):
+    if any(x in lower_name for x in ['mobile']):
         return 'frameworks'
 
     # Utilities

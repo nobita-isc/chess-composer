@@ -89,11 +89,12 @@ describe('context-builder.cjs', () => {
 
     it('falls back to workflows/ when rules/ does not exist', () => {
       tempDir = createTempDir(['.claude/workflows']);
-      createTestFile(path.join(tempDir, '.claude/workflows'), 'development-rules.md');
+      const uniqueFilename = `legacy-workflow-${Date.now()}-${Math.random().toString(36).slice(2)}.md`;
+      createTestFile(path.join(tempDir, '.claude/workflows'), uniqueFilename);
       process.chdir(tempDir);
 
-      const result = contextBuilder.resolveRulesPath('development-rules.md');
-      assert.strictEqual(result, '.claude/workflows/development-rules.md',
+      const result = contextBuilder.resolveRulesPath(uniqueFilename);
+      assert.strictEqual(result, `.claude/workflows/${uniqueFilename}`,
         'Should fall back to workflows/ directory');
     });
 
@@ -211,28 +212,15 @@ describe('context-builder.cjs', () => {
       assert.ok(result.sections, 'Should have sections object');
     });
 
-    it('includes devRulesPath when rules/ exists', () => {
+    it('does not repeat rule-file pointers that Claude Code already loads', () => {
       tempDir = createTempDir(['.claude/rules']);
       createTestFile(path.join(tempDir, '.claude/rules'), 'development-rules.md');
       process.chdir(tempDir);
 
       const result = contextBuilder.buildReminderContext({});
 
-      assert.ok(result.content.includes('rules/development-rules.md') ||
-                result.content.includes('development-rules'),
-        'Should reference dev rules file');
-    });
-
-    it('includes devRulesPath when only workflows/ exists (backward compat)', () => {
-      tempDir = createTempDir(['.claude/workflows']);
-      createTestFile(path.join(tempDir, '.claude/workflows'), 'development-rules.md');
-      process.chdir(tempDir);
-
-      const result = contextBuilder.buildReminderContext({});
-
-      assert.ok(result.content.includes('workflows/development-rules.md') ||
-                result.content.includes('development-rules'),
-        'Should reference dev rules file from workflows/');
+      assert.ok(!result.content.includes('development-rules.md'),
+        'Rules in .claude/rules load at session start; the reminder should not point at them');
     });
 
   });
@@ -269,12 +257,6 @@ describe('context-builder.cjs', () => {
       assert.ok(joined.includes('"docs"'), 'Should fall back to relative docs');
     });
 
-    it('buildModularizationSection returns array with Modularization', () => {
-      const lines = contextBuilder.buildModularizationSection();
-      assert.ok(Array.isArray(lines), 'Should return array');
-      assert.ok(lines.some(l => l.includes('Modularization')), 'Should include Modularization');
-    });
-
     it('buildPathsSection includes paths', () => {
       const lines = contextBuilder.buildPathsSection({
         reportsPath: '/test/reports/',
@@ -294,85 +276,141 @@ describe('context-builder.cjs', () => {
       });
       assert.ok(Array.isArray(lines), 'Should return array');
       assert.ok(lines.some(l => l.includes('Naming')), 'Should include Naming');
+      assert.ok(
+        lines.some(l => l.includes('/reports/{type}-{date}-{slug}-report.md')),
+        'Should include descriptive report filename template'
+      );
+      assert.ok(
+        lines.some(l => l.includes('from-code-reviewer-to-planner-audit-plan-review')),
+        'Should include a concrete descriptive report type example'
+      );
+      assert.ok(
+        lines.some(l => l.includes('audit-review.md') && l.includes('Avoid generic report names')),
+        'Should warn against generic audit report names'
+      );
     });
 
   });
 
-  describe('Hooks config behavior (Issue #413)', () => {
-    let tempDir;
-    let originalCwd;
-
-    before(() => {
-      originalCwd = process.cwd();
-    });
+  describe('Session-scoped dedup markers', () => {
+    const sessionId = `context-builder-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const sessionStatePath = path.join(os.tmpdir(), `adf-session-${sessionId}.json`);
 
     after(() => {
-      process.chdir(originalCwd);
-      if (tempDir) cleanupTempDir(tempDir);
+      fs.rmSync(sessionStatePath, { force: true });
     });
 
-    it('disables context section when context-tracking: false', () => {
-      tempDir = createTempDir(['.claude']);
-      const settingsPath = path.join(tempDir, '.claude', 'settings.json');
-      fs.writeFileSync(settingsPath, JSON.stringify({
-        hooks: {
-          'context-tracking': false
+    it('marks and detects recent injections without a transcript path', () => {
+      fs.rmSync(sessionStatePath, { force: true });
+
+      assert.strictEqual(contextBuilder.wasRecentlyInjected(null, sessionId), false,
+        'Session should start without a recent injection marker');
+      assert.strictEqual(contextBuilder.markRecentlyInjected(sessionId), true,
+        'Should persist a session-scoped dedup marker');
+      assert.strictEqual(contextBuilder.wasRecentlyInjected(null, sessionId), true,
+        'Session marker should dedupe repeated injections even without transcript access');
+    });
+
+    it('ignores expired session markers', () => {
+      fs.writeFileSync(sessionStatePath, JSON.stringify({
+        devRulesReminder: {
+          scopes: {
+            session: {
+              lastInjectedAt: new Date(Date.now() - (6 * 60 * 1000)).toISOString()
+            }
+          }
         }
       }));
-      process.chdir(tempDir);
 
-      const result = contextBuilder.buildReminderContext({});
-
-      assert.ok(Array.isArray(result.sections.context), 'context should be array');
-      assert.strictEqual(result.sections.context.length, 0, 'context section should be empty');
+      assert.strictEqual(contextBuilder.wasRecentlyInjected(null, sessionId), false,
+        'Expired markers should allow reminder reinjection');
     });
 
-    it('disables usage section when usage-context-awareness: false', () => {
-      tempDir = createTempDir(['.claude']);
-      const settingsPath = path.join(tempDir, '.claude', 'settings.json');
-      fs.writeFileSync(settingsPath, JSON.stringify({
-        hooks: {
-          'usage-context-awareness': false
-        }
-      }));
-      process.chdir(tempDir);
+    it('fails open when the session marker is corrupt', () => {
+      fs.writeFileSync(sessionStatePath, '{not-json');
 
-      const result = contextBuilder.buildReminderContext({});
-
-      assert.ok(Array.isArray(result.sections.usage), 'usage should be array');
-      assert.strictEqual(result.sections.usage.length, 0, 'usage section should be empty');
+      assert.strictEqual(contextBuilder.wasRecentlyInjected(null, sessionId), false,
+        'Corrupt session state should not suppress reminders');
     });
 
-    it('disables both sections when both hooks false', () => {
-      tempDir = createTempDir(['.claude']);
-      const settingsPath = path.join(tempDir, '.claude', 'settings.json');
-      fs.writeFileSync(settingsPath, JSON.stringify({
-        hooks: {
-          'context-tracking': false,
-          'usage-context-awareness': false
-        }
-      }));
-      process.chdir(tempDir);
+    it('tracks pending reservations per scope', () => {
+      fs.rmSync(sessionStatePath, { force: true });
 
-      const result = contextBuilder.buildReminderContext({});
-
-      assert.strictEqual(result.sections.context.length, 0, 'context section should be empty');
-      assert.strictEqual(result.sections.usage.length, 0, 'usage section should be empty');
+      assert.deepStrictEqual(
+        contextBuilder.reserveInjectionScope(sessionId, 'scope-a', null),
+        { shouldInject: true, reserved: true }
+      );
+      assert.deepStrictEqual(
+        contextBuilder.reserveInjectionScope(sessionId, 'scope-a', null),
+        { shouldInject: false, reserved: false }
+      );
+      assert.deepStrictEqual(
+        contextBuilder.reserveInjectionScope(sessionId, 'scope-b', null),
+        { shouldInject: true, reserved: true }
+      );
+      assert.strictEqual(contextBuilder.clearPendingInjection(sessionId, 'scope-a'), true,
+        'Should clear the pending reservation for the matched scope');
     });
 
-    it('enables sections by default when hooks undefined', () => {
-      tempDir = createTempDir(['.claude']);
-      const settingsPath = path.join(tempDir, '.claude', 'settings.json');
-      fs.writeFileSync(settingsPath, JSON.stringify({}));
-      process.chdir(tempDir);
+    it('falls back to transcript evidence for the same cwd after marker expiry', () => {
+      const tempDir = createTempDir();
+      const transcriptPath = path.join(tempDir, 'transcript.txt');
+      const scopeKey = contextBuilder.buildInjectionScopeKey({ baseDir: tempDir });
 
-      const result = contextBuilder.buildReminderContext({});
+      try {
+        const lines = Array(200).fill('x');
+        lines[170] = `- CWD: ${scopeKey}`;
+        lines[180] = contextBuilder.REMINDER_MARKER;
+        fs.writeFileSync(transcriptPath, lines.join('\n'));
+        fs.writeFileSync(sessionStatePath, JSON.stringify({
+          devRulesReminder: {
+            scopes: {
+              [scopeKey]: {
+                lastInjectedAt: new Date(Date.now() - (6 * 60 * 1000)).toISOString()
+              }
+            }
+          }
+        }));
 
-      assert.ok(Array.isArray(result.sections.context), 'context should be array');
-      assert.ok(Array.isArray(result.sections.usage), 'usage should be array');
-      // Enabled sections may be empty or populated - just verify they exist
+        assert.strictEqual(contextBuilder.wasRecentlyInjected(transcriptPath, sessionId, scopeKey), true,
+          'Transcript fallback should still dedupe the same cwd after marker expiry');
+        assert.deepStrictEqual(
+          contextBuilder.reserveInjectionScope(sessionId, scopeKey, transcriptPath),
+          { shouldInject: false, reserved: false }
+        );
+      } finally {
+        cleanupTempDir(tempDir);
+      }
     });
+  });
 
+  describe('transcript scan on a large transcript', () => {
+    it('reads only the end of the file and still finds the marker there', () => {
+      const tempDir = createTempDir();
+      const transcriptPath = path.join(tempDir, 'transcript.txt');
+      const realRead = fs.readFileSync;
+      let wholeFileReads = 0;
+
+      try {
+        const filler = 'y'.repeat(1000);
+        const head = Array(3000).fill(filler); // ~3 MB before the lines that matter
+        fs.writeFileSync(transcriptPath, [...head, contextBuilder.REMINDER_MARKER, 'z', 'z'].join('\n'));
+        fs.readFileSync = (target, ...rest) => {
+          if (target === transcriptPath) wholeFileReads++;
+          return realRead(target, ...rest);
+        };
+
+        assert.strictEqual(contextBuilder.wasRecentlyInjected(transcriptPath, null, null), true);
+        assert.strictEqual(wholeFileReads, 0, 'the whole transcript must not be read into memory');
+
+        fs.writeFileSync(transcriptPath, [contextBuilder.REMINDER_MARKER, ...head].join('\n'));
+        assert.strictEqual(contextBuilder.wasRecentlyInjected(transcriptPath, null, null), false,
+          'a marker far from the end is old news');
+      } finally {
+        fs.readFileSync = realRead;
+        cleanupTempDir(tempDir);
+      }
+    });
   });
 
   describe('Export completeness', () => {
@@ -384,7 +422,6 @@ describe('context-builder.cjs', () => {
         'buildLanguageSection',
         'buildSessionSection',
         'buildRulesSection',
-        'buildModularizationSection',
         'buildPathsSection',
         'buildPlanContextSection',
         'buildNamingSection',
@@ -393,7 +430,11 @@ describe('context-builder.cjs', () => {
         'resolveScriptPath',
         'resolveSkillsVenv',
         'buildPlanContext',
+        'buildInjectionScopeKey',
         'wasRecentlyInjected',
+        'reserveInjectionScope',
+        'markRecentlyInjected',
+        'clearPendingInjection',
         'resolveWorkflowPath' // Backward compat alias
       ];
 
@@ -446,14 +487,32 @@ describe('context-builder.cjs', () => {
     it('resolves legacy @workflows/ references via fallback', () => {
       // Test that legacy references still work
       tempDir = createTempDir(['.claude/workflows']);
-      createTestFile(path.join(tempDir, '.claude/workflows'), 'primary-workflow.md');
+      const uniqueFilename = `legacy-primary-${Date.now()}-${Math.random().toString(36).slice(2)}.md`;
+      createTestFile(path.join(tempDir, '.claude/workflows'), uniqueFilename);
       process.chdir(tempDir);
 
-      const result = contextBuilder.resolveRulesPath('primary-workflow.md');
+      const result = contextBuilder.resolveRulesPath(uniqueFilename);
       assert.ok(result !== null, 'Should resolve legacy workflow file');
       assert.ok(result.includes('workflows/'), 'Should find in workflows/');
     });
 
   });
 
+});
+
+describe('buildReminderContext reports path', () => {
+  it('keeps an absolute reports path for an active plan outside the project', () => {
+    const { writeSessionState } = require('../adf-config-utils.cjs');
+    const sessionId = `reports-path-${process.pid}`;
+    const statePath = path.join(os.tmpdir(), `adf-session-${sessionId}.json`);
+    const planDir = path.join(os.tmpdir(), 'adf-outside-project', 'plans', 'p');
+    try {
+      writeSessionState(sessionId, { activePlan: planDir });
+      const { content } = contextBuilder.buildReminderContext({ sessionId, baseDir: process.cwd() });
+      assert.ok(content.includes(`Reports: ${planDir}/reports/`), content);
+      assert.ok(!content.includes(path.join(process.cwd(), planDir)));
+    } finally {
+      fs.rmSync(statePath, { force: true });
+    }
+  });
 });

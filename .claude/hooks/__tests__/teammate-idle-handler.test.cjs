@@ -78,6 +78,43 @@ describe('teammate-idle-handler.cjs', () => {
 
   });
 
+  describe('Team lookup without team_name', () => {
+
+    it('looks the team up from teammate_name when team_name is absent', async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ti-hook-session-'));
+      try {
+        createTestTeam(tmpDir, 'session-24e0831d', [{ id: '1', status: 'pending', subject: 'Task 1' }]);
+        fs.mkdirSync(path.join(tmpDir, '.claude', 'teams', 'session-24e0831d'), { recursive: true });
+        fs.writeFileSync(path.join(tmpDir, '.claude', 'teams', 'session-24e0831d', 'config.json'), JSON.stringify({
+          members: [{ name: 'team-lead', agentType: 'team-lead', cwd: '/work' }, { name: 'reviewer-1', agentType: 'code-reviewer' }]
+        }));
+
+        const result = await runHook({
+          teammate_name: 'reviewer-1', session_id: '24e0831d-d97c-4084-949b-68220c5e408f', cwd: '/work'
+        }, { env: { HOME: tmpDir } });
+
+        assert.ok(result.output, 'Should return JSON');
+        assert.ok(result.output.hookSpecificOutput.additionalContext.includes('reviewer-1 is idle'));
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+
+    it('exits silently when the session has no team', async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ti-hook-noteam-'));
+      try {
+        const result = await runHook({
+          teammate_name: 'reviewer-1', session_id: '24e0831d-d97c-4084-949b-68220c5e408f'
+        }, { env: { HOME: tmpDir } });
+        assert.strictEqual(result.exitCode, 0);
+        assert.strictEqual(result.stdout.trim(), '');
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+
+  });
+
   describe('Output format', () => {
 
     it('returns valid JSON with hookEventName = TeammateIdle', async () => {

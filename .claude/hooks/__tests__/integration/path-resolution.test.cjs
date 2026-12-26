@@ -9,6 +9,8 @@
  * - dev-rules-reminder.cjs
  */
 
+// Hooks spawned here inherit this environment: keep their guard decisions out of the real telemetry spool.
+process.env.ADF_TELEMETRY = '0';
 const { describe, it } = require('node:test');
 const assert = require('node:assert');
 const { spawn, execSync } = require('child_process');

@@ -12,18 +12,30 @@
 # Parse command line arguments
 SKIP_CONFIRM=false
 WITH_SUDO=false
+LOCAL_ONLY=false
 RESUME_MODE=false
 RETRY_FAILED=false
 while [[ "$#" -gt 0 ]]; do
     case $1 in
         -y|--yes) SKIP_CONFIRM=true ;;
         --with-sudo) WITH_SUDO=true ;;
+        --local-only) LOCAL_ONLY=true ;;
         --resume) RESUME_MODE=true ;;
         --retry-failed) RETRY_FAILED=true ;;
         *) echo "Unknown parameter: $1"; exit 1 ;;
     esac
     shift
 done
+
+# --local-only: touch nothing outside this skills directory. Only the Python venv and
+# skill-local npm packages are installed; system packages, Homebrew, global npm and sudo
+# are never used. What is missing is reported as suggestions instead.
+if [[ "$LOCAL_ONLY" == "true" ]]; then
+    if [[ "$WITH_SUDO" == "true" ]]; then
+        echo "--local-only cannot be combined with --with-sudo"; exit 1
+    fi
+    SKIP_CONFIRM=true
+fi
 
 # Check for NON_INTERACTIVE environment variable
 if [[ -n "${NON_INTERACTIVE}" ]]; then
@@ -250,6 +262,7 @@ init_state() {
     "system_deps": "pending",
     "node_deps": "pending",
     "python_env": "pending",
+    "env_migration": "pending",
     "verify": "pending"
   },
   "packages": {
@@ -382,6 +395,13 @@ install_system_package() {
         fi
     done
 
+    # Local-only: never install system packages, just report what is missing
+    if [[ "$LOCAL_ONLY" == "true" ]]; then
+        print_info "$display_name: not found (skipped in --local-only mode)"
+        track_skipped "$display_name" "not installed; local-only mode"
+        return 0
+    fi
+
     # macOS: brew doesn't need sudo
     if [[ "$OS" == "macos" ]]; then
         print_info "Installing $display_name..."
@@ -493,28 +513,63 @@ install_system_deps() {
                 debian) sudo apt-get update -qq ;;
                 redhat) sudo dnf check-update || true ;;
             esac
-        elif [[ "$DISTRO" == "alpine" && "$(id -u)" == "0" ]]; then
+        elif [[ "$LOCAL_ONLY" != "true" && "$DISTRO" == "alpine" && "$(id -u)" == "0" ]]; then
             # Alpine as root (no sudo needed)
             print_info "Updating package lists..."
             pkg_update
         fi
     fi
 
-    # FFmpeg (required for media-processing skill)
-    install_system_package "ffmpeg" "FFmpeg" "ffmpeg"
-
-    # ImageMagick (required for media-processing skill)
-    install_system_package "imagemagick" "ImageMagick" "magick,convert"
-
-    # PostgreSQL client (optional - just check)
-    if command_exists psql; then
-        print_success "PostgreSQL client already installed"
-    fi
+    # librsvg (provides rsvg-convert — required for the adf-tech-graph skill).
+    # Package name differs per distro: brew/Alpine/Arch use "librsvg",
+    # Debian uses "librsvg2-bin", RedHat uses "librsvg2-tools".
+    local rsvg_pkg="librsvg"
+    case "$DISTRO" in
+        debian) rsvg_pkg="librsvg2-bin" ;;
+        redhat) rsvg_pkg="librsvg2-tools" ;;
+    esac
+    install_system_package "$rsvg_pkg" "librsvg (rsvg-convert)" "rsvg-convert"
 
     # Docker (optional - just check)
     if command_exists docker; then
         print_success "Docker already installed ($(docker --version))"
     fi
+}
+
+# Global npm CLIs (never used in --local-only mode)
+install_global_npm_packages() {
+    # Install global npm packages
+    print_info "Installing global npm packages..."
+
+    # Package name to CLI command mapping (some packages have different CLI names)
+    # Using indexed array with colon-separated pairs for Bash 3.2+ compatibility
+    npm_packages=(
+        "pnpm:pnpm"
+    )
+
+    for package_pair in "${npm_packages[@]}"; do
+        # Split "package:command" on colon
+        IFS=':' read -r package cmd <<< "$package_pair"
+
+        # Check CLI command first (handles standalone installs like brew, curl, etc.)
+        if command_exists "$cmd"; then
+            version=$("$cmd" --version 2>&1 | head -n1 || echo "available")
+            print_success "$package already installed ($version)"
+        # Fallback: check if installed via npm registry
+        elif npm list -g "$package" >/dev/null 2>&1; then
+            print_success "$package already installed via npm"
+        else
+            print_info "Installing $package..."
+            if npm install -g "$package" 2>/dev/null; then
+                print_success "$package installed"
+            elif [[ "$WITH_SUDO" == "true" ]]; then
+                print_warning "Failed to install $package globally. Trying with sudo..."
+                sudo npm install -g "$package" && print_success "$package installed"
+            else
+                print_warning "Failed to install $package globally (re-run with --with-sudo or run: sudo npm install -g $package)"
+            fi
+        fi
+    done
 }
 
 # Install Node.js and npm packages
@@ -525,6 +580,9 @@ install_node_deps() {
     if command_exists node; then
         NODE_VERSION=$(node --version)
         print_success "Node.js already installed ($NODE_VERSION)"
+    elif [[ "$LOCAL_ONLY" == "true" ]]; then
+        print_warning "Node.js not found; skill-local npm packages were not installed (install Node.js 18+ and re-run)"
+        return 0
     else
         print_info "Installing Node.js..."
         if [[ "$OS" == "macos" ]]; then
@@ -555,18 +613,24 @@ install_node_deps() {
                         return 1
                     fi
                     ;;
-                debian)
-                    # Debian/Ubuntu: use nodesource
-                    curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-                    sudo apt-get install -y nodejs
-                    ;;
-                redhat)
-                    # RHEL/CentOS/Fedora: use nodesource
-                    curl -fsSL https://rpm.nodesource.com/setup_20.x | sudo bash -
-                    if command_exists dnf; then
-                        sudo dnf install -y nodejs
+                debian|redhat)
+                    if [[ "$WITH_SUDO" != "true" ]]; then
+                        print_warning "Node.js installation requires root access: re-run with --with-sudo"
+                        print_info "Or install Node.js 18+ yourself: https://nodejs.org"
+                        return 1
+                    fi
+                    if [[ "$DISTRO" == "debian" ]]; then
+                        # Debian/Ubuntu: use nodesource
+                        curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+                        sudo apt-get install -y nodejs
                     else
-                        sudo yum install -y nodejs
+                        # RHEL/CentOS/Fedora: use nodesource
+                        curl -fsSL https://rpm.nodesource.com/setup_20.x | sudo bash -
+                        if command_exists dnf; then
+                            sudo dnf install -y nodejs
+                        else
+                            sudo yum install -y nodejs
+                        fi
                     fi
                     ;;
                 *)
@@ -585,92 +649,11 @@ install_node_deps() {
     fi
 
     # Install global npm packages
-    print_info "Installing global npm packages..."
-
-    # Package name to CLI command mapping (some packages have different CLI names)
-    # Using indexed array with colon-separated pairs for Bash 3.2+ compatibility
-    npm_packages=(
-        "rmbg-cli:rmbg"
-        "pnpm:pnpm"
-        "wrangler:wrangler"
-        "repomix:repomix"
-    )
-
-    for package_pair in "${npm_packages[@]}"; do
-        # Split "package:command" on colon
-        IFS=':' read -r package cmd <<< "$package_pair"
-
-        # Check CLI command first (handles standalone installs like brew, curl, etc.)
-        if command_exists "$cmd"; then
-            version=$("$cmd" --version 2>&1 | head -n1 || echo "available")
-            print_success "$package already installed ($version)"
-        # Fallback: check if installed via npm registry
-        elif npm list -g "$package" >/dev/null 2>&1; then
-            print_success "$package already installed via npm"
-        else
-            print_info "Installing $package..."
-            npm install -g "$package" 2>/dev/null || {
-                print_warning "Failed to install $package globally. Trying with sudo..."
-                sudo npm install -g "$package"
-            }
-            print_success "$package installed"
-        fi
-    done
-
-    # Install local npm packages for skills
-    print_info "Installing local npm packages for skills..."
-
-    # chrome-devtools
-    if [ -d "$SCRIPT_DIR/chrome-devtools/scripts" ] && [ -f "$SCRIPT_DIR/chrome-devtools/scripts/package.json" ]; then
-        print_info "Installing chrome-devtools dependencies..."
-        (cd "$SCRIPT_DIR/chrome-devtools/scripts" && npm install --quiet)
-        print_success "chrome-devtools dependencies installed"
-    fi
-
-    # sequential-thinking
-    if [ -d "$SCRIPT_DIR/sequential-thinking" ] && [ -f "$SCRIPT_DIR/sequential-thinking/package.json" ]; then
-        print_info "Installing sequential-thinking dependencies..."
-        (cd "$SCRIPT_DIR/sequential-thinking" && npm install --quiet)
-        print_success "sequential-thinking dependencies installed"
-    fi
-
-    # mcp-management
-    if [ -d "$SCRIPT_DIR/mcp-management/scripts" ] && [ -f "$SCRIPT_DIR/mcp-management/scripts/package.json" ]; then
-        print_info "Installing mcp-management dependencies..."
-        (cd "$SCRIPT_DIR/mcp-management/scripts" && npm install --quiet)
-        print_success "mcp-management dependencies installed"
-    fi
-
-    # markdown-novel-viewer (marked, highlight.js, gray-matter)
-    if [ -d "$SCRIPT_DIR/markdown-novel-viewer" ] && [ -f "$SCRIPT_DIR/markdown-novel-viewer/package.json" ]; then
-        print_info "Installing markdown-novel-viewer dependencies..."
-        (cd "$SCRIPT_DIR/markdown-novel-viewer" && npm install --quiet)
-        print_success "markdown-novel-viewer dependencies installed"
-    fi
-
-    # plans-kanban (gray-matter)
-    if [ -d "$SCRIPT_DIR/plans-kanban" ] && [ -f "$SCRIPT_DIR/plans-kanban/package.json" ]; then
-        print_info "Installing plans-kanban dependencies..."
-        (cd "$SCRIPT_DIR/plans-kanban" && npm install --quiet)
-        print_success "plans-kanban dependencies installed"
-    fi
-
-    # Optional: Shopify CLI (ask user unless auto-confirming)
-    if [ -d "$SCRIPT_DIR/shopify" ]; then
-        if [[ "$SKIP_CONFIRM" == "true" ]]; then
-            print_info "Skipping Shopify CLI installation (optional, use --yes to install all)"
-        else
-            read -p "Install Shopify CLI for Shopify skill? (y/N) " -n 1 -r
-            echo
-            if [[ $REPLY =~ ^[Yy]$ ]]; then
-                print_info "Installing Shopify CLI..."
-                npm install -g @shopify/cli @shopify/theme 2>/dev/null || {
-                    print_warning "Failed to install Shopify CLI globally. Trying with sudo..."
-                    sudo npm install -g @shopify/cli @shopify/theme
-                }
-                print_success "Shopify CLI installed"
-            fi
-        fi
+    if [[ "$LOCAL_ONLY" == "true" ]]; then
+        print_info "Skipping global npm packages (--local-only). Optional, install yourself if needed:"
+        print_info "  npm install -g pnpm"
+    else
+        install_global_npm_packages
     fi
 }
 
@@ -794,8 +777,8 @@ setup_python_env() {
         if [ -d "$skill_dir" ]; then
             skill_name=$(basename "$skill_dir")
 
-            # Skip .venv and document-skills
-            if [ "$skill_name" == ".venv" ] || [ "$skill_name" == "document-skills" ]; then
+            # Skip .venv
+            if [ "$skill_name" == ".venv" ]; then
                 continue
             fi
 
@@ -853,7 +836,7 @@ setup_python_env() {
         fi
     done
 
-    # Install .claude/scripts requirements (contains pyyaml for generate_catalogs.py)
+    # Install .claude/scripts requirements (contains pyyaml for scan_skills.py)
     local SCRIPTS_REQ="$SCRIPT_DIR/../scripts/requirements.txt"
     if [ -f "$SCRIPTS_REQ" ]; then
         local SCRIPTS_LOG="$LOG_DIR/install-scripts.log"
@@ -903,22 +886,102 @@ setup_python_env() {
     deactivate
 }
 
+# Migrate env vars — idempotently append new vars to existing .env files
+# Reads from .env.example, adds missing vars to .env without clobbering existing values
+migrate_env_vars() {
+    print_header "Environment Variable Migration"
+
+    local claude_dir="$SCRIPT_DIR/.."
+    local env_files=(
+        "$claude_dir/.env:$claude_dir/.env.example"
+        "$SCRIPT_DIR/.env:$SCRIPT_DIR/.env.example"
+    )
+
+    for pair in "${env_files[@]}"; do
+        local env_file="${pair%%:*}"
+        local example_file="${pair##*:}"
+
+        if [[ ! -f "$example_file" ]]; then
+            continue
+        fi
+
+        if [[ ! -f "$env_file" ]]; then
+            print_info "No $(basename "$(dirname "$env_file")")/$(basename "$env_file") found — skipping (user can copy from .env.example)"
+            continue
+        fi
+
+        local added=0
+        local skipped=0
+
+        # Parse .env.example for var names (skip comments, blank lines)
+        while IFS= read -r line || [[ -n "$line" ]]; do
+            # Skip comments and blank lines
+            [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
+
+            # Extract var name (handle KEY=value and KEY= formats)
+            local var_name="${line%%=*}"
+            # Skip if var name is empty or contains spaces (malformed)
+            [[ -z "$var_name" || "$var_name" =~ [[:space:]] ]] && continue
+
+            # Check if var already exists in user's .env (as KEY= or KEY=value or # KEY=)
+            if grep -q "^[[:space:]]*#\{0,1\}[[:space:]]*${var_name}=" "$env_file" 2>/dev/null; then
+                skipped=$((skipped + 1))
+                continue
+            fi
+
+            # Find the comment block above this var in .env.example for context
+            local comment_block=""
+            local line_num
+            line_num=$(grep -n "^${var_name}=" "$example_file" 2>/dev/null | head -1 | cut -d: -f1)
+            if [[ -n "$line_num" && "$line_num" -gt 1 ]]; then
+                # Collect preceding comment lines (walk backwards)
+                local start=$((line_num - 1))
+                local comments=()
+                while [[ $start -ge 1 ]]; do
+                    local prev_line
+                    prev_line=$(sed -n "${start}p" "$example_file")
+                    if [[ "$prev_line" =~ ^[[:space:]]*# ]]; then
+                        comments=("$prev_line" "${comments[@]}")
+                        start=$((start - 1))
+                    else
+                        break
+                    fi
+                done
+                if [[ ${#comments[@]} -gt 0 ]]; then
+                    comment_block=$(printf '%s\n' "${comments[@]}")
+                fi
+            fi
+
+            # Append to .env with context comment
+            {
+                echo ""
+                if [[ -n "$comment_block" ]]; then
+                    echo "$comment_block"
+                fi
+                echo "$var_name="
+            } >> "$env_file"
+
+            added=$((added + 1))
+            print_info "Added $var_name to $(basename "$(dirname "$env_file")")/$(basename "$env_file")"
+        done < "$example_file"
+
+        if [[ $added -gt 0 ]]; then
+            print_success "$(basename "$(dirname "$env_file")")/$(basename "$env_file"): $added new var(s) added, $skipped already present"
+        else
+            print_success "$(basename "$(dirname "$env_file")")/$(basename "$env_file"): all vars present ($skipped checked)"
+        fi
+    done
+}
+
 # Verify installations
 verify_installations() {
     print_header "Verifying Installations"
 
-    # FFmpeg
-    if command_exists ffmpeg; then
-        print_success "FFmpeg is available"
+    # librsvg (rsvg-convert, used by adf-tech-graph)
+    if command_exists rsvg-convert; then
+        print_success "librsvg (rsvg-convert) is available"
     else
-        print_warning "FFmpeg is not available"
-    fi
-
-    # ImageMagick (check both magick and convert - older versions use convert)
-    if command_exists magick || command_exists convert; then
-        print_success "ImageMagick is available"
-    else
-        print_warning "ImageMagick is not available"
+        print_warning "librsvg (rsvg-convert) is not available"
     fi
 
     # Node.js & npm
@@ -935,10 +998,7 @@ verify_installations() {
     fi
 
     declare -a npm_packages=(
-        "rmbg"
         "pnpm"
-        "wrangler"
-        "repomix"
     )
 
     for package in "${npm_packages[@]}"; do
@@ -948,17 +1008,6 @@ verify_installations() {
             print_warning "$package CLI is not available"
         fi
     done
-
-    # Check Python packages
-    if [ -d "$VENV_DIR" ]; then
-        source "$VENV_DIR/bin/activate"
-        if python -c "import google.genai" 2>/dev/null; then
-            print_success "google-genai Python package is available"
-        else
-            print_warning "google-genai Python package is not available"
-        fi
-        deactivate
-    fi
 }
 
 # ============================================================================
@@ -997,8 +1046,7 @@ generate_remediation_commands() {
                 for item in "${SKIPPED_SUDO[@]}"; do
                     local pkg="${item%%:*}"
                     case "$pkg" in
-                        FFmpeg) echo "apk add ffmpeg" ;;
-                        ImageMagick) echo "apk add imagemagick" ;;
+                        librsvg*) echo "apk add librsvg" ;;
                         *) echo "# $pkg: see documentation" ;;
                     esac
                 done
@@ -1008,8 +1056,7 @@ generate_remediation_commands() {
                 for item in "${SKIPPED_SUDO[@]}"; do
                     local pkg="${item%%:*}"
                     case "$pkg" in
-                        FFmpeg) echo "sudo pacman -S --noconfirm ffmpeg" ;;
-                        ImageMagick) echo "sudo pacman -S --noconfirm imagemagick" ;;
+                        librsvg*) echo "sudo pacman -S --noconfirm librsvg" ;;
                         *) echo "# $pkg: see documentation" ;;
                     esac
                 done
@@ -1019,8 +1066,7 @@ generate_remediation_commands() {
                 for item in "${SKIPPED_SUDO[@]}"; do
                     local pkg="${item%%:*}"
                     case "$pkg" in
-                        FFmpeg) echo "sudo apt-get install -y ffmpeg" ;;
-                        ImageMagick) echo "sudo apt-get install -y imagemagick" ;;
+                        librsvg*) echo "sudo apt-get install -y librsvg2-bin" ;;
                         *) echo "# $pkg: see documentation" ;;
                     esac
                 done
@@ -1030,8 +1076,7 @@ generate_remediation_commands() {
                 for item in "${SKIPPED_SUDO[@]}"; do
                     local pkg="${item%%:*}"
                     case "$pkg" in
-                        FFmpeg) echo "sudo dnf install -y ffmpeg" ;;
-                        ImageMagick) echo "sudo dnf install -y ImageMagick" ;;
+                        librsvg*) echo "sudo dnf install -y librsvg2-tools" ;;
                         *) echo "# $pkg: see documentation" ;;
                     esac
                 done
@@ -1193,27 +1238,27 @@ write_error_summary() {
     local sudo_pkg_cmd build_tools_cmd
     case "$DISTRO" in
         alpine)
-            sudo_pkg_cmd="apk add ffmpeg imagemagick"
+            sudo_pkg_cmd="apk add librsvg"
             build_tools_cmd="apk add build-base python3-dev jpeg-dev zlib-dev"
             ;;
         arch)
-            sudo_pkg_cmd="sudo pacman -S --noconfirm ffmpeg imagemagick"
+            sudo_pkg_cmd="sudo pacman -S --noconfirm librsvg"
             build_tools_cmd="sudo pacman -S --noconfirm base-devel python libjpeg-turbo zlib"
             ;;
         debian)
-            sudo_pkg_cmd="sudo apt-get install -y ffmpeg imagemagick"
+            sudo_pkg_cmd="sudo apt-get install -y librsvg2-bin"
             build_tools_cmd="sudo apt-get install -y gcc python3-dev libjpeg-dev zlib1g-dev"
             ;;
         redhat)
-            sudo_pkg_cmd="sudo dnf install -y ffmpeg ImageMagick"
+            sudo_pkg_cmd="sudo dnf install -y librsvg2-tools"
             build_tools_cmd="sudo dnf install -y gcc python3-devel libjpeg-devel zlib-devel"
             ;;
         *)
             if [[ "$OS" == "macos" ]]; then
-                sudo_pkg_cmd="brew install ffmpeg imagemagick"
+                sudo_pkg_cmd="brew install librsvg"
                 build_tools_cmd="xcode-select --install && brew install jpeg libpng"
             else
-                sudo_pkg_cmd="# Install ffmpeg and imagemagick for your distro"
+                sudo_pkg_cmd="# Install librsvg (rsvg-convert) for your distro"
                 build_tools_cmd="# Install gcc, python3-dev, and image libraries for your distro"
             fi
             ;;
@@ -1260,7 +1305,9 @@ main() {
         print_info "Environment: Windows Subsystem for Linux"
     fi
     print_info "Script directory: $SCRIPT_DIR"
-    if [[ "$WITH_SUDO" == "true" ]]; then
+    if [[ "$LOCAL_ONLY" == "true" ]]; then
+        print_info "Mode: local-only (Python venv + skill-local npm packages; no system packages, no global npm, no sudo)"
+    elif [[ "$WITH_SUDO" == "true" ]]; then
         print_info "Mode: with sudo (--with-sudo)"
     else
         print_info "Mode: without sudo (system packages will be skipped)"
@@ -1305,7 +1352,9 @@ main() {
         print_success "System deps: already processed (resume)"
     else
         update_phase "system_deps" "running"
-        check_package_manager
+        if [[ "$LOCAL_ONLY" != "true" ]]; then
+            check_package_manager
+        fi
         install_system_deps
         update_phase "system_deps" "done"
     fi
@@ -1328,7 +1377,16 @@ main() {
         update_phase "python_env" "done"
     fi
 
-    # Phase 4: Verify
+    # Phase 4: Env migration (idempotent — safe to re-run)
+    if phase_done "env_migration"; then
+        print_success "Env migration: already processed (resume)"
+    else
+        update_phase "env_migration" "running"
+        migrate_env_vars
+        update_phase "env_migration" "done"
+    fi
+
+    # Phase 5: Verify
     update_phase "verify" "running"
     verify_installations
     update_phase "verify" "done"

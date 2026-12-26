@@ -34,6 +34,7 @@ if ($env:NON_INTERACTIVE -eq "1") {
 # ============================================================================
 $Script:INSTALLED_CRITICAL = [System.Collections.ArrayList]::new()
 $Script:INSTALLED_OPTIONAL = [System.Collections.ArrayList]::new()
+$Script:FAILED_CRITICAL = [System.Collections.ArrayList]::new()
 $Script:FAILED_OPTIONAL = [System.Collections.ArrayList]::new()
 $Script:SKIPPED_ADMIN = [System.Collections.ArrayList]::new()
 $Script:FINAL_EXIT_CODE = 0
@@ -60,6 +61,7 @@ function Track-Failure {
         [string]$Reason
     )
     if ($Category -eq "critical") {
+        [void]$Script:FAILED_CRITICAL.Add("${Name}: ${Reason}")
         $Script:FINAL_EXIT_CODE = 1
     } else {
         [void]$Script:FAILED_OPTIONAL.Add("${Name}: ${Reason}")
@@ -449,6 +451,46 @@ function Install-WithPackageManager {
     return $false
 }
 
+# Install rsvg-convert on Windows.
+# winget and Scoop do not currently ship a librsvg/rsvg-convert package, so do
+# not print dead package-manager commands.
+function Install-RsvgConvert {
+    $displayName = "librsvg (rsvg-convert)"
+
+    if (Test-Command "rsvg-convert") {
+        Write-Success "$displayName already installed"
+        Track-Success -Category "optional" -Name "librsvg"
+        return $true
+    }
+
+    if (Test-Command "choco") {
+        if ($WithAdmin -and (Test-Administrator)) {
+            Write-Info "Installing $displayName via chocolatey..."
+            choco install rsvg-convert -y 2>$null
+            if ($LASTEXITCODE -eq 0) {
+                Write-Success "$displayName installed via chocolatey"
+                Track-Success -Category "optional" -Name $displayName
+                return $true
+            }
+
+            Write-Warning "$displayName chocolatey install failed"
+            Track-Failure -Category "optional" -Name $displayName -Reason "chocolatey install failed"
+            return $false
+        }
+
+        Write-Warning "$displayName requires Chocolatey with admin privileges"
+        Write-Info "Run from an elevated PowerShell: choco install rsvg-convert -y"
+        Track-Failure -Category "optional" -Name $displayName -Reason "requires Chocolatey admin install"
+        return $false
+    }
+
+    Write-Warning "$displayName is not available via winget or Scoop."
+    Write-Info "Install with Chocolatey: choco install rsvg-convert -y"
+    Write-Info "Or install MSYS2 and add its mingw64 bin directory to PATH: pacman -S mingw-w64-x86_64-librsvg"
+    Track-Failure -Category "optional" -Name $displayName -Reason "not available via winget/scoop"
+    return $false
+}
+
 # Get user input with support for redirected stdin
 function Get-UserInput {
     param(
@@ -548,34 +590,8 @@ function Install-SystemDeps {
         Write-Warning "No package manager found. Will provide manual install instructions."
     }
 
-    # FFmpeg
-    if (Test-Command "ffmpeg") {
-        $ffmpegVersion = (ffmpeg -version 2>&1 | Select-Object -First 1)
-        Write-Success "FFmpeg already installed ($ffmpegVersion)"
-        Track-Success -Category "optional" -Name "FFmpeg"
-    } else {
-        $null = Install-WithPackageManager `
-            -DisplayName "FFmpeg" `
-            -WingetId "Gyan.FFmpeg" `
-            -ChocoName "ffmpeg" `
-            -ScoopName "ffmpeg" `
-            -ManualUrl "https://ffmpeg.org/download.html" `
-            -Category "optional"
-    }
-
-    # ImageMagick
-    if (Test-Command "magick") {
-        Write-Success "ImageMagick already installed"
-        Track-Success -Category "optional" -Name "ImageMagick"
-    } else {
-        $null = Install-WithPackageManager `
-            -DisplayName "ImageMagick" `
-            -WingetId "ImageMagick.ImageMagick" `
-            -ChocoName "imagemagick" `
-            -ScoopName "imagemagick" `
-            -ManualUrl "https://imagemagick.org/script/download.php" `
-            -Category "optional"
-    }
+    # librsvg (rsvg-convert) — required only for adf-tech-graph PNG export.
+    $null = Install-RsvgConvert
 
     # Docker (optional)
     if (Test-Command "docker") {
@@ -618,10 +634,7 @@ function Install-NodeDeps {
     Write-Info "Installing global npm packages..."
 
     $npmPackages = @(
-        "rmbg-cli",
-        "pnpm",
-        "wrangler",
-        "repomix"
+        "pnpm"
     )
 
     foreach ($package in $npmPackages) {
@@ -640,79 +653,6 @@ function Install-NodeDeps {
             Write-Success "$package installed"
         }
     }
-
-    # Install local npm packages for skills
-    Write-Info "Installing local npm packages for skills..."
-
-    # chrome-devtools
-    $chromeDevToolsPath = Join-Path $ScriptDir "chrome-devtools\scripts"
-    $chromePackageJson = Join-Path $chromeDevToolsPath "package.json"
-    if ((Test-Path $chromeDevToolsPath) -and (Test-Path $chromePackageJson)) {
-        Write-Info "Installing chrome-devtools dependencies..."
-        Push-Location $chromeDevToolsPath
-        npm install --quiet
-        Pop-Location
-        Write-Success "chrome-devtools dependencies installed"
-    }
-
-    # sequential-thinking
-    $seqThinkingPath = Join-Path $ScriptDir "sequential-thinking"
-    $seqPackageJson = Join-Path $seqThinkingPath "package.json"
-    if ((Test-Path $seqThinkingPath) -and (Test-Path $seqPackageJson)) {
-        Write-Info "Installing sequential-thinking dependencies..."
-        Push-Location $seqThinkingPath
-        npm install --quiet
-        Pop-Location
-        Write-Success "sequential-thinking dependencies installed"
-    }
-
-    # mcp-management
-    $mcpManagementPath = Join-Path $ScriptDir "mcp-management\scripts"
-    $mcpPackageJson = Join-Path $mcpManagementPath "package.json"
-    if ((Test-Path $mcpManagementPath) -and (Test-Path $mcpPackageJson)) {
-        Write-Info "Installing mcp-management dependencies..."
-        Push-Location $mcpManagementPath
-        npm install --quiet
-        Pop-Location
-        Write-Success "mcp-management dependencies installed"
-    }
-
-    # markdown-novel-viewer (marked, highlight.js, gray-matter)
-    $novelViewerPath = Join-Path $ScriptDir "markdown-novel-viewer"
-    $novelViewerPackageJson = Join-Path $novelViewerPath "package.json"
-    if ((Test-Path $novelViewerPath) -and (Test-Path $novelViewerPackageJson)) {
-        Write-Info "Installing markdown-novel-viewer dependencies..."
-        Push-Location $novelViewerPath
-        npm install --quiet
-        Pop-Location
-        Write-Success "markdown-novel-viewer dependencies installed"
-    }
-
-    # plans-kanban (gray-matter)
-    $plansKanbanPath = Join-Path $ScriptDir "plans-kanban"
-    $plansKanbanPackageJson = Join-Path $plansKanbanPath "package.json"
-    if ((Test-Path $plansKanbanPath) -and (Test-Path $plansKanbanPackageJson)) {
-        Write-Info "Installing plans-kanban dependencies..."
-        Push-Location $plansKanbanPath
-        npm install --quiet
-        Pop-Location
-        Write-Success "plans-kanban dependencies installed"
-    }
-
-    # Optional: Shopify CLI (ask user unless auto-confirming)
-    $shopifyPath = Join-Path $ScriptDir "shopify"
-    if (Test-Path $shopifyPath) {
-        if ($Y) {
-            Write-Info "Skipping Shopify CLI installation (optional, use -Y to install all)"
-        } else {
-            $confirmation = Get-UserInput -Prompt "Install Shopify CLI for Shopify skill? (y/N)" -Default "N"
-            if ($confirmation -eq 'y' -or $confirmation -eq 'Y') {
-                Write-Info "Installing Shopify CLI..."
-                npm install -g @shopify/cli @shopify/theme
-                Write-Success "Shopify CLI installed"
-            }
-        }
-    }
 }
 
 # Try pip install with wheel-first fallback
@@ -726,7 +666,8 @@ function Try-PipInstall {
     $packageName = ($PackageSpec -split '[=<>]')[0]
 
     # Phase 1: Try with prefer-binary (wheels first)
-    $output = pip install $PackageSpec --prefer-binary 2>&1
+    $pipArgs = @("install", $PackageSpec, "--prefer-binary")
+    $output = & python -m pip @pipArgs 2>&1
     $output | Out-File -Append $LogFile -Encoding UTF8
     if ($LASTEXITCODE -eq 0) {
         return $true
@@ -741,7 +682,8 @@ function Try-PipInstall {
 
     # Phase 3: Try source build
     Write-Info "Trying source build for $packageName..."
-    $output = pip install $PackageSpec --no-binary $packageName 2>&1
+    $pipArgs = @("install", $PackageSpec, "--no-binary", $packageName)
+    $output = & python -m pip @pipArgs 2>&1
     $output | Out-File -Append $LogFile -Encoding UTF8
     if ($LASTEXITCODE -eq 0) {
         Write-Success "$packageName installed (source build)"
@@ -868,8 +810,8 @@ function Setup-PythonEnv {
     Get-ChildItem -Path $ScriptDir -Directory | ForEach-Object {
         $skillName = $_.Name
 
-        # Skip .venv and document-skills
-        if ($skillName -eq ".venv" -or $skillName -eq "document-skills") {
+        # Skip .venv
+        if ($skillName -eq ".venv") {
             return
         }
 
@@ -929,7 +871,7 @@ function Setup-PythonEnv {
         }
     }
 
-    # Install .claude/scripts requirements (contains pyyaml for generate_catalogs.py)
+    # Install .claude/scripts requirements (contains pyyaml for scan_skills.py)
     $scriptsReqPath = Join-Path $ScriptDir "..\scripts\requirements.txt"
     if (Test-Path $scriptsReqPath) {
         $scriptsLogFile = Join-Path $LogDir "install-scripts.log"
@@ -986,8 +928,7 @@ function Test-Installations {
     Write-Header "Verifying Installations"
 
     $tools = @{
-        "ffmpeg" = "FFmpeg"
-        "magick" = "ImageMagick"
+        "rsvg-convert" = "librsvg (rsvg-convert)"
         "node" = "Node.js"
         "npm" = "npm"
     }
@@ -1000,7 +941,7 @@ function Test-Installations {
         }
     }
 
-    $npmPackages = @("rmbg", "pnpm", "wrangler", "repomix")
+    $npmPackages = @("pnpm")
     foreach ($package in $npmPackages) {
         if (Test-Command $package) {
             Write-Success "$package CLI is available"
@@ -1008,36 +949,72 @@ function Test-Installations {
             Write-Warning "$package CLI is not available"
         }
     }
-
-    # Check Python packages
-    if (Test-Path $VenvDir) {
-        $activateScript = Join-Path $VenvDir "Scripts\Activate.ps1"
-        & $activateScript
-
-        try {
-            python -c "import google.genai" 2>$null
-            if ($LASTEXITCODE -eq 0) {
-                Write-Success "google-genai Python package is available"
-            } else {
-                Write-Warning "google-genai Python package is not available"
-            }
-        } catch {
-            Write-Warning "google-genai Python package is not available"
-        }
-
-        deactivate
-    }
 }
 
 # ============================================================================
 # Final Report Functions
 # ============================================================================
 
+function Split-FailureItem {
+    param(
+        [string]$Item
+    )
+
+    $firstColon = $Item.IndexOf(':')
+    if ($firstColon -lt 0) {
+        return @{
+            Name = $Item.Trim()
+            Package = ""
+            Reason = ""
+        }
+    }
+
+    $name = $Item.Substring(0, $firstColon).Trim()
+    $details = $Item.Substring($firstColon + 1).Trim()
+    $reasonColon = $details.LastIndexOf(': ')
+
+    if ($reasonColon -lt 0) {
+        return @{
+            Name = $name
+            Package = ""
+            Reason = $details
+        }
+    }
+
+    return @{
+        Name = $name
+        Package = $details.Substring(0, $reasonColon).Trim()
+        Reason = $details.Substring($reasonColon + 2).Trim()
+    }
+}
+
+function Test-SystemFailureItem {
+    param([string]$Item)
+
+    $failure = Split-FailureItem -Item $Item
+    $name = $failure.Name.ToLowerInvariant()
+    return (
+        $name -eq "librsvg" -or
+        $name -like "*rsvg-convert*"
+    )
+}
+
+function Get-SystemFailureItems {
+    return @($Script:FAILED_OPTIONAL | Where-Object { Test-SystemFailureItem -Item $_ })
+}
+
+function Get-PythonFailureItems {
+    return @($Script:FAILED_OPTIONAL | Where-Object { -not (Test-SystemFailureItem -Item $_) })
+}
+
 function Get-RemediationCommands {
     $hasSudoSkipped = $Script:SKIPPED_ADMIN.Count -gt 0
-    $hasPythonFailed = $Script:FAILED_OPTIONAL.Count -gt 0
+    $systemFailures = @(Get-SystemFailureItems)
+    $pythonFailures = @(Get-PythonFailureItems)
+    $hasSystemFailed = $systemFailures.Count -gt 0
+    $hasPythonFailed = $pythonFailures.Count -gt 0
 
-    if (-not $hasSudoSkipped -and -not $hasPythonFailed) {
+    if (-not $hasSudoSkipped -and -not $hasSystemFailed -and -not $hasPythonFailed) {
         return
     }
 
@@ -1052,9 +1029,24 @@ function Get-RemediationCommands {
         foreach ($item in $Script:SKIPPED_ADMIN) {
             $pkg = ($item -split ':')[0]
             switch ($pkg) {
-                "FFmpeg" { Write-Host "winget install Gyan.FFmpeg" }
-                "ImageMagick" { Write-Host "winget install ImageMagick.ImageMagick" }
                 default { Write-Host "# ${pkg}: see documentation" }
+            }
+        }
+        Write-Host ""
+    }
+
+    if ($hasSystemFailed) {
+        Write-Host "# System packages:"
+        foreach ($item in $systemFailures) {
+            $failure = Split-FailureItem -Item $item
+            $name = $failure.Name
+            switch -Regex ($name) {
+                "rsvg-convert|librsvg" {
+                    Write-Host "# rsvg-convert is not available via winget or Scoop"
+                    Write-Host "# Option A (admin): choco install rsvg-convert -y"
+                    Write-Host "# Option B (MSYS2): pacman -S mingw-w64-x86_64-librsvg"
+                }
+                default { Write-Host "# ${name}: see documentation" }
             }
         }
         Write-Host ""
@@ -1065,13 +1057,13 @@ function Get-RemediationCommands {
         Write-Host "# Install Visual Studio Build Tools: https://visualstudio.microsoft.com/visual-cpp-build-tools/"
         Write-Host ".\.claude\skills\.venv\Scripts\Activate.ps1"
 
-        foreach ($item in $Script:FAILED_OPTIONAL) {
-            $pkg = ($item -split ':')[0]
-            # Extract package name from skill:package format
-            if ($pkg -match ':') {
-                $pkg = ($pkg -split ':')[1]
+        foreach ($item in $pythonFailures) {
+            $failure = Split-FailureItem -Item $item
+            $pkg = $failure.Package
+            if ([string]::IsNullOrWhiteSpace($pkg)) {
+                $pkg = $failure.Name
             }
-            Write-Host "pip install $pkg"
+            Write-Host "python -m pip install `"$pkg`""
         }
         Write-Host ""
     }
@@ -1108,12 +1100,34 @@ function Write-FinalReport {
         Write-Host ""
     }
 
+    if ($Script:FAILED_CRITICAL.Count -gt 0) {
+        Write-Host "Critical Failures ($($Script:FAILED_CRITICAL.Count)):" -ForegroundColor Red
+        foreach ($item in $Script:FAILED_CRITICAL) {
+            $failure = Split-FailureItem -Item $item
+            $name = $failure.Name
+            $reason = $failure.Reason
+            if ([string]::IsNullOrWhiteSpace($reason)) {
+                $reason = $failure.Package
+            }
+            Write-Host "  [X] $name ($reason)" -ForegroundColor Red
+        }
+        Write-Host ""
+    }
+
     # Degraded/Failed section
     if ($Script:FAILED_OPTIONAL.Count -gt 0) {
         Write-Host "Degraded ($($Script:FAILED_OPTIONAL.Count)):" -ForegroundColor Red
         foreach ($item in $Script:FAILED_OPTIONAL) {
-            $name = ($item -split ':')[0]
-            $reason = ($item -split ':')[1]
+            $failure = Split-FailureItem -Item $item
+            $name = $failure.Name
+            $reason = $failure.Reason
+            if (-not [string]::IsNullOrWhiteSpace($failure.Package)) {
+                if ([string]::IsNullOrWhiteSpace($reason)) {
+                    $reason = $failure.Package
+                } else {
+                    $reason = "$($failure.Package): $reason"
+                }
+            }
             Write-Host "  [!] $name ($reason)" -ForegroundColor Red
         }
         Write-Host ""
@@ -1143,13 +1157,13 @@ function Write-ErrorSummary {
     $summary = @{
         exit_code = $Script:FINAL_EXIT_CODE
         timestamp = (Get-Date -Format "yyyy-MM-ddTHH:mm:ssZ")
-        critical_failures = @()
+        critical_failures = @($Script:FAILED_CRITICAL)
         optional_failures = @($Script:FAILED_OPTIONAL)
         skipped = @($Script:SKIPPED_ADMIN)
         remediation = @{
-            winget_packages = "winget install Gyan.FFmpeg ImageMagick.ImageMagick"
+            system_packages = "choco install rsvg-convert -y"
             build_tools = "https://visualstudio.microsoft.com/visual-cpp-build-tools/"
-            pip_retry = ".\.claude\skills\.venv\Scripts\Activate.ps1; pip install <package>"
+            pip_retry = ".\.claude\skills\.venv\Scripts\Activate.ps1; python -m pip install `"<package>`""
         }
     }
 

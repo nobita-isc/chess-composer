@@ -23,22 +23,37 @@ try {
     getReportsPath,
     normalizePath,
     extractTaskListId,
-    isHookEnabled
-  } = require('./lib/ck-config-utils.cjs');
+    isHookEnabled,
+    getProjectRoot,
+    getCurrentSessionId
+  } = require('./lib/adf-config-utils.cjs');
   const { resolveSkillsVenv } = require('./lib/context-builder.cjs');
+  const { findTeamForMember } = require('./lib/agent-team-name.cjs');
+  const { createHookTimer, logHookCrash } = require('./lib/hook-logger.cjs');
 
   // Early exit if hook disabled in config
   if (!isHookEnabled('subagent-init')) {
     process.exit(0);
   }
 
+// Agent types that interact with plan status updates or save plan-scoped reports
+const PLAN_AWARE_AGENTS = new Set([
+  'planner', 'project-manager', 'code-simplifier',
+  'fullstack-developer'
+]);
+
 /**
- * Get agent-specific context from config
+ * Build plan status update guidance for plan-aware agents (~50 tokens)
+ * Keeps manual plan.md status edits in the canonical format
  */
-function getAgentContext(agentType, config) {
-  const agentConfig = config.subagent?.agents?.[agentType];
-  if (!agentConfig?.contextPrefix) return null;
-  return agentConfig.contextPrefix;
+function buildPlanStatusSection(agentType) {
+  if (!PLAN_AWARE_AGENTS.has(agentType)) return [];
+  return [
+    ``,
+    `## Plan Status Updates`,
+    `Edit the plan.md phases table Status cell directly. Keep the canonical | Phase | Name | Status | table.`,
+    `Status values: Pending | In Progress | Completed. Do not reformat other columns.`
+  ];
 }
 
 /**
@@ -57,13 +72,23 @@ function buildTrustVerification(config) {
  * Main hook execution
  */
 async function main() {
+  const timer = createHookTimer('subagent-init', { event: 'SubagentStart' });
+  let agentType = 'unknown';
   try {
     const stdin = fs.readFileSync(0, 'utf-8').trim();
-    if (!stdin) process.exit(0);
+    if (!stdin) {
+      timer.end({ status: 'skip', exit: 0, note: 'empty-input' });
+      process.exit(0);
+    }
 
     const payload = JSON.parse(stdin);
-    const agentType = payload.agent_type || 'unknown';
+    agentType = payload.agent_type || 'unknown';
     const agentId = payload.agent_id || 'unknown';
+    // A teammate reports the name the lead gave it as agent_type; per-agent config, plan
+    // guidance and report names need its agent definition, which the team config records
+    const teammate = findTeamForMember({ sessionId: payload.session_id, cwd: payload.cwd, name: payload.agent_type });
+    const teammateName = teammate?.member?.agentType ? agentType : null;
+    if (teammateName) agentType = teammate.member.agentType;
 
     // Load config for trust verification, naming, and agent-specific context
     const config = loadConfig({ includeProject: false, includeAssertions: false });
@@ -77,19 +102,19 @@ async function main() {
     // Pass effectiveCwd to git commands to support monorepo/submodule scenarios
     const gitBranch = getGitBranch(effectiveCwd);
     const gitRoot = getGitRoot(effectiveCwd);
-    // Issue #327: Use CWD as base for subdirectory workflow support
-    // Git root is kept for reference but CWD determines where files are created
-    const baseDir = effectiveCwd;
+    // Base for plans/reports/docs: the project root (see getProjectRoot), so a subagent spawned
+    // after a `cd` into a subfolder still writes into <project>/plans
+    const baseDir = getProjectRoot(effectiveCwd);
 
     // Debug logging for path resolution troubleshooting
-    if (process.env.CK_DEBUG) {
+    if (process.env.ADF_DEBUG) {
       console.error(`[subagent-init] effectiveCwd=${effectiveCwd}, gitRoot=${gitRoot}, baseDir=${baseDir}`);
     }
     const namePattern = resolveNamingPattern(config.plan, gitBranch);
 
     // Resolve plan and reports path - use absolute paths based on CWD (Issue #327)
     // Use session_id from payload to resolve active plan context (Issue #321)
-    const sessionId = payload.session_id || process.env.CK_SESSION_ID || null;
+    const sessionId = payload.session_id || getCurrentSessionId();
     const resolved = resolvePlanPath(sessionId, config);
     const reportsPath = getReportsPath(resolved.path, resolved.resolvedBy, config.plan, config.paths, baseDir);
     const activePlan = resolved.resolvedBy === 'session' ? resolved.path : '';
@@ -108,7 +133,7 @@ async function main() {
     const lines = [];
 
     // Subagent identification
-    lines.push(`## Subagent: ${agentType}`);
+    lines.push(teammateName ? `## Subagent: ${agentType} (teammate ${teammateName})` : `## Subagent: ${agentType}`);
     lines.push(`ID: ${agentId} | CWD: ${effectiveCwd}`);
     lines.push(``);
 
@@ -126,6 +151,11 @@ async function main() {
     }
     lines.push(`- Reports: ${reportsPath}`);
     lines.push(`- Paths: ${plansPath}/ | ${docsPath}/`);
+    try {
+      const { loadScopeContext, agentScopePaths } = require('./lib/scope-context.cjs');
+      const scopePaths = agentScopePaths(loadScopeContext({ baseDir, config, resolvedPlan: resolved, cwd: effectiveCwd }));
+      if (scopePaths.length > 0) lines.push(`- Scope: ${scopePaths.slice(0, 12).join(', ')} (search here first; pass these as Grep/Glob paths)`);
+    } catch (_) { /* scope is advice; never block the subagent */ }
     lines.push(``);
 
     // Language (thinking + response, if configured)
@@ -158,19 +188,16 @@ async function main() {
     // Naming templates (computed directly for reliable injection)
     lines.push(``);
     lines.push(`## Naming`);
-    lines.push(`- Report: ${path.join(reportsPath, `${agentType}-${namePattern}.md`)}`);
+    lines.push(`- Report: ${path.join(reportsPath, `${agentType}-${namePattern}-report.md`)}`);
+    lines.push(`- For workflow reports, insert a descriptive purpose before -report, e.g. ${agentType}-${namePattern}-audit-plan-review-report.md`);
+    lines.push(`- Avoid generic report names like audit-review.md, review.md, report.md, or notes.md`);
     lines.push(`- Plan dir: ${path.join(plansPath, namePattern)}/`);
+
+    // Plan status guidance for plan-aware agents (Issue #540)
+    lines.push(...buildPlanStatusSection(agentType));
 
     // Trust verification (if enabled)
     lines.push(...buildTrustVerification(config));
-
-    // Agent-specific context (if configured)
-    const agentContext = getAgentContext(agentType, config);
-    if (agentContext) {
-      lines.push(``);
-      lines.push(`## Agent Instructions`);
-      lines.push(agentContext);
-    }
 
     // CRITICAL: SubagentStart requires hookSpecificOutput.additionalContext format
     const output = {
@@ -181,23 +208,20 @@ async function main() {
     };
 
     console.log(JSON.stringify(output));
+    timer.end({ status: 'ok', exit: 0, target: agentType, note: 'context-injected' });
     process.exit(0);
   } catch (error) {
     console.error(`SubagentStart hook error: ${error.message}`);
+    logHookCrash('subagent-init', error, { event: 'SubagentStart', target: agentType });
     process.exit(0); // Fail-open
   }
   }
 
   main();
 } catch (e) {
-  // Minimal crash logging (zero deps — only Node builtins)
   try {
-    const fs = require('fs');
-    const p = require('path');
-    const logDir = p.join(__dirname, '.logs');
-    if (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true });
-    fs.appendFileSync(p.join(logDir, 'hook-log.jsonl'),
-      JSON.stringify({ ts: new Date().toISOString(), hook: p.basename(__filename, '.cjs'), status: 'crash', error: e.message }) + '\n');
+    const { logHookCrash } = require('./lib/hook-logger.cjs');
+    logHookCrash('subagent-init', e, { event: 'SubagentStart' });
   } catch (_) {}
   process.exit(0); // fail-open
 }

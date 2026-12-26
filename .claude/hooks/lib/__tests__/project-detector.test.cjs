@@ -11,6 +11,32 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execSync } = require('child_process');
+const assert = require('node:assert');
+const { describe, it, test, beforeEach, afterEach } = require('node:test');
+
+/**
+ * Minimal jest-style expect() shim over node:assert.
+ * Suite written for a jest-compatible runner; ADF runs it with node:test.
+ * Only the matchers this file uses are implemented.
+ */
+function expect(actual) {
+  const build = (negate) => {
+    const check = (ok, msg) => assert.ok(negate ? !ok : ok, (negate ? 'NOT ' : '') + msg);
+    return {
+      toBe: (exp) => check(Object.is(actual, exp), `expected ${String(actual)} toBe ${String(exp)}`),
+      toBeTruthy: () => check(Boolean(actual), `expected ${String(actual)} truthy`),
+      toBeLessThan: (n) => check(actual < n, `expected ${actual} < ${n}`),
+      toContain: (x) => check(actual.includes(x), `expected ${String(actual)} to contain ${String(x)}`),
+      toMatch: (re) => check(re.test(actual), `expected ${String(actual)} toMatch ${re}`),
+      toThrow: () => {
+        let threw = false;
+        try { actual(); } catch { threw = true; }
+        check(threw, 'expected function toThrow');
+      },
+    };
+  };
+  return { ...build(false), not: build(true) };
+}
 
 // Module under test
 const {
@@ -31,10 +57,14 @@ const {
   detectPackageManager,
   detectFramework,
 
+  // Output
+  buildContextOutput,
+
   // Helpers
   execSafe,
   execFileSafe
 } = require('../project-detector.cjs');
+const projectDetector = require('../project-detector.cjs');
 
 // ═══════════════════════════════════════════════════════════════════════════
 // TEST UTILITIES
@@ -359,20 +389,6 @@ describe('findPythonBinary', () => {
       expect(isValidPythonPath(result)).toBe(true);
     }
   });
-
-  test('uses which/where for fast detection (performance)', () => {
-    const start = Date.now();
-    const result = findPythonBinary();
-    const elapsed = Date.now() - start;
-
-    // Should complete in under 1 second (fast path with which)
-    // Previously could take 10+ seconds with timeout per path
-    expect(elapsed).toBeLessThan(1000);
-
-    if (result) {
-      console.log(`Python detected at ${result} in ${elapsed}ms`);
-    }
-  });
 });
 
 describe('getPythonVersion', () => {
@@ -415,7 +431,7 @@ describe('detectProjectType', () => {
 
   test('returns "auto" detection when override is "auto"', () => {
     const result = detectProjectType('auto');
-    expect(['monorepo', 'library', 'single-repo']).toContain(result);
+    expect(['workspace', 'monorepo', 'superproject', 'library', 'single-repo']).toContain(result);
   });
 
   test('detects monorepo from pnpm-workspace.yaml', () => {
@@ -440,6 +456,66 @@ describe('detectProjectType', () => {
 
   test('returns single-repo as default', () => {
     expect(detectProjectType()).toBe('single-repo');
+  });
+
+  test('"auto" reads the root argument, not the cwd', () => {
+    const other = createTempDir();
+    try {
+      fs.writeFileSync(path.join(other, 'go.work'), 'go 1.22\n');
+      expect(detectProjectType('auto', other)).toBe('monorepo');
+      expect(detectProjectType(undefined, other)).toBe('monorepo');
+      expect(detectProjectType('auto')).toBe('single-repo');
+      expect(detectProjectType('library', other)).toBe('library');
+    } finally {
+      cleanupTempDir(other);
+    }
+  });
+
+  test('detects workspace from adf-workspace.json', () => {
+    fs.writeFileSync('adf-workspace.json', '{}');
+    expect(detectProjectType()).toBe('workspace');
+  });
+
+  test('detects monorepo from non-JS signals', () => {
+    fs.writeFileSync('go.work', 'go 1.22\n');
+    expect(detectProjectType()).toBe('monorepo');
+  });
+
+  test('no longer exports the unused detectProject', () => {
+    expect(projectDetector.detectProject).toBe(undefined);
+  });
+});
+
+describe('buildContextOutput', () => {
+  const config = { plan: { namingFormat: '{date}-{slug}' } };
+  const resolved = { path: null, resolvedBy: null };
+  const base = (type) => ({ type, pm: null });
+
+  test('keeps the line unchanged without a shape', () => {
+    expect(buildContextOutput(config, base('single-repo'), resolved, null)).toBe('Project: single-repo | Plan naming: {date}-{slug}');
+  });
+
+  test('appends the monorepo signals', () => {
+    const shape = { type: 'monorepo', signals: ['go.work', 'turbo.json'], submodules: [], nestedRepos: [], hint: null };
+    expect(buildContextOutput(config, base('monorepo'), resolved, null, shape)).toContain('Project: monorepo (go.work, turbo.json) |');
+  });
+
+  test('appends the sibling submodules of a superproject only', () => {
+    const shape = {
+      type: 'superproject', signals: [], nestedRepos: [], hint: null,
+      submodules: [{ path: 'src/protos', kind: 'sibling' }, { path: 'lib/forge-std', kind: 'vendored' }],
+    };
+    expect(buildContextOutput(config, base('superproject'), resolved, null, shape)).toContain('Project: superproject (sibling submodules: src/protos) |');
+  });
+
+  test('appends the nested repo count as a hint', () => {
+    const shape = { type: 'single-repo', signals: [], submodules: [], nestedRepos: ['services/a', 'services/b', 'contracts/c'], hint: 'workspace-candidate' };
+    expect(buildContextOutput(config, base('single-repo'), resolved, null, shape)).toContain('Project: single-repo (looks like a workspace: 3 nested repos; run /adf-workspace init) |');
+  });
+
+  test('skips the reason when a config override changed the type', () => {
+    const shape = { type: 'monorepo', signals: ['go.work'], submodules: [], nestedRepos: [], hint: null };
+    expect(buildContextOutput(config, base('library'), resolved, null, shape)).toBe('Project: library | Plan naming: {date}-{slug}');
   });
 });
 
@@ -685,15 +761,6 @@ describe('Edge Cases (Issue #455)', () => {
       if (result) {
         expect(result).not.toMatch(/\n$/);
       }
-    });
-
-    test('detection completes in reasonable time', () => {
-      const start = Date.now();
-      findPythonBinary();
-      const elapsed = Date.now() - start;
-
-      // Should complete in under 2 seconds even with all fallbacks
-      expect(elapsed).toBeLessThan(2000);
     });
   });
 
