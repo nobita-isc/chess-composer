@@ -128,28 +128,30 @@ function extractEnvVars(content, filepath) {
  * Check if code reference exists in source directories.
  */
 function checkCodeRefExists(ref, srcDirs) {
-  const name = ref.replace('()', '');
-  const patterns = [
+  const name = ref.replace('()', '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // One alternation per directory instead of one grep per pattern
+  const pattern = [
     `function ${name}`,
     `const ${name}`,
     `class ${name}`,
     `def ${name}`,
     `export.*${name}`,
     `${name}:`  // object methods
-  ];
+  ].join('|');
 
   for (const srcDir of srcDirs) {
     if (!fs.existsSync(srcDir)) continue;
-    for (const pattern of patterns) {
-      // Use spawnSync with args array to prevent command injection
-      const result = spawnSync('grep', ['-rl', pattern, srcDir], {
-        encoding: 'utf8',
-        stdio: ['pipe', 'pipe', 'pipe'],
-        timeout: 5000
-      });
-      if (result.status === 0 && result.stdout.trim()) {
-        return true;
-      }
+    // Use spawnSync with args array to prevent command injection; skip dependency and cache dirs
+    const result = spawnSync('grep', [
+      '-rlE', '--exclude-dir=node_modules', '--exclude-dir=.venv', '--exclude-dir=venv',
+      '--exclude-dir=__pycache__', '--exclude-dir=.git', '-e', pattern, srcDir
+    ], {
+      encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'pipe'],
+      timeout: 5000
+    });
+    if (result.status === 0 && result.stdout.trim()) {
+      return true;
     }
   }
   return false;

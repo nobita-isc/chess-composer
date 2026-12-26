@@ -7,7 +7,8 @@
  * Official docs: https://code.claude.com/docs/en/hooks#taskcompleted
  * Decision control: Exit code only (exit 2 blocks completion, stderr fed as feedback)
  * Note: additionalContext output is informational — may be ignored by CC for this event.
- * Input: { task_id, task_subject, task_description, teammate_name, team_name, ... }
+ * Input: { task_id, task_subject, task_description, teammate_name, team_name (deprecated; looked up
+ *         from teammate_name when absent), session_id, ... }
  * Output: additionalContext with progress summary for lead
  * Design: Non-blocking, fail-open (exit 0 always), no external deps
  */
@@ -17,7 +18,8 @@ try {
   const fs = require('fs');
   const path = require('path');
   const os = require('os');
-  const { isHookEnabled } = require('./lib/ck-config-utils.cjs');
+  const { isHookEnabled, loadConfig, resolvePlanPath, getReportsPath, getProjectRoot } = require('./lib/adf-config-utils.cjs');
+  const { teamNameFromPayload } = require('./lib/agent-team-name.cjs');
 
   if (!isHookEnabled('task-completed-handler')) {
     process.exit(0);
@@ -48,11 +50,16 @@ function countTasks(teamName) {
   } catch { return null; }
 }
 
-function logCompletion(teamName, taskId, taskSubject, teammateName) {
-  const reportsPath = process.env.CK_REPORTS_PATH;
-  if (!reportsPath) return;
-  const logFile = path.join(reportsPath, `team-${teamName}-completions.md`);
+/** Reports folder for the session: the active plan's reports/, else plans/reports/ under the project root */
+function resolveReportsDir(sessionId) {
+  const config = loadConfig();
+  const resolved = resolvePlanPath(sessionId, config);
+  return getReportsPath(resolved.path, resolved.resolvedBy, config.plan, config.paths, getProjectRoot());
+}
+
+function logCompletion(teamName, taskId, taskSubject, teammateName, sessionId) {
   try {
+    const logFile = path.join(resolveReportsDir(sessionId), `team-${teamName}-completions.md`);
     fs.mkdirSync(path.dirname(logFile), { recursive: true });
     const timestamp = new Date().toISOString().slice(0, 19).replace('T', ' ');
     const line = `- [${timestamp}] Task #${taskId} "${taskSubject}" completed by ${teammateName}\n`;
@@ -66,11 +73,12 @@ function main() {
     if (!stdin) process.exit(0);
 
     const payload = JSON.parse(stdin);
-    const { task_id, task_subject, teammate_name, team_name } = payload;
+    const { task_id, task_subject, teammate_name } = payload;
+    const team_name = teamNameFromPayload(payload);
     if (!team_name) process.exit(0);
 
     // Log completion to report file
-    logCompletion(team_name, task_id, task_subject, teammate_name);
+    logCompletion(team_name, task_id, task_subject, teammate_name, payload.session_id);
 
     // Count task progress
     const counts = countTasks(team_name);
@@ -96,7 +104,7 @@ function main() {
     console.log(JSON.stringify(output));
     process.exit(0);
   } catch (error) {
-    if (process.env.CK_DEBUG) {
+    if (process.env.ADF_DEBUG) {
       console.error(`[task-completed-handler] Error: ${error.message}`);
     }
     process.exit(0);

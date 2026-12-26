@@ -3,25 +3,31 @@
  * test-privacy-block.cjs - Unit tests for privacy-block hook
  */
 
+// Hooks spawned here inherit this environment: keep their guard decisions out of the real telemetry spool.
+process.env.ADF_TELEMETRY = '0';
 const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 
 const HOOK_PATH = path.join(__dirname, '..', 'privacy-block.cjs');
-const CK_CONFIG_PATH = path.join(__dirname, '..', 'config', 'adf-config.json');
+const ADF_CONFIG_PATH = path.join(__dirname, '..', 'config', 'adf-config.json');
 
 async function runHook(hookData, cwd = undefined) {
   return new Promise((resolve) => {
     const options = cwd ? { cwd } : {};
     const proc = spawn('node', [HOOK_PATH], options);
-    let stderr = '';
+    let stdout = '';
 
-    proc.stderr.on('data', (data) => {
-      stderr += data.toString();
+    proc.stdout.on('data', (data) => {
+      stdout += data.toString();
     });
 
     proc.on('close', (code) => {
-      resolve({ code, stderr });
+      let decision = null;
+      try {
+        decision = JSON.parse(stdout).hookSpecificOutput.permissionDecision;
+      } catch {}
+      resolve({ code, stdout, decision });
     });
 
     proc.stdin.write(JSON.stringify(hookData));
@@ -29,87 +35,76 @@ async function runHook(hookData, cwd = undefined) {
   });
 }
 
-// Test cases - blocking without APPROVED: prefix
+// Test cases - sensitive paths prompt the user (permissionDecision: ask)
 const blockTests = [
   {
-    name: '.env file - should block',
+    name: '.env file - should ask',
     input: { tool_input: { file_path: '.env' } },
     expectBlock: true,
-    expectContains: 'PRIVACY BLOCK'
+    expectContains: 'may contain secrets'
   },
   {
-    name: '.env.local - should block',
+    name: '.env.local - should ask',
     input: { tool_input: { file_path: '.env.local' } },
     expectBlock: true,
-    expectContains: 'APPROVED:'
+    expectContains: 'may contain secrets'
   },
   {
-    name: 'credentials.json - should block',
+    name: 'credentials.json - should ask',
     input: { tool_input: { file_path: 'config/credentials.json' } },
     expectBlock: true
   },
   {
-    name: 'id_rsa - should block',
+    name: 'id_rsa - should ask',
     input: { tool_input: { file_path: '~/.ssh/id_rsa' } },
     expectBlock: true
   },
   {
-    name: '.env in bash command - should block',
+    name: '.env in bash command - should ask',
     input: { tool_input: { command: 'cat .env' } },
     expectBlock: true
   },
   {
-    name: 'secrets.yaml - should block',
+    name: 'secrets.yaml - should ask',
     input: { tool_input: { file_path: 'secrets.yaml' } },
     expectBlock: true
   },
   {
-    name: 'private.key - should block',
+    name: 'private.key - should ask',
     input: { tool_input: { file_path: 'certs/private.key' } },
     expectBlock: true
   },
   // NEW: URL-encoded paths
   {
-    name: 'URL-encoded .env (%2e%65%6e%76) - should block',
+    name: 'URL-encoded .env (%2e%65%6e%76) - should ask',
     input: { tool_input: { file_path: '%2eenv' } },
     expectBlock: true
   },
   // NEW: Bash variable assignments
   {
-    name: 'bash variable FILE=.env - should block',
+    name: 'bash variable FILE=.env - should ask',
     input: { tool_input: { command: 'FILE=.env cat $FILE' } },
     expectBlock: true
   },
   // NEW: Command substitution
   {
-    name: 'command substitution $(cat .env) - should block',
+    name: 'command substitution $(cat .env) - should ask',
     input: { tool_input: { command: 'echo $(cat .env)' } },
     expectBlock: true
   }
 ];
 
-// Test cases - allowing with APPROVED: prefix
-const allowTests = [
+// APPROVED: prefix is no longer an approval mechanism - still sensitive
+const approvedPrefixTests = [
   {
-    name: 'APPROVED:.env - should allow',
+    name: 'APPROVED:.env - should ask (prefix is not approval)',
     input: { tool_input: { file_path: 'APPROVED:.env' } },
-    expectBlock: false,
-    expectContains: 'User-approved'
+    expectBlock: true
   },
   {
-    name: 'APPROVED:.env.local - should allow',
-    input: { tool_input: { file_path: 'APPROVED:.env.local' } },
-    expectBlock: false
-  },
-  {
-    name: 'APPROVED:credentials.json - should allow',
-    input: { tool_input: { file_path: 'APPROVED:config/credentials.json' } },
-    expectBlock: false
-  },
-  {
-    name: 'APPROVED in bash command - should allow',
+    name: 'APPROVED in bash command - should ask',
     input: { tool_input: { command: 'cat APPROVED:.env' } },
-    expectBlock: false
+    expectBlock: true
   }
 ];
 
@@ -186,7 +181,7 @@ const configToggleTests = [
     expectBlock: false
   },
   {
-    name: 'privacyBlock: true - .env should block',
+    name: 'privacyBlock: true - .env should ask',
     input: { tool_input: { file_path: '.env' } },
     config: { privacyBlock: true },
     expectBlock: true
@@ -199,49 +194,39 @@ async function main() {
   let passed = 0;
   let failed = 0;
 
-  console.log('\x1b[1m--- Block Tests (no APPROVED: prefix) ---\x1b[0m');
-  for (const test of blockTests) {
-    const result = await runHook(test.input);
-    const blocked = result.code === 2;
-    const success = blocked === test.expectBlock;
-    const containsOk = !test.expectContains || result.stderr.includes(test.expectContains);
+  const groups = [
+    ['Ask Tests (sensitive paths)', blockTests],
+    ['APPROVED: prefix is not approval', approvedPrefixTests]
+  ];
+  for (const [title, tests] of groups) {
+    console.log(`${groups[0][0] === title ? '' : '\n'}\x1b[1m--- ${title} ---\x1b[0m`);
+    for (const test of tests) {
+      const result = await runHook(test.input);
+      const asked = result.code === 0 && result.decision === 'ask';
+      const success = asked === test.expectBlock && result.code === 0;
+      const containsOk = !test.expectContains || result.stdout.includes(test.expectContains);
 
-    if (success && containsOk) {
-      console.log(`\x1b[32m✓\x1b[0m ${test.name}`);
-      passed++;
-    } else {
-      console.log(`\x1b[31m✗\x1b[0m ${test.name}: expected BLOCK, got ${blocked ? 'BLOCK' : 'ALLOW'}`);
-      failed++;
-    }
-  }
-
-  console.log('\n\x1b[1m--- Allow Tests (with APPROVED: prefix) ---\x1b[0m');
-  for (const test of allowTests) {
-    const result = await runHook(test.input);
-    const blocked = result.code === 2;
-    const success = blocked === test.expectBlock;
-    const containsOk = !test.expectContains || result.stderr.includes(test.expectContains);
-
-    if (success && containsOk) {
-      console.log(`\x1b[32m✓\x1b[0m ${test.name}`);
-      passed++;
-    } else {
-      console.log(`\x1b[31m✗\x1b[0m ${test.name}: expected ALLOW, got ${blocked ? 'BLOCK' : 'ALLOW'}`);
-      failed++;
+      if (success && containsOk) {
+        console.log(`\x1b[32m✓\x1b[0m ${test.name}`);
+        passed++;
+      } else {
+        console.log(`\x1b[31m✗\x1b[0m ${test.name}: expected ASK, got ${asked ? 'ASK' : 'ALLOW'} (exit ${result.code})`);
+        failed++;
+      }
     }
   }
 
   console.log('\n\x1b[1m--- Safe Files (always allowed) ---\x1b[0m');
   for (const test of safeTests) {
     const result = await runHook(test.input);
-    const blocked = result.code === 2;
+    const blocked = result.decision === 'ask' || result.code !== 0;
     const success = blocked === test.expectBlock;
 
     if (success) {
       console.log(`\x1b[32m✓\x1b[0m ${test.name}`);
       passed++;
     } else {
-      console.log(`\x1b[31m✗\x1b[0m ${test.name}: expected ALLOW, got ${blocked ? 'BLOCK' : 'ALLOW'}`);
+      console.log(`\x1b[31m✗\x1b[0m ${test.name}: expected ALLOW, got ${blocked ? 'ASK' : 'ALLOW'}`);
       failed++;
     }
   }
@@ -249,14 +234,14 @@ async function main() {
   console.log('\n\x1b[1m--- Exempt Files (example/sample/template) ---\x1b[0m');
   for (const test of exemptTests) {
     const result = await runHook(test.input);
-    const blocked = result.code === 2;
+    const blocked = result.decision === 'ask' || result.code !== 0;
     const success = blocked === test.expectBlock;
 
     if (success) {
       console.log(`\x1b[32m✓\x1b[0m ${test.name}`);
       passed++;
     } else {
-      console.log(`\x1b[31m✗\x1b[0m ${test.name}: expected ALLOW (exempt), got ${blocked ? 'BLOCK' : 'ALLOW'}`);
+      console.log(`\x1b[31m✗\x1b[0m ${test.name}: expected ALLOW (exempt), got ${blocked ? 'ASK' : 'ALLOW'}`);
       failed++;
     }
   }
@@ -277,14 +262,14 @@ async function main() {
     );
 
     const result = await runHook(test.input, tmpDir);
-    const blocked = result.code === 2;
+    const blocked = result.decision === 'ask' || result.code !== 0;
     const success = blocked === test.expectBlock;
 
     if (success) {
       console.log(`\x1b[32m✓\x1b[0m ${test.name}`);
       passed++;
     } else {
-      console.log(`\x1b[31m✗\x1b[0m ${test.name}: expected ${test.expectBlock ? 'BLOCK' : 'ALLOW'}, got ${blocked ? 'BLOCK' : 'ALLOW'}`);
+      console.log(`\x1b[31m✗\x1b[0m ${test.name}: expected ${test.expectBlock ? 'ASK' : 'ALLOW'}, got ${blocked ? 'ASK' : 'ALLOW'}`);
       failed++;
     }
   }

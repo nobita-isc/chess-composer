@@ -6,7 +6,7 @@
  * Official docs: https://code.claude.com/docs/en/hooks#teammateidle
  * Decision control: Exit code only (exit 2 prevents idle, stderr fed as feedback)
  * Note: additionalContext output is informational — may be ignored by CC for this event.
- * Input: { teammate_name, team_name, permission_mode, ... }
+ * Input: { teammate_name, team_name (deprecated; looked up from teammate_name when absent), session_id, ... }
  * Output: additionalContext summarizing available tasks for lead
  * Design: Non-blocking, fail-open (exit 0 always), no external deps
  */
@@ -16,7 +16,8 @@ try {
   const fs = require('fs');
   const path = require('path');
   const os = require('os');
-  const { isHookEnabled } = require('./lib/ck-config-utils.cjs');
+  const { isHookEnabled } = require('./lib/adf-config-utils.cjs');
+  const { teamNameFromPayload } = require('./lib/agent-team-name.cjs');
 
   if (!isHookEnabled('teammate-idle-handler')) {
     process.exit(0);
@@ -68,7 +69,8 @@ function main() {
     if (!stdin) process.exit(0);
 
     const payload = JSON.parse(stdin);
-    const { teammate_name, team_name } = payload;
+    const { teammate_name } = payload;
+    const team_name = teamNameFromPayload(payload);
     if (!team_name) process.exit(0);
 
     const taskInfo = getAvailableTasks(team_name);
@@ -99,7 +101,7 @@ function main() {
     console.log(JSON.stringify(output));
     process.exit(0);
   } catch (error) {
-    if (process.env.CK_DEBUG) {
+    if (process.env.ADF_DEBUG) {
       console.error(`[teammate-idle-handler] Error: ${error.message}`);
     }
     process.exit(0);

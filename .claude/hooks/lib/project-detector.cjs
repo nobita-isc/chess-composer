@@ -12,6 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execSync, execFileSync } = require('child_process');
+const { detectRepoShape } = require('./repo-shape-detector.cjs');
 
 // ═══════════════════════════════════════════════════════════════════════════
 // SAFE EXECUTION HELPERS
@@ -202,7 +203,7 @@ function isGitRepo(startDir) {
  */
 function getGitRemoteUrl() {
   if (!isGitRepo()) return null;
-  return execSafe('git config --get remote.origin.url');
+  return execFileSafe('git', ['config', '--get', 'remote.origin.url']);
 }
 
 /**
@@ -211,7 +212,7 @@ function getGitRemoteUrl() {
  */
 function getGitBranch() {
   if (!isGitRepo()) return null;
-  return execSafe('git branch --show-current');
+  return execFileSafe('git', ['branch', '--show-current']);
 }
 
 /**
@@ -220,7 +221,7 @@ function getGitBranch() {
  */
 function getGitRoot() {
   if (!isGitRepo()) return null;
-  return execSafe('git rev-parse --show-toplevel');
+  return execFileSafe('git', ['rev-parse', '--show-toplevel']);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -228,25 +229,14 @@ function getGitRoot() {
 // ═══════════════════════════════════════════════════════════════════════════
 
 /**
- * Detect project type based on workspace indicators
+ * Detect project type: the config override, else the repo shape at `root`
  * @param {string} [configOverride] - Manual override from config
- * @returns {'monorepo' | 'library' | 'single-repo'}
+ * @param {string} [root] - Directory to inspect (defaults to cwd)
+ * @returns {'workspace' | 'monorepo' | 'superproject' | 'library' | 'single-repo' | string} A non-"auto" override is returned as written
  */
-function detectProjectType(configOverride) {
+function detectProjectType(configOverride, root = process.cwd()) {
   if (configOverride && configOverride !== 'auto') return configOverride;
-
-  if (fs.existsSync('pnpm-workspace.yaml')) return 'monorepo';
-  if (fs.existsSync('lerna.json')) return 'monorepo';
-
-  if (fs.existsSync('package.json')) {
-    try {
-      const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-      if (pkg.workspaces) return 'monorepo';
-      if (pkg.main || pkg.exports) return 'library';
-    } catch (e) { /* ignore */ }
-  }
-
-  return 'single-repo';
+  return detectRepoShape(root).type;
 }
 
 /**
@@ -302,15 +292,32 @@ function detectFramework(configOverride) {
 // ═══════════════════════════════════════════════════════════════════════════
 
 /**
+ * Short reason after the project type: signal names, sibling submodules or nested repos
+ * @param {Object|undefined} shape - Result of detectRepoShape
+ * @returns {string} e.g. " (go.work, turbo.json)" or ""
+ */
+function describeShape(shape) {
+  if (!shape) return '';
+  const siblings = (shape.submodules || []).filter(s => s.kind === 'sibling').map(s => s.path);
+  if (shape.type === 'monorepo' && shape.signals?.length) return ` (${shape.signals.join(', ')})`;
+  if (shape.type === 'superproject' && siblings.length) return ` (sibling submodules: ${siblings.join(', ')})`;
+  if (shape.hint === 'workspace-candidate') {
+    return ` (looks like a workspace: ${shape.nestedRepos.length} nested repos; run /adf-workspace init)`;
+  }
+  return '';
+}
+
+/**
  * Build context summary for output (compact, single line)
  * @param {Object} config - Loaded config
  * @param {Object} detections - Project detections
  * @param {{ path: string|null, resolvedBy: string|null }} resolved - Plan resolution
  * @param {string|null} gitRoot - Git repository root
+ * @param {Object} [shape] - Optional detectRepoShape result, adds the reason to the type
  * @returns {string}
  */
-function buildContextOutput(config, detections, resolved, gitRoot) {
-  const lines = [`Project: ${detections.type || 'unknown'}`];
+function buildContextOutput(config, detections, resolved, gitRoot, shape) {
+  const lines = [`Project: ${detections.type || 'unknown'}${shape?.type === detections.type ? describeShape(shape) : ''}`];
   if (detections.pm) lines.push(`PM: ${detections.pm}`);
   lines.push(`Plan naming: ${config.plan.namingFormat}`);
 
@@ -332,45 +339,6 @@ function buildContextOutput(config, detections, resolved, gitRoot) {
 // ═══════════════════════════════════════════════════════════════════════════
 // MAIN ENTRY POINT
 // ═══════════════════════════════════════════════════════════════════════════
-
-/**
- * Detect all project information
- *
- * @param {Object} [options]
- * @param {Object} [options.configOverrides] - Override auto-detection
- * @returns {{
- *   type: 'monorepo' | 'library' | 'single-repo',
- *   packageManager: 'npm' | 'pnpm' | 'yarn' | 'bun' | null,
- *   framework: string | null,
- *   pythonVersion: string | null,
- *   nodeVersion: string,
- *   gitBranch: string | null,
- *   gitRoot: string | null,
- *   gitUrl: string | null,
- *   osPlatform: string,
- *   user: string,
- *   locale: string,
- *   timezone: string
- * }}
- */
-function detectProject(options = {}) {
-  const { configOverrides = {} } = options;
-
-  return {
-    type: detectProjectType(configOverrides.type),
-    packageManager: detectPackageManager(configOverrides.packageManager),
-    framework: detectFramework(configOverrides.framework),
-    pythonVersion: getPythonVersion(),
-    nodeVersion: process.version,
-    gitBranch: getGitBranch(),
-    gitRoot: getGitRoot(),
-    gitUrl: getGitRemoteUrl(),
-    osPlatform: process.platform,
-    user: process.env.USERNAME || process.env.USER || process.env.LOGNAME || os.userInfo().username,
-    locale: process.env.LANG || '',
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone
-  };
-}
 
 /**
  * Build static environment info object
@@ -398,13 +366,13 @@ function buildStaticEnv(configDir) {
 
 module.exports = {
   // Main entry points
-  detectProject,
   buildStaticEnv,
 
   // Detection functions
   detectProjectType,
   detectPackageManager,
   detectFramework,
+  detectRepoShape,
 
   // Python detection
   getPythonVersion,

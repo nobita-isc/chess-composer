@@ -12,6 +12,14 @@ const path = require('path');
 const os = require('os');
 const { execSync } = require('child_process');
 
+// Isolate from the live project's adf-config (statusline mode) and the developer's global config:
+// statusline.cjs resolves config from process.cwd() and HOME, so run everything from an empty temp dir.
+const ISOLATED_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'statusline-integration-'));
+process.env.HOME = ISOLATED_DIR;
+process.chdir(ISOLATED_DIR);
+
+const STATUSLINE_CMD = `node ${JSON.stringify(path.resolve(__dirname, '../../..', 'statusline.cjs'))}`;
+
 let passed = 0;
 let failed = 0;
 const failures = [];
@@ -64,7 +72,7 @@ const minimalInput = JSON.stringify({
 });
 
 try {
-  const result = execSync(`echo '${minimalInput.replace(/'/g, "'\\''")}'  | node .claude/statusline.cjs`, {
+  const result = execSync(`echo '${minimalInput.replace(/'/g, "'\\''")}'  | ${STATUSLINE_CMD}`, {
     encoding: 'utf8',
     stdio: ['pipe', 'pipe', 'pipe']
   });
@@ -109,7 +117,7 @@ try {
     context_window: { context_window_size: 200000 }
   });
 
-  const gitResult = execSync(`echo '${gitInput.replace(/'/g, "'\\''")}'  | node .claude/statusline.cjs`, {
+  const gitResult = execSync(`echo '${gitInput.replace(/'/g, "'\\''")}'  | ${STATUSLINE_CMD}`, {
     encoding: 'utf8',
     cwd: tmpDir,
     stdio: ['pipe', 'pipe', 'pipe']
@@ -153,7 +161,7 @@ const contextInput = JSON.stringify({
 });
 
 try {
-  const contextResult = execSync(`echo '${contextInput.replace(/'/g, "'\\''")}'  | node .claude/statusline.cjs`, {
+  const contextResult = execSync(`echo '${contextInput.replace(/'/g, "'\\''")}'  | ${STATUSLINE_CMD}`, {
     encoding: 'utf8',
     stdio: ['pipe', 'pipe', 'pipe']
   });
@@ -194,7 +202,7 @@ const costInput = JSON.stringify({
 });
 
 try {
-  const costResult = execSync(`echo '${costInput.replace(/'/g, "'\\''")}'  | CLAUDE_BILLING_MODE=api node .claude/statusline.cjs`, {
+  const costResult = execSync(`echo '${costInput.replace(/'/g, "'\\''")}'  | CLAUDE_BILLING_MODE=api ${STATUSLINE_CMD}`, {
     encoding: 'utf8',
     stdio: ['pipe', 'pipe', 'pipe'],
     env: { ...process.env, CLAUDE_BILLING_MODE: 'api' }
@@ -222,7 +230,7 @@ try {
 console.log('\nTEST 5: Invalid JSON Handling\n');
 
 try {
-  const invalidResult = execSync(`echo 'not valid json'  | node .claude/statusline.cjs`, {
+  const invalidResult = execSync(`echo 'not valid json'  | ${STATUSLINE_CMD}`, {
     encoding: 'utf8',
     stdio: ['pipe', 'pipe', 'pipe']
   });
@@ -247,7 +255,7 @@ try {
 console.log('\nTEST 6: Empty Input Handling\n');
 
 try {
-  const emptyResult = execSync(`echo '' | node .claude/statusline.cjs`, {
+  const emptyResult = execSync(`echo '' | ${STATUSLINE_CMD}`, {
     encoding: 'utf8',
     stdio: ['pipe', 'pipe', 'pipe']
   });
@@ -281,7 +289,7 @@ const multilineInput = JSON.stringify({
 });
 
 try {
-  const multilineResult = execSync(`echo '${multilineInput.replace(/'/g, "'\\''")}'  | node .claude/statusline.cjs`, {
+  const multilineResult = execSync(`echo '${multilineInput.replace(/'/g, "'\\''")}'  | ${STATUSLINE_CMD}`, {
     encoding: 'utf8',
     stdio: ['pipe', 'pipe', 'pipe']
   });
@@ -322,7 +330,7 @@ const expandInput = JSON.stringify({
 });
 
 try {
-  const expandResult = execSync(`echo '${expandInput.replace(/'/g, "'\\''")}'  | node .claude/statusline.cjs`, {
+  const expandResult = execSync(`echo '${expandInput.replace(/'/g, "'\\''")}'  | ${STATUSLINE_CMD}`, {
     encoding: 'utf8',
     stdio: ['pipe', 'pipe', 'pipe']
   });
@@ -352,7 +360,7 @@ const colorInput = JSON.stringify({
 
 try {
   // Test with NO_COLOR=1
-  const noColorResult = execSync(`echo '${colorInput.replace(/'/g, "'\\''")}'  | NO_COLOR=1 node .claude/statusline.cjs`, {
+  const noColorResult = execSync(`echo '${colorInput.replace(/'/g, "'\\''")}'  | NO_COLOR=1 ${STATUSLINE_CMD}`, {
     encoding: 'utf8',
     stdio: ['pipe', 'pipe', 'pipe'],
     env: { ...process.env, NO_COLOR: '1' }
@@ -390,7 +398,7 @@ const wideInput = JSON.stringify({
 
 let wideLines = 0;
 try {
-  const wideResult = execSync(`echo '${wideInput.replace(/'/g, "'\\''")}'  | COLUMNS=160 node .claude/statusline.cjs`, {
+  const wideResult = execSync(`echo '${wideInput.replace(/'/g, "'\\''")}'  | COLUMNS=160 ${STATUSLINE_CMD}`, {
     encoding: 'utf8',
     stdio: ['pipe', 'pipe', 'pipe'],
     env: { ...process.env, COLUMNS: '160' }
@@ -425,7 +433,7 @@ const narrowInput = JSON.stringify({
 });
 
 try {
-  const narrowResult = execSync(`echo '${narrowInput.replace(/'/g, "'\\''")}'  | COLUMNS=80 node .claude/statusline.cjs`, {
+  const narrowResult = execSync(`echo '${narrowInput.replace(/'/g, "'\\''")}'  | COLUMNS=80 ${STATUSLINE_CMD}`, {
     encoding: 'utf8',
     stdio: ['pipe', 'pipe', 'pipe'],
     env: { ...process.env, COLUMNS: '80' }
@@ -463,7 +471,7 @@ const longPathInput = JSON.stringify({
 });
 
 try {
-  const longPathResult = execSync(`echo '${longPathInput.replace(/'/g, "'\\''")}'  | COLUMNS=100 node .claude/statusline.cjs`, {
+  const longPathResult = execSync(`echo '${longPathInput.replace(/'/g, "'\\''")}'  | COLUMNS=100 ${STATUSLINE_CMD}`, {
     encoding: 'utf8',
     stdio: ['pipe', 'pipe', 'pipe'],
     env: { ...process.env, COLUMNS: '100' }
@@ -497,7 +505,7 @@ const longModelInput = JSON.stringify({
 });
 
 try {
-  const longModelResult = execSync(`echo '${longModelInput.replace(/'/g, "'\\''")}'  | COLUMNS=100 node .claude/statusline.cjs`, {
+  const longModelResult = execSync(`echo '${longModelInput.replace(/'/g, "'\\''")}'  | COLUMNS=100 ${STATUSLINE_CMD}`, {
     encoding: 'utf8',
     stdio: ['pipe', 'pipe', 'pipe'],
     env: { ...process.env, COLUMNS: '100' }
@@ -526,61 +534,41 @@ try {
 
 console.log('\nTEST 14: Agent/Todo Tracking Display\n');
 
-const tmpTranscriptPath = path.join(os.tmpdir(), `test-transcript-${Date.now()}.jsonl`);
-
-// Create transcript with agents and todos
-const transcriptLines = [
-  JSON.stringify({
-    timestamp: new Date(Date.now() - 120000).toISOString(),
-    message: {
-      content: [{
-        type: 'tool_use',
+const sessionId = `statusline-agent-${Date.now()}`;
+const tmpSessionPath = path.join(os.tmpdir(), `adf-session-${sessionId}.json`);
+fs.writeFileSync(tmpSessionPath, JSON.stringify({
+  statusline: {
+    sessionStart: new Date(Date.now() - 120000).toISOString(),
+    updatedAt: new Date().toISOString(),
+    warmed: true,
+    agents: [
+      {
         id: 'agent-1',
-        name: 'Task',
-        input: { subagent_type: 'researcher', model: 'haiku', description: 'Researching API docs' }
-      }]
-    }
-  }),
-  JSON.stringify({
-    timestamp: new Date(Date.now() - 60000).toISOString(),
-    message: {
-      content: [{
-        type: 'tool_result',
-        tool_use_id: 'agent-1',
-        is_error: false
-      }]
-    }
-  }),
-  JSON.stringify({
-    timestamp: new Date().toISOString(),
-    message: {
-      content: [{
-        type: 'tool_use',
-        id: 'todo-1',
-        name: 'TodoWrite',
-        input: {
-          todos: [
-            { content: 'First task', status: 'completed', activeForm: 'Completing first task' },
-            { content: 'Second task', status: 'in_progress', activeForm: 'Working on second task' },
-            { content: 'Third task', status: 'pending', activeForm: 'Starting third task' }
-          ]
-        }
-      }]
-    }
-  })
-];
-
-fs.writeFileSync(tmpTranscriptPath, transcriptLines.join('\n'));
+        type: 'researcher',
+        model: 'haiku',
+        description: 'Researching API docs',
+        status: 'completed',
+        startTime: new Date(Date.now() - 120000).toISOString(),
+        endTime: new Date(Date.now() - 60000).toISOString()
+      }
+    ],
+    todos: [
+      { content: 'First task', status: 'completed', activeForm: 'Completing first task' },
+      { content: 'Second task', status: 'in_progress', activeForm: 'Working on second task' },
+      { content: 'Third task', status: 'pending', activeForm: 'Starting third task' }
+    ]
+  }
+}, null, 2));
 
 const agentTodoInput = JSON.stringify({
+  session_id: sessionId,
   model: { display_name: 'Opus 4.5' },
   workspace: { current_dir: '/home/user/project' },
-  context_window: { context_window_size: 200000 },
-  transcript_path: tmpTranscriptPath
+  context_window: { context_window_size: 200000 }
 });
 
 try {
-  const agentTodoResult = execSync(`echo '${agentTodoInput.replace(/'/g, "'\\''")}'  | node .claude/statusline.cjs`, {
+  const agentTodoResult = execSync(`echo '${agentTodoInput.replace(/'/g, "'\\''")}'  | ${STATUSLINE_CMD}`, {
     encoding: 'utf8',
     stdio: ['pipe', 'pipe', 'pipe']
   });
@@ -607,7 +595,7 @@ try {
 } catch (e) {
   test('Agent/Todo tracking produces output', () => { throw e; });
 } finally {
-  try { fs.unlinkSync(tmpTranscriptPath); } catch {}
+  try { fs.unlinkSync(tmpSessionPath); } catch {}
 }
 
 // ============================================================================
@@ -624,7 +612,7 @@ const zeroContextInput = JSON.stringify({
 });
 
 try {
-  const zeroResult = execSync(`echo '${zeroContextInput.replace(/'/g, "'\\''")}'  | node .claude/statusline.cjs`, {
+  const zeroResult = execSync(`echo '${zeroContextInput.replace(/'/g, "'\\''")}'  | ${STATUSLINE_CMD}`, {
     encoding: 'utf8',
     stdio: ['pipe', 'pipe', 'pipe']
   });
@@ -638,7 +626,7 @@ try {
 
 // Test with very small terminal
 try {
-  const tinyResult = execSync(`echo '${wideInput.replace(/'/g, "'\\''")}'  | COLUMNS=40 node .claude/statusline.cjs`, {
+  const tinyResult = execSync(`echo '${wideInput.replace(/'/g, "'\\''")}'  | COLUMNS=40 ${STATUSLINE_CMD}`, {
     encoding: 'utf8',
     stdio: ['pipe', 'pipe', 'pipe'],
     env: { ...process.env, COLUMNS: '40' }

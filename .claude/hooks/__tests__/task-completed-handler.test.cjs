@@ -18,9 +18,12 @@ const HOOK_PATH = path.join(__dirname, '..', 'task-completed-handler.cjs');
  */
 function runHook(inputData, options = {}) {
   return new Promise((resolve, reject) => {
+    // Every run happens in a throwaway project so a test never writes into the real plans/reports/
+    const scratch = options.cwd ? null : fs.mkdtempSync(path.join(os.tmpdir(), 'tc-hook-cwd-'));
+    const cleanup = () => { if (scratch) fs.rmSync(scratch, { recursive: true, force: true }); };
     const proc = spawn('node', [HOOK_PATH], {
-      cwd: process.cwd(),
-      env: { ...process.env, ...(options.env || {}) }
+      cwd: options.cwd || scratch,
+      env: { ...process.env, ADF_REPORTS_PATH: '', CLAUDE_PROJECT_DIR: '', ...(options.env || {}) }
     });
 
     let stdout = '';
@@ -35,12 +38,13 @@ function runHook(inputData, options = {}) {
     proc.stdin.end();
 
     proc.on('close', (code) => {
+      cleanup();
       let output = null;
       try { output = JSON.parse(stdout); } catch { /* non-JSON ok */ }
       resolve({ stdout, stderr, exitCode: code, output });
     });
 
-    proc.on('error', reject);
+    proc.on('error', (err) => { cleanup(); reject(err); });
     setTimeout(() => { proc.kill('SIGTERM'); reject(new Error('Timeout')); }, 10000);
   });
 }
@@ -157,9 +161,24 @@ describe('task-completed-handler.cjs', () => {
 
   describe('Completion logging', () => {
 
-    it('logs completion to report file when CK_REPORTS_PATH set', async () => {
+    it('never writes into the project the tests run from', async () => {
+      const team = 'hermetic-check-' + process.pid;
+      const leaked = path.join(process.cwd(), 'plans', 'reports', `team-${team}-completions.md`);
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tc-hook-hermetic-'));
+      try {
+        createTestTeam(tmpDir, team, [{ id: '1', status: 'completed', subject: 'A' }]);
+        await runHook({ task_id: '1', task_subject: 'A', teammate_name: 'w', team_name: team },
+          { env: { HOME: tmpDir } });
+        assert.ok(!fs.existsSync(leaked), `the hook wrote ${leaked}`);
+      } finally {
+        fs.rmSync(leaked, { force: true });
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+
+    it('logs completion to plans/reports under the project when no plan is active', async () => {
       const tmpDir = path.join(os.tmpdir(), 'tc-hook-log-' + Date.now());
-      const reportsDir = path.join(tmpDir, 'reports');
+      const reportsDir = path.join(tmpDir, 'plans', 'reports');
       fs.mkdirSync(tmpDir, { recursive: true });
       try {
         createTestTeam(tmpDir, 'log-team', [
@@ -169,7 +188,7 @@ describe('task-completed-handler.cjs', () => {
         await runHook({
           task_id: '1', task_subject: 'Logged task',
           teammate_name: 'worker-1', team_name: 'log-team'
-        }, { env: { HOME: tmpDir, CK_REPORTS_PATH: reportsDir } });
+        }, { cwd: tmpDir, env: { HOME: tmpDir } });
 
         const logFile = path.join(reportsDir, 'team-log-team-completions.md');
         assert.ok(fs.existsSync(logFile), 'Log file should exist');
@@ -181,7 +200,65 @@ describe('task-completed-handler.cjs', () => {
       }
     });
 
-    it('does not crash when CK_REPORTS_PATH is unset', async () => {
+    it('logs under the team looked up from teammate_name when team_name is absent', async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tc-hook-session-'));
+      const reportsDir = path.join(tmpDir, 'plans', 'reports');
+      try {
+        fs.mkdirSync(path.join(tmpDir, '.claude', 'teams', 'session-24e0831d'), { recursive: true });
+        fs.writeFileSync(path.join(tmpDir, '.claude', 'teams', 'session-24e0831d', 'config.json'), JSON.stringify({
+          members: [{ name: 'team-lead', agentType: 'team-lead', cwd: '/work' }, { name: 'dev-1', agentType: 'fullstack-developer' }]
+        }));
+
+        await runHook({
+          task_id: '1', task_subject: 'Derived team task',
+          teammate_name: 'dev-1', session_id: '24e0831d-d97c-4084-949b-68220c5e408f', cwd: '/work'
+        }, { cwd: tmpDir, env: { HOME: tmpDir } });
+
+        const logFile = path.join(reportsDir, 'team-session-24e0831d-completions.md');
+        assert.ok(fs.existsSync(logFile), 'Log file should exist');
+        assert.ok(fs.readFileSync(logFile, 'utf-8').includes('Derived team task'));
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+
+    it('logs into the active plan\'s reports folder', async () => {
+      const tmpDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tc-hook-plan-')));
+      const sid = `tc-plan-${process.pid}`;
+      const planDir = path.join(tmpDir, 'plans', 'p1');
+      const statePath = path.join(os.tmpdir(), `adf-session-${sid}.json`);
+      try {
+        createTestTeam(tmpDir, 'plan-team', [{ id: '1', status: 'completed', subject: 'T' }]);
+        fs.writeFileSync(statePath, JSON.stringify({ activePlan: planDir }));
+        await runHook({ task_id: '1', task_subject: 'T', teammate_name: 'w', team_name: 'plan-team', session_id: sid },
+          { cwd: tmpDir, env: { HOME: tmpDir } });
+        assert.ok(fs.readFileSync(path.join(planDir, 'reports', 'team-plan-team-completions.md'), 'utf-8').includes('"T"'));
+      } finally {
+        fs.rmSync(statePath, { force: true });
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+
+    it('does not log a task completed outside a team, even when the session has a one-member team', async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tc-hook-noteam-'));
+      const reportsDir = path.join(tmpDir, 'plans', 'reports');
+      try {
+        // With agent teams enabled every session has a team config holding only the lead
+        fs.mkdirSync(path.join(tmpDir, '.claude', 'teams', 'session-24e0831d'), { recursive: true });
+        fs.writeFileSync(path.join(tmpDir, '.claude', 'teams', 'session-24e0831d', 'config.json'), JSON.stringify({
+          members: [{ name: 'team-lead', agentType: 'team-lead', cwd: '/work' }]
+        }));
+        const result = await runHook({
+          task_id: '1', task_subject: 'Solo task', session_id: '24e0831d-d97c-4084-949b-68220c5e408f', cwd: '/work'
+        }, { cwd: tmpDir, env: { HOME: tmpDir } });
+        assert.strictEqual(result.exitCode, 0);
+        assert.ok(!fs.existsSync(reportsDir), 'No log should be written');
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+
+    it('does not crash when the reports folder cannot be created', async () => {
       const tmpDir = path.join(os.tmpdir(), 'tc-hook-nolog-' + Date.now());
       fs.mkdirSync(tmpDir, { recursive: true });
       try {
@@ -192,7 +269,7 @@ describe('task-completed-handler.cjs', () => {
         const result = await runHook({
           task_id: '1', task_subject: 'A',
           teammate_name: 'w', team_name: 'nolog-team'
-        }, { env: { HOME: tmpDir, CK_REPORTS_PATH: '' } });
+        }, { cwd: tmpDir, env: { HOME: tmpDir } });
 
         assert.strictEqual(result.exitCode, 0);
       } finally {

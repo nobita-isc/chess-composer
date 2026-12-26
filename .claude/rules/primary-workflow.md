@@ -1,67 +1,76 @@
+---
+trigger: model_decision
+description: "Use this file when a task needs an implementation workflow beyond a direct answer."
+---
 # Primary Workflow
 
-**IMPORTANT:** Analyze the skills catalog and activate the skills that are needed for the task during the process.
-**IMPORTANT**: Ensure token efficiency while maintaining high quality.
+Use this file when a task needs an implementation workflow beyond a direct answer.
 
-#### 0. Requirements Analysis (Optional)
+## 0. Requirements Analysis (Optional)
+
 For projects that need formal requirements documentation:
-- `/specs init` — Create initial FSD + use cases from codebase and PRD
-- `/specs analyze "feature"` — Document new feature requirements
-- `/specs update` — Sync FSD and use cases with code changes
-- `/test-cases generate` — Generate test cases from use cases
-- `/test-cases export csv` — Export for manual QA testing
 
-These steps are optional. Skip if project doesn't need formal BA/QA documentation.
+- `/adf-specs init`: create initial SRS + use cases from codebase and PRD
+- `/adf-specs analyze "feature"`: document new feature requirements
+- `/adf-specs update`: sync SRS and use cases with code changes
+- Test cases come from the use cases: ask for them directly (conventions in adf-specs)
 
-#### 1. Code Implementation
-- Before you start, delegate to `planner` agent to create a implementation plan with TODO tasks in `./plans` directory.
-- When in planning phase, use multiple `researcher` agents in parallel to conduct research on different relevant technical topics and report back to `planner` agent to create implementation plan.
-- Write clean, readable, and maintainable code
-- Follow established architectural patterns
-- Implement features according to specifications
-- Handle edge cases and error scenarios
-- **DO NOT** create new enhanced files, update to the existing files directly.
-- **[IMPORTANT]** After creating or modifying code file, run compile command/script to check for any compile errors.
+Skip this step if the project does not need formal BA/QA documentation.
 
-#### 2. Testing
-- Delegate to `tester` agent to run tests on the **simplified code**
-  - Write comprehensive unit tests
-  - Ensure high code coverage
-  - Test error scenarios
-  - Validate performance requirements
-- Tests verify the FINAL code that will be reviewed and merged
-- **DO NOT** ignore failing tests just to pass the build.
-- **IMPORTANT:** make sure you don't use fake data, mocks, cheats, tricks, temporary solutions, just to pass the build or github actions.
-- **IMPORTANT:** Always fix failing tests follow the recommendations and delegate to `tester` agent to run tests again, only finish your session when all tests pass.
+## 1. Classify and size
 
-#### 3. Code Quality
-- After testing passes, delegate to `code-reviewer` agent to review clean, tested code.
-- Follow coding standards and conventions
-- Write self-documenting code
-- Add meaningful comments for complex logic
-- Optimize for performance and maintainability
+Before the first edit to any source file, scout the code the request touches and decide what it is (new feature, bug, refactor or chore, question) and its size. The size picks the gate in section 2.
 
-#### 4. Integration
-- Always follow the plan given by `planner` agent
-- Ensure seamless integration with existing code
-- Follow API contracts precisely
-- Maintain backward compatibility
-- Document breaking changes
-- Delegate to `docs-manager` agent to update docs in `./docs` directory if any.
+| Size | Signals |
+|---|---|
+| Small | 1-3 files; no public contract, schema, migration or dependency change |
+| Medium | several files or modules, or a contract change with known callers |
+| Large | across services or modules, migrations, auth, money or security, a public API |
 
-#### 5. Debugging
-- When a user report bugs or issues on the server or a CI/CD pipeline, delegate to `debugger` agent to run tests and analyze the summary report.
-- Read the summary report from `debugger` agent and implement the fix.
-- Delegate to `tester` agent to run tests and analyze the summary report.
-- If the `tester` agent reports failed tests, fix them follow the recommendations and repeat from the **Step 3**.
+Size from what the scout finds, not from how short the request is; when unsure, take the larger size, and re-size if the work grows. A request you cannot turn into an expected result, acceptance criteria and an out-of-scope line needs answers first: ask when someone can answer, otherwise decide and record the assumptions in the plan.
 
-#### 6. Visual Explanations
-When explaining complex code, protocols, or architecture:
-- **When to use:** User asks "explain", "how does X work", "visualize", or topic has 3+ interacting components
-- Use `/preview --explain <topic>` to generate visual explanation with ASCII + Mermaid
-- Use `/preview --diagram <topic>` for architecture and data flow diagrams
-- Use `/preview --slides <topic>` for step-by-step walkthroughs
-- Use `/preview --ascii <topic>` for terminal-friendly output only
-- **Plan context:** Visuals save to plan folder from `## Plan Context` hook injection; if none, uses `plans/visuals/`
-- Auto-opens in browser via markdown-novel-viewer with Mermaid rendering
-- See `development-rules.md` → "Visual Aids" section for additional guidance
+Use a skill when the user names it or its `when_to_use` fits the request. Implementing a feature or a plan and fixing a bug need no implementation skill: this file carries them.
+
+## 2. Plan gate
+
+- Small: state a 3-6 bullet plan in the reply, then implement in the same turn. No plan files.
+- Medium and large: write the plan with `/adf-plan` before any implementation code. Then, before the first edit to a source file:
+  - Someone can answer (strict mode, interactive): present the plan path, size, key decisions and risks, ask for approval (AskUserQuestion, or a question that ends your turn), and stop. Write code only after the user approves.
+  - Nobody can answer (auto mode, a headless run): spawn the `code-reviewer` agent on the plan itself, not on code. Give it the plan path and ask it to check the plan against the code: requirements covered, files and contracts right, risks, scope. Edit the plan to fix every critical and high finding, and spawn it again until none is left. Then add a line under the plan's `## Decisions`: `Plan review: <rounds>, <findings fixed>`. Only then edit source files. Writing the plan and going straight to code skips this gate.
+- A plan whose risk verdict is STOP is not reviewed at the plan gate and not implemented, in auto mode too: report the finding and its options and stop. Choosing one of the options is the user's call.
+- Medium and large, bugs included: after the tests pass, spawn `code-reviewer` on the diff before you report done, and fix its critical and high findings.
+- Implementing a plan: read `docs/conventions/code-standards.md` when it exists. Work phase by phase, skip phases whose front matter says `status: completed`, and do only the unchecked `[ ]` items. A phase is done when its `acceptance` commands pass: list them in the reply, then run them. Keep the plan's requirements, `## Decisions` and `## Out of scope`, and give `code-reviewer` the plan path so it checks each requirement. For a parallel plan, give each phase to a `fullstack-developer` agent within the files it owns, in the order of the plan's dependency graph.
+- An explicit user instruction ("just code it", "plan only") wins.
+
+## 3. Bugs
+
+- Reproduce the failure or trace the failing path first. Before changing code, state the root cause in the reply with `path:line` references (for example `services/oms/src/orders/order-queries.ts:42`), and fix the cause, not the symptom.
+- Search for other code with the same faulty pattern: fix the places inside the reported scope and list the others in the reply.
+- Write the regression test first and run it to show it failing; then fix and show it passing (see `development-rules.md`).
+- When the trigger cannot be reproduced here (a deploy or restart, production data, a component outside the reported scope), the cause to prove is the defect in the code in scope that turns the reported state into the symptom: reproduce that state in a test and list the unproven trigger as an open question. Nobody can answer (auto mode): fix that defect, do not stop at the diagnosis. Someone can answer (strict mode): present the diagnosis and the proposed fix and ask before changing code.
+- A medium or large bug goes through the plan gate (section 2) once the cause is known: the plan states the cause with its `path:line`, the fix, the regression test and what stays out of scope.
+- Stay inside the reported scope: report nearby problems instead of fixing them. If the root cause needs a schema or contract change, re-size the task as medium.
+- For a non-obvious cause, `debugger` diagnoses first.
+
+## 4. Verify
+
+- Run focused tests for touched behavior.
+- Broaden to lint, typecheck, build, or integration tests when shared contracts changed.
+- Fix regressions instead of weakening tests.
+
+## 5. Review and Explain
+
+- Use a reviewer or review skill for high-risk, cross-module, or public-contract changes.
+- Update docs per `documentation-management.md`.
+- Explain the result plainly in text; when a diagram helps with a complex workflow or architecture, write a Mermaid block, or use `/adf-tech-graph` for a rendered SVG/PNG.
+
+## ADF Delegation
+
+Small, focused changes need no subagents: test and review inline. When the work is substantial (multi-file, cross-module, risky), delegate in this order:
+
+- After implementation, `tester` runs tests. Fix failures and repeat until green.
+- Then `code-reviewer` reviews the tested code.
+- Then, only if user-visible behavior or architecture changed, `docs-manager` updates `./docs`.
+- If a plan exists, update its status inline: set `status: completed` in each finished phase's front matter, tick its done `[ ]` items to `[x]`, update its row in the `plan.md` phases table (and `plan.md` `status` once every phase is done), mark its session tasks complete, then run `node .claude/skills/adf-plan/scripts/plan-phases.cjs --check <plan-dir>`. Spawn `project-manager` only for a status report or handoff the user asks for.
+- `git-manager` commits only when the user asks.
+- For non-obvious bugs or CI failures, `debugger` diagnoses first, then fix and re-run `tester`.
