@@ -4,12 +4,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-SERVICE=web
+SERVICES=(api web) # in this order: a page never asks for an address that the server does not know yet
 TUNNEL_PORT=${TUNNEL_PORT:-55433}
 PROJECT=chess-composer
 PROJECT_ID=980faaad-86a7-43fa-ae9d-0e2a2ba56ebb # names change, this does not
 ENVIRONMENT=production
-CODE=(packages .railway Dockerfile .dockerignore package.json package-lock.json)
+CODE=(packages docker .railway Dockerfile .dockerignore package.json package-lock.json)
 
 usage() {
   cat <<'HELP'
@@ -20,7 +20,7 @@ npm run railway -- <command>
   copy-data        copy the local database to Railway through a private tunnel
                    (interrupted: copy-data --allow-non-empty; compare only: copy-data --verify-only)
   admin-password   first setup: replace the public default password of the admin account
-  deploy           test, then deploy the current main branch
+  deploy           test, then deploy the current main branch; only one service: deploy web, or deploy api
   copy-uploads     compare and copy the uploaded files on Railway: --to bucket, or --to disk before going back to the volume
 
 Once, before the first command: railway login, then railway link
@@ -87,7 +87,7 @@ admin_password() {
   [ "${#first}" -ge 12 ] || fail "Too short. Nothing was changed."
   IFS= read -rsp "Again: " second; echo
   [ "$first" = "$second" ] || fail "The two are different. Nothing was changed."
-  printf %s "$first" | railway variable set ADMIN_PASSWORD --stdin --service "$SERVICE" --skip-deploys >/dev/null
+  printf %s "$first" | railway variable set ADMIN_PASSWORD --stdin --service api --skip-deploys >/dev/null
   echo "Set for the next deploy. It replaces the public default password only; change any other password in the app."
 }
 
@@ -98,7 +98,11 @@ need_current_main() {
 }
 
 deploy() {
-  local code=0 answer
+  local code=0 answer service
+  if [ $# -gt 0 ]; then
+    [ $# = 1 ] && [[ " ${SERVICES[*]} " == *" $1 "* ]] || fail "Deploy what? Services: ${SERVICES[*]}"
+    SERVICES=("$1")
+  fi
   need_current_main
 
   railway config plan --detailed-exit-code || code=$?
@@ -113,15 +117,18 @@ deploy() {
     fail "package-lock.json does not fit the npm of the image. Write it again: npx npm@11 install --package-lock-only"
   npm test
   npm run test:e2e
+  npm run test:e2e:images
   need_current_main # the tests take a while
   # --ci waits for the result of the deploy; without it the command goes on with the app's log.
-  railway up --ci --service "$SERVICE" --message "$(git log -1 --format='%h %s')"
+  for service in "${SERVICES[@]}"; do
+    railway up --ci --service "$service" --message "$(git log -1 --format='%h %s')"
+  done
   echo "Deployed. Checks after a deploy: docs/conventions/deployment/production.md#verify"
 }
 
 copy_uploads() {
   # Volume and bucket are both in reach of the running app only.
-  railway ssh --service "$SERVICE" -- node packages/server/src/cli/copy-uploads.js "$@"
+  railway ssh --service web -- node packages/server/src/cli/copy-uploads.js "$@"
 }
 
 command=${1:-help}
@@ -131,7 +138,7 @@ case "$command" in
   apply) need_project; railway config apply "$@" ;;
   copy-data) need_project; copy_data "$@" ;;
   admin-password) need_project; admin_password ;;
-  deploy) need_project; deploy ;;
+  deploy) need_project; deploy "$@" ;;
   copy-uploads) need_project; copy_uploads "$@" ;;
   help|--help|-h) usage ;;
   *) usage; exit 1 ;;

@@ -53,10 +53,11 @@ it.each([['no project', { LINKED: '' }], ['another project', { LINKED: '00000000
 })
 
 describe('deploy', () => {
-  it('tests, then deploys the app service', () => {
+  it('tests, then deploys the server and then the front end', () => {
     const { status, calls } = run(['deploy'])
     expect(status).toBe(0)
-    expect(calls).toEqual(['railway config plan --detailed-exit-code', 'npx --yes npm@11 ci --dry-run --ignore-scripts --no-audit --no-fund', 'npm test', 'npm run test:e2e', expect.stringMatching(/^railway up --ci --service web --message [0-9a-f]+ feat: start$/)])
+    expect(calls).toEqual(['railway config plan --detailed-exit-code', 'npx --yes npm@11 ci --dry-run --ignore-scripts --no-audit --no-fund', 'npm test', 'npm run test:e2e', 'npm run test:e2e:images',
+      expect.stringMatching(/^railway up --ci --service api --message [0-9a-f]+ feat: start$/), expect.stringMatching(/^railway up --ci --service web --message [0-9a-f]+ feat: start$/)])
   })
 
   it.each([
@@ -69,6 +70,11 @@ describe('deploy', () => {
     const { status, calls } = run(['deploy'], { env, input })
     expect(status).not.toBe(0)
     expect(calls.join()).not.toContain('railway up')
+  })
+
+  it('deploys one service when it is named, and nothing for an unknown name', () => {
+    expect(run(['deploy', 'web']).calls.filter((call) => call.includes('railway up'))).toEqual([expect.stringContaining('--service web')])
+    expect(run(['deploy', 'postgres'])).toMatchObject({ status: 1, output: expect.stringContaining('Services: api web') })
   })
 
   it('goes on with a setup that differs after a yes', () => {
@@ -89,6 +95,7 @@ describe('admin-password', () => {
     expect(status).toBe(0)
     expect(readFileSync(path.join(dir, 'stdin'), 'utf-8')).toBe(' long enough 1\\')
     expect(output + calls).not.toContain('long enough')
+    expect(calls).toEqual(['railway variable set ADMIN_PASSWORD --stdin --service api --skip-deploys'])
   })
 
   it.each(['short\nshort\n', 'long enough 1\nlong enough 2\n'])('changes nothing for %j', (input) => {
