@@ -37,7 +37,7 @@ Values are CSS variables in `packages/client/public/css/design/tokens.css`. Do n
 | Still board | `positionBoard()`, `boardFrame()` | `position-board.js` |
 | Playable board | `InteractivePuzzleBoard` inside `.ct-board-live` | `interactive-puzzle-board.js` |
 
-The sidebar and the phone bar are in `src/core/app-frame.js`. Solving, reviewing, grading and trying generated puzzles all use one screen, `src/exercises/ExercisePuzzleViewer.js`.
+The sidebar and the phone bar are in `src/core/app-frame.js`. On a phone the admin gets a bar at the top and five tabs at the bottom, the last one opening a menu with the other sections; `table()` turns each row into a card, unless it has three columns or fewer (`admin-phone.css`). Solving, reviewing, grading and trying generated puzzles all use one screen, `src/exercises/ExercisePuzzleViewer.js`.
 
 New class names start with `ct-`. Styles live in `packages/client/public/css/design/`, one file per area. They load after `styles.css`, which holds what the older parts still need.
 

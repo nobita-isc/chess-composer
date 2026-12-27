@@ -68,7 +68,34 @@ const OPEN = [
   ['student-games', 'StudentExercises', { 'GET /game-analyses': GAMES }, () => {}, { hash: '/analysis', ready: '.ct-table', view: PHONE }]
 ]
 
-for (const [name, board, api, prepare, more = {}] of OPEN) {
+// The artboards show the admin's screens on a desktop only; on a phone everything must fit and stay reachable.
+const ADMIN = SCREENS.filter((s) => s.role === 'admin').map((s) => [s.board.toLowerCase(), s.board, {}, undefined])
+const ON_PHONES = [...ADMIN, ...OPEN.filter(([, board, , , more]) => drawn(board).role === 'admin' && !more?.view)]
+  .map(([name, board, api, prepare, more]) => [`${name}-admin-phone`, board, api, prepare, { ...more, view: PHONE }])
+
+ON_PHONES.push(
+  ['more-sections-admin-phone', 'Users', {}, async (page) => {
+    await page.getByRole('button', { name: 'More', exact: true }).last().click()
+    await expect(page.getByRole('menuitem')).toHaveText(['Reports', 'Videos', 'Analysis'])
+    await page.screenshot({ path: test.info().outputPath('menu.png') })
+    await page.getByRole('menuitem', { name: 'Reports' }).click()
+    await expect(page.getByRole('heading', { name: 'Puzzle reports' })).toBeVisible()
+  }, { view: PHONE, api: { ...drawn('Users').api, ...drawn('Reports').api } }],
+  ['chosen-lesson-admin-phone', 'Courses', { 'GET /lessons/l1/content': [] }, async (page) => {
+    await page.locator('.ct-pane--lessons .ct-pane-link').first().click()
+    await expect(page.getByLabel('Lesson title')).toBeInViewport()
+  }, { view: PHONE }]
+)
+
+/** What a finger cannot reach: past the right edge and not in a part that scrolls sideways. */
+const outside = (page) => page.evaluate(() => {
+  const scrolls = (el) => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth) return true; return false }
+  const seen = [...document.querySelectorAll('button, input, select, textarea, a, h1, h2, .ct-card')].filter((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+  return seen.filter((el) => { const { left, right, width } = el.getBoundingClientRect(); return width > 0 && (right > innerWidth + 1 || left < -1) && !scrolls(el) })
+    .map((el) => `${el.tagName}.${el.className} ${(el.getAttribute('aria-label') || el.textContent).trim().slice(0, 30)}`)
+})
+
+for (const [name, board, api, prepare, more = {}] of [...OPEN, ...ON_PHONES]) {
   test(`${name} opens @undrawn`, async ({ browser }, info) => {
     const screen = { ...drawn(board), ...more }
     const context = await browser.newContext({ viewport: screen.view || DESKTOP, baseURL: info.project.use.baseURL })
@@ -78,14 +105,18 @@ for (const [name, board, api, prepare, more = {}] of OPEN) {
     const errors = []
     page.on('pageerror', (e) => errors.push(e.message))
     try {
-      const unanswered = await openApp(page, { ...screen, api: { ...screen.api, ...api }, prepare })
+      const unanswered = await openApp(page, { ...screen, api: { ...screen.api, ...api }, prepare: prepare || screen.prepare })
       expect(errors, 'page errors').toEqual([])
       expect(unanswered, 'API calls without an answer').toEqual([])
       const squashed = await page.evaluate(() => [...document.querySelectorAll('.ct-tabs')].filter((el) => el.offsetParent && el.clientHeight < 32).length)
       expect(squashed, 'tabs pressed flat').toBe(0)
+      if (screen.view === PHONE) {
+        expect.soft(await outside(page), 'outside the screen').toEqual([])
+        expect.soft(await page.evaluate(() => document.scrollingElement.scrollWidth), 'width of the page').toBeLessThanOrEqual(PHONE.width)
+      }
       expect(await page.locator('body').innerText()).not.toMatch(/undefined|\[object Object\]|NaN/)
     } finally {
-      await page.screenshot({ path: info.outputPath('app.png') })
+      await page.screenshot({ path: info.outputPath('app.png'), fullPage: name.endsWith('admin-phone') })
       await context.close()
     }
   })

@@ -99,14 +99,16 @@ export function errorState(text) {
 }
 
 /**
+ * On a phone each row becomes a card with the column names in it, so nothing needs scrolling sideways;
+ * up to three columns stay a table. The roles are written out because cards lose those of a table.
  * @param {Array<{ label: string, width?: number, end?: boolean }>} columns - width in percent
  * @param {Array<{ attrs?: object, cells: string[] }>} rows - cells are trusted markup; the first is the row header
  */
 export function table(columns, rows, { min = 720 } = {}) {
   const cls = (c) => (c.end ? ' class="ct-num"' : '')
-  const head = columns.map((c) => `<th scope="col"${cls(c)}${c.width ? ` style="width: ${c.width}%"` : ''}>${c.label ? escapeHtml(c.label) : '<span class="ct-visually-hidden">Actions</span>'}</th>`).join('')
+  const head = columns.map((c) => `<th scope="col" role="columnheader"${cls(c)}${c.width ? ` style="width: ${c.width}%"` : ''}>${c.label ? escapeHtml(c.label) : '<span class="ct-visually-hidden">Actions</span>'}</th>`).join('')
   const body = rows
-    .map((r) => `<tr${attributes(r.attrs || {})}>${r.cells.map((h, i) => (i ? `<td${cls(columns[i])}>${h}</td>` : `<th scope="row">${h}</th>`)).join('')}</tr>`)
+    .map((r) => `<tr role="row"${attributes(r.attrs || {})}>${r.cells.map((h, i) => (i ? `<td role="cell" data-label="${escapeHtml(columns[i].label || '')}"${cls(columns[i])}>${h}</td>` : `<th scope="row" role="rowheader">${h}</th>`)).join('')}</tr>`)
     .join('')
-  return `<div class="ct-table-wrap"><table class="ct-table" style="--min: ${min}px"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`
+  return `<div class="ct-table-wrap${columns.length > 3 ? ' ct-table-wrap--cards' : ''}"><table class="ct-table" role="table" style="--min: ${min}px"><thead role="rowgroup"><tr role="row">${head}</tr></thead><tbody role="rowgroup">${body}</tbody></table></div>`
 }
