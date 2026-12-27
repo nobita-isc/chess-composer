@@ -32,7 +32,6 @@ echo "railway $*" >> "${log}"
 case "$*" in
   *--stdin*) cat > "${dir}/stdin" ;;
   "config plan"*) exit \${PLAN:-0} ;;
-  ssh*bad*) exit 1 ;;
   connect*) sleep 300 & echo $! > "${dir}/child"
     exec node -e 'require("net").createServer().listen(+process.argv[1], "127.0.0.1")' "$5" ;;
   run*) echo "source=$SQLITE_PATH" >> "${log}"; exit \${COPY:-0} ;;
@@ -103,11 +102,6 @@ describe('admin-password', () => {
   it.each(['short\nshort\n', 'long enough 1\nlong enough 2\n'])('changes nothing for %j', (input) => {
     expect(run(['admin-password'], { input })).toMatchObject({ status: 1, calls: [] })
   })
-})
-
-it('copy-uploads runs inside the app on Railway and passes its result on', () => {
-  expect(run(['copy-uploads', '--to', 'bucket'])).toMatchObject({ status: 0, calls: ['railway ssh --service web -- node packages/server/src/cli/copy-uploads.js --to bucket'] })
-  expect(run(['copy-uploads', '--to', 'bad']).status).toBe(1)
 })
 
 describe('copy-data', () => {

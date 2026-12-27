@@ -13,9 +13,11 @@ Railway, described in `.railway/railway.ts`. The image, the copy to Postgres 16 
 
 The real app for teachers and students: names, email addresses, results, uploaded files.
 
-- `web`: this repository's `Dockerfile`, one instance
+- `web`: the pages, behind Caddy (`docker/web.Dockerfile`, `docker/Caddyfile`). Has the address, holds no data. Passes `/api`, `/uploads` and `/health` on to `api`
+- `api`: the server (`docker/api.Dockerfile`), one instance, reachable only inside the project
 - `postgres`: private, reachable only inside the project
-- `uploads`: volume at `/data`
+- `files`, `files-backup`: private buckets with the uploaded files and their copy
+- `uploads`: the volume that held the files before the buckets. Mounted nowhere, kept for a while
 
 Needs the Hobby plan or higher: the database takes about 520 MB and trial volumes hold 500 MB.
 
@@ -37,7 +39,7 @@ All steps run from the project folder. `npm run railway` lists the commands; the
    railway ssh keys add     # for the data copy; without a key: ssh-keygen -t ed25519 first
    ```
 
-2. Create the database, the volume and the app service. The first time this also **deletes the two services Railway made from the repository**, `@chess-composer/server` and `@chess-composer/client`: they hold no data and cannot work. Read the list before you confirm; it must delete nothing else.
+2. Create the database, the buckets and the two services. The first time this also **deletes the two services Railway made from the repository**, `@chess-composer/server` and `@chess-composer/client`: they hold no data and cannot work. Read the list before you confirm; it must delete nothing else.
 
    ```bash
    npm run railway -- plan
@@ -60,15 +62,11 @@ All steps run from the project folder. `npm run railway` lists the commands; the
    npm run railway -- admin-password
    ```
 
-5. Deploy. Uploaded files come from a backup or from the bucket: between the volume and the bucket they are copied inside the running app.
+5. Deploy. Uploaded files are in the buckets; a new installation starts without any.
 
    ```bash
    npm run railway -- deploy
-   npm run railway -- copy-uploads --to bucket
-   npm run railway -- copy-uploads --to disk     # before going back to the volume
    ```
-
-   Every copy is proved by its SHA-256. It can be repeated, deletes nothing and must end with "0 failed".
 
 6. Give the app an address, then go through [Verify](#verify). Log in and set new passwords for student accounts that still have the default one; those cannot log in.
 
@@ -80,9 +78,9 @@ All steps run from the project folder. `npm run railway` lists the commands; the
 
 ### Every deploy
 
-Merge a pull request into `main`. When it changes what the image is made of (`watchPatterns` in `.railway/railway.ts`), Railway waits for the workflow `Tests` on GitHub and deploys if it passes. When it fails, nothing is deployed and the running version stays. Follow it under Deployments of `web`.
+Merge a pull request into `main`. When it changes what an image is made of (`watchPatterns` in `.railway/railway.ts`), only that service deploys: `web` for the client, `api` for the server, both for the package files. Railway waits for the workflow `Tests` on GitHub and deploys if it passes. When it fails, nothing is deployed and the running version stays. Follow it under Deployments of the service.
 
-The workflow does not run the browser tests: they need the puzzle database of a development machine. Run `npm run test:e2e` before opening a pull request.
+The workflow runs the browser tests of the two images, but not those of the app: they need the puzzle database of a development machine. Run `npm run test:e2e` before opening a pull request.
 
 By hand, for example when GitHub is not available:
 
@@ -91,11 +89,11 @@ git switch main && git pull --ff-only
 npm run railway -- deploy
 ```
 
-It runs all tests here, the browser tests too. It stops when the folder is not the current `main` or a test fails, and asks when Railway differs from `.railway/railway.ts`. It waits until the new version answers `/health` and ends with an error when it does not.
+It deploys `api`, then `web`; `deploy web` or `deploy api` only one. It runs all tests here, the browser tests too, and needs Docker. It stops when the folder is not the current `main` or a test fails, and asks when Railway differs from `.railway/railway.ts`. It waits until the new version answers `/health` and ends with an error when it does not.
 
 A change of the setup itself (memory, variables, a new service): edit `.railway/railway.ts`, merge it, then `plan` and `apply`.
 
-The app is away for a short moment: its volume belongs to one instance. When data was copied into a running service, restart it: the admin password is checked at start.
+The old version answers until the new one is ready, and `web` waits up to 10 seconds for `api`. When data was copied into a running service, restart `api`: the admin password is checked at start.
 
 ## Config and secrets
 
@@ -103,17 +101,17 @@ The app is away for a short moment: its volume belongs to one instance. When dat
 |---|---|
 | `DATABASE_URL` | `railway.ts`, from `postgres` |
 | `JWT_SECRET` | `railway.ts`, generated by Railway and sealed |
-| `UPLOADS_DIR` | `railway.ts` |
+| `API_UPSTREAM` | `railway.ts`: the private address of `api` for `web` |
 | `FILE_STORE` (`bucket`), `S3_*`, `S3_BACKUP_*` | `railway.ts`, from the buckets `files` and `files-backup` |
 | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `railway.ts`: time to finish running requests |
 | `ADMIN_PASSWORD` | `npm run railway -- admin-password` |
-| `PORT` | Railway |
+| `PORT` | `railway.ts` |
 
-The server does not start with a missing or public value and says which one.
+All belong to `api`, except `API_UPSTREAM` and `PORT` of `web`. Neither starts with a missing value; the log says which one.
 
 ## Database and migrations
 
-At server start. A failed migration stops the start and the health check fails. With a volume two versions cannot run side by side, so the app may be down until you redeploy the previous version (Rollback): watch every deploy to its end.
+At server start. A failed migration stops the start and the health check fails. The old version goes on running then.
 
 ## Verify
 
@@ -131,13 +129,13 @@ At server start. A failed migration stops the start and the health check fails. 
 
 ## Rollback
 
-Deployments of `web`, the previous one, Redeploy. The next merge that changes the app deploys `main` again, so revert the faulty change there too. Migrations only add, so the previous version runs on the new schema. Data itself comes back only from a backup.
+Deployments of the service with the fault, the previous one, Redeploy. The next merge that changes the app deploys `main` again, so revert the faulty change there too. Migrations only add, so the previous version runs on the new schema. Data itself comes back only from a backup.
 
-Uploaded files back to the volume, while it exists: `npm run railway -- copy-uploads --to disk` must end with "0 failed"; then remove `FILE_STORE` from `.railway/railway.ts` and apply. Without the copy, files uploaded since the move would be missing.
+Back to one service, within 72 hours after the switch: Deployments of `web`, the last one before it, Rollback (image, settings and variables). Then merge the revert of the switch and `apply`, or the next merge switches again. Later: merge the revert and `apply`. Everybody signs in again. Files stay in the bucket.
 
 ## Backups
 
-`postgres` and `web` (volume `uploads`) are backed up daily (kept 6 days) and weekly (kept 27 days): the service, Backups. Make one by hand before a risky change.
+`postgres` is backed up daily (kept 6 days) and weekly (kept 27 days): the service, Backups. Make one by hand before a risky change.
 
 To look into a backup or to test one, without touching the running database:
 
@@ -155,8 +153,8 @@ Buckets have no backups, so the server copies new files to the bucket `files-bac
 Bring files back; without `--yes` the command only says what it would do:
 
 ```bash
-railway ssh --service web -- node packages/server/src/cli/restore-file.js videos/<name>   # a deleted or lost one
-railway ssh --service web -- node packages/server/src/cli/restore-file.js --missing       # all lost ones
+railway ssh --service api -- node packages/server/src/cli/restore-file.js videos/<name>   # a deleted or lost one
+railway ssh --service api -- node packages/server/src/cli/restore-file.js --missing       # all lost ones
 # "... differ": add --from-backup when the copy is the good one
 ```
 
@@ -164,7 +162,7 @@ A deleted video comes back with its file name as title. Asked to erase somebody'
 
 ## Logs and monitoring
 
-`railway logs --service web`. The log holds no tokens.
+`railway logs --service api`; `--service web` only shows when `api` cannot be reached. The logs hold no tokens.
 
 ## Guardrails
 

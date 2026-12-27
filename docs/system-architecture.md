@@ -948,9 +948,11 @@ Errors don't expose sensitive info:
 
 ```
 Railway project (.railway/railway.ts):
-├─ web       one image: Hono API, uploads and the built client on one address
-├─ postgres  private network only
-└─ uploads   volume, UPLOADS_DIR
+├─ web           public address: Caddy with the built client; passes /api, /uploads, /health on
+├─ api           private network: Hono server, one instance
+├─ postgres      private network
+├─ files         bucket: uploaded files, opened and uploaded through signed links
+└─ files-backup  bucket: daily copy of files
 ```
 
 See [Deployment](./conventions/deployment.md).

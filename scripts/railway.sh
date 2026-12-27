@@ -21,7 +21,6 @@ npm run railway -- <command>
                    (interrupted: copy-data --allow-non-empty; compare only: copy-data --verify-only)
   admin-password   first setup: replace the public default password of the admin account
   deploy           test, then deploy the current main branch; only one service: deploy web, or deploy api
-  copy-uploads     compare and copy the uploaded files on Railway: --to bucket, or --to disk before going back to the volume
 
 Once, before the first command: railway login, then railway link
 HELP
@@ -127,11 +126,6 @@ deploy() {
   echo "Deployed. Checks after a deploy: docs/conventions/deployment/production.md#verify"
 }
 
-copy_uploads() {
-  # Volume and bucket are both in reach of the running app only.
-  railway ssh --service web -- node packages/server/src/cli/copy-uploads.js "$@"
-}
-
 command=${1:-help}
 [ $# -gt 0 ] && shift
 case "$command" in
@@ -140,7 +134,6 @@ case "$command" in
   copy-data) need_project; copy_data "$@" ;;
   admin-password) need_project; admin_password ;;
   deploy) need_project; deploy "$@" ;;
-  copy-uploads) need_project; copy_uploads "$@" ;;
   help|--help|-h) usage ;;
   *) usage; exit 1 ;;
 esac

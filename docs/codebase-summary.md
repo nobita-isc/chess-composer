@@ -44,6 +44,8 @@ chess_composer/
 │       ├── package.json         # Hono, better-sqlite3, pdfkit
 │       └── src/database/migrations/  # Schema migrations
 │
+├── docker/                      # Production images: web (Caddy with the client) and api (server)
+│
 ├── scripts/                     # Build utilities
 │   └── build-sqlite-db-optimized.js  # CSV→SQLite pipeline
 │
