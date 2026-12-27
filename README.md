@@ -121,11 +121,11 @@ All endpoints return `{ success: boolean, data?: T, error?: string }`.
 | `/api/students/*` | Student CRUD |
 | `/api/reports/*` | Submit, list, dismiss reports |
 | `/api/users/*` | User management (admin only) |
-| `/api/courses/*` | Course CRUD, lessons, assignments |
-| `/api/lessons/*` | Lesson CRUD, content management |
-| `/api/content/*` | Content CRUD, file upload, descriptions |
+| `/api/courses/*` | Course CRUD, lessons, assignments (admin only) |
+| `/api/lessons/*` | Lesson CRUD, content management (admin only) |
+| `/api/content/*` | Content CRUD, file upload, descriptions (admin only) |
 | `/api/game-analyses/*` | PGN upload/paste, analysis CRUD, cached results |
-| `/api/my/courses/*` | Student course enrollment & progress |
+| `/api/my/courses/*` | The student's assigned courses & progress |
 | `/api/my/gamification` | Student XP, badges, streaks |
 
 See [System Architecture](./docs/system-architecture.md) for detailed API specs.

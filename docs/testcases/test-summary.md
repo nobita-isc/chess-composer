@@ -9,11 +9,11 @@
 
 | Module           | Use Cases | TC Files | Total TCs | Automated | Manual |
 |------------------|-----------|----------|-----------|-----------|--------|
-| lessons          | 10        | 10       | 27        | 20        | 7      |
+| lessons          | 10        | 10       | 30        | 23        | 7      |
 | weekly-exercises | 15        | 15       | 40        | 30        | 10     |
 | puzzle-solving   | 10        | 10       | 26        | 20        | 6      |
 | puzzle-play      | 8         | 8        | 21        | 17        | 4      |
-| **Total**        | **43**    | **43**   | **114**   | **87**    | **27** |
+| **Total**        | **43**    | **43**   | **117**   | **90**    | **27** |
 
 ---
 
@@ -21,7 +21,7 @@
 
 | Priority | LSN | WEX | PSL | PPL | Total |
 |----------|-----|-----|-----|-----|-------|
-| P0       | 8   | 12  | 9   | 8   | 37    |
+| P0       | 11   | 12  | 9   | 8   | 40    |
 | P1       | 13  | 20  | 11  | 9   | 53    |
 | P2       | 5   | 5   | 6   | 4   | 20    |
 | Low      | 1   | 3   | 0   | 0   | 4     |
@@ -36,7 +36,7 @@
 | Negative     | 7   | 10  | 6   | 4   | 27    |
 | Boundary     | 2   | 6   | 3   | 2   | 13    |
 | Auth         | 0   | 0   | 0   | 3   | 3     |
-| Security     | 4   | 5   | 1   | 0   | 10    |
+| Security     | 7   | 5   | 1   | 0   | 13    |
 | Manual-only  | 0   | 0   | 0   | 0   | 0     |
 
 ---
@@ -45,7 +45,7 @@
 
 | Module           | Spec File                        | Automated TCs | Manual-only TCs                        |
 |------------------|----------------------------------|---------------|----------------------------------------|
-| lessons          | `e2e/lessons.spec.ts`            | 20            | Visual, a11y                           |
+| lessons          | `e2e/lessons.spec.ts`            | 20            | Visual, a14y                           |
 | weekly-exercises | `e2e/weekly-exercises.spec.ts`   | 30            | Visual, a11y, mobile                   |
 | puzzle-solving   | `e2e/puzzle-solving.spec.ts`     | 20            | Snapback timing, promotion dismiss, token expiry |
 | puzzle-play      | `e2e/puzzle-play.spec.ts`        | 17            | Snapback timing, board flip visual     |
@@ -67,7 +67,7 @@ Manual-only criteria: animation smoothness, keyboard-only nav, screen-reader ann
 | UC-LSN-007 | Edit Video URL | TC-LSN-007-01, 02, 03 | 3 | Mixed |
 | UC-LSN-008 | Delete Content Item | TC-LSN-008-01, 02 | 2 | Mixed |
 | UC-LSN-009 | Selection Persistence | TC-LSN-009-01, 02 | 2 | Mixed |
-| UC-LSN-010 | Auth: Non-Admin Blocked | TC-LSN-010-01, 02, 03 | 3 | Mixed |
+| UC-LSN-010 | Auth: Non-Admin Blocked | TC-LSN-010-01..06 | 6 | Mixed |
 
 ---
 

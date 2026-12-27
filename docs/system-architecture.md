@@ -252,8 +252,8 @@ Client
 | reports.js | /api/reports/submit, /list, /dismiss | POST, GET, PATCH | ✅ |
 | users.js | /api/users/* (admin only) | CRUD | ✅ |
 | lichess.js | /api/lichess/... | GET (proxy) | ✅ |
-| courses.js | /api/courses/*, /api/courses/:id/lessons, assignments | CRUD + course preview | ✅ |
-| lesson-content.js | /api/lessons/:id/content, /api/content/*, file upload (100MB), learning materials | CRUD + POST upload | ✅ |
+| courses.js | /api/courses/*, /api/courses/:id/lessons, assignments | CRUD + course preview, admin only | ✅ |
+| lesson-content.js | /api/lessons/:id/content, /api/content/*, file upload (100MB), learning materials; /api/my/* for the student's assigned courses | CRUD + POST upload | ✅ |
 | videos.js | /api/videos/* (list, upload, delete, search) | CRUD | ✅ |
 | game-analyses.js | /api/game-analyses/* (PGN paste/upload, analysis CRUD) | CRUD + POST upload | ✅ New |
 
