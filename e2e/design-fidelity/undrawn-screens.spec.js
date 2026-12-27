@@ -68,24 +68,79 @@ const OPEN = [
   ['student-games', 'StudentExercises', { 'GET /game-analyses': GAMES }, () => {}, { hash: '/analysis', ready: '.ct-table', view: PHONE }]
 ]
 
-for (const [name, board, api, prepare, more = {}] of OPEN) {
+// The artboards show the admin's screens on a desktop only; on a phone everything must fit and stay reachable.
+const ADMIN = SCREENS.filter((s) => s.role === 'admin').map((s) => [s.board.toLowerCase(), s.board, {}, undefined])
+const ON_PHONES = [...ADMIN, ...OPEN.filter(([, board, , , more]) => drawn(board).role === 'admin' && !more?.view)]
+  .map(([name, board, api, prepare, more]) => [`${name}-admin-phone`, board, api, prepare, { ...more, view: PHONE }])
+
+ON_PHONES.push(
+  ['more-sections-admin-phone', 'Users', {}, async (page) => {
+    await page.getByRole('button', { name: 'More', exact: true }).last().click()
+    await expect(page.getByRole('menuitem')).toHaveText(['Reports', 'Videos', 'Analysis'])
+    await page.screenshot({ path: test.info().outputPath('menu.png') })
+    await page.getByRole('menuitem', { name: 'Reports' }).click()
+    await expect(page.getByRole('heading', { name: 'Puzzle reports' })).toBeVisible()
+    await expect(page.locator('[data-more]')).toHaveAttribute('aria-current', 'true')
+  }, { view: PHONE, api: { ...drawn('Users').api, ...drawn('Reports').api } }],
+  ['chosen-lesson-admin-phone', 'Courses', { 'GET /lessons/l1/content': [] }, async (page) => {
+    await page.locator('.ct-pane--lessons .ct-pane-link').first().click()
+    await expect(page.getByLabel('Lesson title')).toBeInViewport()
+  }, { view: PHONE }],
+  ['failed-course-admin-phone', 'Courses', {}, async (page) => {
+    await page.route('**/api/courses/*', (route) => route.fulfill({ status: 500, json: { success: false, error: 'No connection' } }))
+    await page.locator('.ct-pane--courses .ct-pane-item:not([data-selected]) .ct-pane-link').first().click()
+    await expect(page.getByText('No connection')).toBeInViewport()
+    await page.waitForTimeout(500) // a scroll away would have ended by now
+    await expect(page.getByText('No connection')).toBeInViewport()
+  }, { view: PHONE }]
+)
+
+/** What a finger cannot reach: past the right edge and not in a part that scrolls sideways. */
+const outside = (page) => page.evaluate(() => {
+  const scrolls = (el) => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth) return true; return false }
+  const seen = [...document.querySelectorAll('button, input, select, textarea, a, h1, h2, .ct-card')].filter((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+  return seen.filter((el) => { const { left, right, width } = el.getBoundingClientRect(); return width > 0 && (right > innerWidth + 1 || left < -1) && !scrolls(el) })
+    .map((el) => `${el.tagName}.${el.className} ${(el.getAttribute('aria-label') || el.textContent).trim().slice(0, 30)}`)
+})
+
+/** An iPhone zooms into a field with smaller text. */
+const smallFields = (page) => page.evaluate(() => [...document.querySelectorAll('input:not([type="radio"], [type="checkbox"], [type="range"], [type="file"]), select, textarea')]
+  .filter((el) => el.checkVisibility({ visibilityProperty: true }) && parseFloat(getComputedStyle(el).fontSize) < 16)
+  .map((el) => `${el.tagName}#${el.id}.${el.className} ${getComputedStyle(el).fontSize}`))
+
+/** Row menus that lie on the text of their row. */
+const coveredTitles = (page) => page.evaluate(() => [...document.querySelectorAll('.ct-pane-item')].filter((row) => {
+  const menu = row.querySelector('.ct-more')
+  return menu && getComputedStyle(menu).opacity !== '0' && row.querySelector('.ct-pane-text').getBoundingClientRect().right > menu.getBoundingClientRect().left
+}).map((row) => row.textContent.trim().slice(0, 30)))
+
+for (const [name, board, api, prepare, more = {}] of [...OPEN, ...ON_PHONES]) {
   test(`${name} opens @undrawn`, async ({ browser }, info) => {
     const screen = { ...drawn(board), ...more }
-    const context = await browser.newContext({ viewport: screen.view || DESKTOP, baseURL: info.project.use.baseURL })
+    const context = await browser.newContext({ viewport: screen.view || DESKTOP, hasTouch: name.endsWith('admin-phone'), isMobile: name.endsWith('admin-phone'), baseURL: info.project.use.baseURL })
     const page = await context.newPage()
     page.setDefaultTimeout(6000)
     await page.route(/youtube/, (route) => route.fulfill({ contentType: 'text/html', body: '' }))
     const errors = []
     page.on('pageerror', (e) => errors.push(e.message))
     try {
-      const unanswered = await openApp(page, { ...screen, api: { ...screen.api, ...api }, prepare })
+      const unanswered = await openApp(page, { ...screen, api: { ...screen.api, ...api }, prepare: prepare || screen.prepare })
       expect(errors, 'page errors').toEqual([])
       expect(unanswered, 'API calls without an answer').toEqual([])
       const squashed = await page.evaluate(() => [...document.querySelectorAll('.ct-tabs')].filter((el) => el.offsetParent && el.clientHeight < 32).length)
       expect(squashed, 'tabs pressed flat').toBe(0)
+      if (screen.view === PHONE) {
+        expect.soft(await outside(page), 'outside the screen').toEqual([])
+        expect.soft(await page.evaluate(() => document.scrollingElement.scrollWidth), 'width of the page').toBeLessThanOrEqual(PHONE.width)
+      }
+      if (name.endsWith('admin-phone')) {
+        expect(await page.evaluate(() => matchMedia('(hover: none)').matches), 'a screen without a mouse').toBe(true)
+        expect.soft(await smallFields(page), 'fields an iPhone zooms into').toEqual([])
+        expect.soft(await coveredTitles(page), 'titles under a row menu').toEqual([])
+      }
       expect(await page.locator('body').innerText()).not.toMatch(/undefined|\[object Object\]|NaN/)
     } finally {
-      await page.screenshot({ path: info.outputPath('app.png') })
+      await page.screenshot({ path: info.outputPath('app.png'), fullPage: name.endsWith('admin-phone') })
       await context.close()
     }
   })

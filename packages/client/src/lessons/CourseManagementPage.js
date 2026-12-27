@@ -39,6 +39,9 @@ export function renderCoursesPage(container, apiClient) {
   const lessonsEl = container.querySelector('.ct-pane--lessons')
   const editorEl = container.querySelector('.ct-pane-editor')
 
+  /** On a phone the panes stand below each other: go to the one that a choice has changed. */
+  const showOnPhone = (pane) => { if (!left && window.matchMedia('(max-width: 767px)').matches) pane.scrollIntoView() }
+
   const currentLesson = () => course?.lessons?.find((l) => l.id === lessonId) || null
 
   const renderLists = () => {
@@ -61,7 +64,7 @@ export function renderCoursesPage(container, apiClient) {
     })
   }
 
-  /** Fetch the lists again; answers that a newer request overtook are dropped. */
+  /** Fetch the lists again; answers that a newer request overtook are dropped. Resolves to true once shown. */
   const load = async ({ keepEditor = false } = {}) => {
     if (left) return // a late answer must not touch the address of the next page
     const mine = ++request
@@ -77,6 +80,7 @@ export function renderCoursesPage(container, apiClient) {
       selectionStore.write({ courseId, lessonId })
       renderLists()
       if (!keepEditor) renderEditor()
+      return true
     } catch (error) {
       if (mine === request) coursesEl.innerHTML = errorState(error.message)
     }
@@ -115,10 +119,10 @@ export function renderCoursesPage(container, apiClient) {
     const id = action?.closest('[data-id]')?.dataset.id
     if (!id) return
     if (action.dataset.action === 'more') return courseMenu(action, courses.find((c) => c.id === id))
-    if (id === courseId) return
+    if (id === courseId) return showOnPhone(lessonsEl)
     courseId = id
     lessonId = null
-    load()
+    load().then((shown) => shown && showOnPhone(lessonsEl))
   })
 
   lessonsEl.addEventListener('click', async (e) => {
@@ -131,11 +135,12 @@ export function renderCoursesPage(container, apiClient) {
     const id = action?.closest('[data-id]')?.dataset.id
     if (!id) return
     if (action.dataset.action === 'more') return lessonMenu(action, course.lessons.find((l) => l.id === id))
-    if (id === lessonId) return
+    if (id === lessonId) return showOnPhone(editorEl)
     lessonId = id
     selectionStore.write({ courseId, lessonId })
     renderLists()
     renderEditor()
+    showOnPhone(editorEl)
   })
 
   container.querySelector('[data-action="new-course"]').addEventListener('click', () => showCourseDialog(apiClient, () => load({ keepEditor: true })))
