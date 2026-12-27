@@ -419,13 +419,17 @@ await runMigrations()
 ```
 1. User login (POST /api/auth/login)
    │
+   ├─ Limits on failed logins per 15 minutes (auth/login-attempts.js): 10 per username and
+   │  address, 100 per address, 100 per username → 429 with Retry-After.
+   │  A browser that logged in to the account before (cookie known_browser_*) has its own 10.
+   │
    ├─ Username/password → bcrypt verify
    │
    ├─ Check user.role
    │
    └─ Generate tokens:
       - access: JWT { userId, role } expires 15m
-      - refresh: JWT { userId, role } expires 7d
+      - refresh: JWT { userId, role } expires 7d, accepted by POST /api/auth/refresh only
 
 2. Client stores tokens in localStorage
 

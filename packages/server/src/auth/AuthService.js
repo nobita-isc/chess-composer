@@ -3,6 +3,7 @@
  * Authentication logic: login, token generation, password hashing
  */
 
+import { randomUUID } from 'crypto';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { userRepository } from '../users/UserRepository.js';
@@ -18,6 +19,10 @@ if (!process.env.JWT_SECRET) {
   console.warn('WARNING: JWT_SECRET not set. Using default secret. Set JWT_SECRET environment variable in production.');
 }
 
+let unknownUser = null;
+/** Hash of a password nobody has. */
+const unknownUserHash = () => (unknownUser ??= bcrypt.hash(randomUUID(), BCRYPT_ROUNDS));
+
 export class AuthService {
   async login(username, password) {
     if (!username || !password) {
@@ -26,19 +31,16 @@ export class AuthService {
 
     const user = await userRepository.findByUsername(username);
 
-    if (!user) {
-      return { success: false, error: 'Invalid username or password' };
-    }
+    // Unknown names take as long as known ones, so the time does not tell which exist.
+    const passwordValid = await bcrypt.compare(password, user?.password_hash ?? await unknownUserHash());
 
-    const passwordValid = await bcrypt.compare(password, user.password_hash);
-
-    if (!passwordValid) {
+    if (!user || !passwordValid) {
       return { success: false, error: 'Invalid username or password' };
     }
 
     // Checked on the stored hash: other texts than the default can have the same hash.
     if (isProduction() && await bcrypt.compare(PUBLIC_PASSWORD, user.password_hash)) {
-      return { success: false, error: 'This account needs a new password. Ask your teacher to set one.' };
+      return { success: false, passwordWasRight: true, error: 'This account needs a new password. Ask your teacher to set one.' };
     }
 
     const tokenPayload = {
@@ -72,6 +74,11 @@ export class AuthService {
 
   generateRefreshToken(payload) {
     return jwt.sign({ ...payload, type: 'refresh' }, JWT_SECRET, { expiresIn: REFRESH_TOKEN_EXPIRY });
+  }
+
+  /** For the cookie of a known browser; opens nothing. */
+  generateBrowserToken(payload, expiresIn) {
+    return jwt.sign({ ...payload, type: 'browser' }, JWT_SECRET, { expiresIn });
   }
 
   verifyToken(token) {

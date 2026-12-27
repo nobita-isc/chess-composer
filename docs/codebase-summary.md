@@ -235,10 +235,11 @@ Client-side Stockfish WASM engine + analysis pipeline for game PGN analysis.
 - 012: Add videos table (video library)
 - 013: Add game_analyses table (game analysis with cached engine results)
 
-### Auth Module: `src/auth/` (1 file)
+### Auth Module: `src/auth/` (6 files)
 - **AuthService.js** - JWT generation/verification, bcrypt hashing
   - Access token: 15min, refresh token: 7d
   - Password: 10-round bcrypt
+- **login-attempts.js**, **client-address.js**, **known-browser.js** - limits on failed logins
 
 ### Analysis Module: `src/analysis/` (2 files, ~150 LOC)
 
