@@ -1,13 +1,13 @@
 /**
  * global-setup.js
- * Playwright global setup: clones DB, seeds test users, writes auth state.
- * Runs before webServer boots — DB clone must exist before server starts.
+ * Playwright global setup: seeds test users into the cloned DB, writes auth state.
+ * Runs after the webServer commands; the server's own command makes the clone.
  */
 
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { seedTestDb, CLONE_DB } from '../packages/server/test-utils/seed-test-db.js';
+import { CLONE_DB } from '../packages/server/test-utils/seed-test-db.js';
 import { seedTestUsers, TEST_ADMIN, TEST_STUDENT } from '../packages/server/test-utils/seed-test-users.js';
 import { tokenFor } from '../packages/server/test-utils/sign-test-token.js';
 
@@ -19,19 +19,15 @@ const AUTH_STATE_PATH = path.join(AUTH_DIR, 'state.json');
 const ACCESS_TOKEN_KEY = 'chess_access_token';
 
 export default async function globalSetup() {
-  // 1. Clone DB (must happen before server boots via webServer)
-  console.log('[e2e setup] Cloning DB...');
-  seedTestDb();
-
-  // 2. Seed test users into the cloned DB
+  // 1. Seed test users into the cloned DB
   console.log('[e2e setup] Seeding test users...');
   const { adminId, studentId } = await seedTestUsers(CLONE_DB);
 
-  // 3. Generate tokens
+  // 2. Generate tokens
   const adminToken = tokenFor({ id: adminId, username: TEST_ADMIN.username, role: 'admin' });
   const studentToken = tokenFor({ id: studentId, username: TEST_STUDENT.username, role: 'student' });
 
-  // 4. Write auth state for fixture use
+  // 3. Write auth state for fixture use
   fs.mkdirSync(AUTH_DIR, { recursive: true });
   fs.writeFileSync(AUTH_STATE_PATH, JSON.stringify({
     adminToken,
@@ -39,10 +35,10 @@ export default async function globalSetup() {
     accessTokenKey: ACCESS_TOKEN_KEY,
   }, null, 2));
 
-  // 5. Expose IDs via env for tests that need them
+  // 4. Expose IDs via env for tests that need them
   process.env.E2E_ADMIN_ID = adminId;
   process.env.E2E_STUDENT_ID = studentId;
   process.env.E2E_DB_PATH = CLONE_DB;
 
-  console.log('[e2e setup] Done. DB cloned, users seeded, tokens written.');
+  console.log('[e2e setup] Done. Users seeded, tokens written.');
 }

@@ -195,10 +195,10 @@ test.skip('castling: queen-side castle accepted', async ({ page }) => {
 
 test('multi-puzzle: next button loads puzzle 2', async ({ page }) => {
   await openExerciseViewer(page, multiExercise.studentToken, multiExercise.exerciseId);
-  await expect(page.locator('.pv-nav-text')).toHaveText('1 / 4');
+  await expect(page.locator('.pv-nav-text')).toHaveText('Puzzle 1 of 4');
   await page.locator('[data-action="next"]').click();
   await page.locator('cg-board').waitFor({ timeout: 5000 });
-  await expect(page.locator('.pv-nav-text')).toHaveText('2 / 4');
+  await expect(page.locator('.pv-nav-text')).toHaveText('Puzzle 2 of 4');
   await expect(page.locator('[data-action="prev"]')).not.toBeDisabled();
 });
 

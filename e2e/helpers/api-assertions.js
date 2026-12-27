@@ -1,10 +1,10 @@
 /**
  * api-assertions.js
  * Thin wrappers around Playwright's request context for backend assertions.
- * All requests go to the test API server (port 3001).
+ * All requests go to the test API server.
  */
 
-const API_BASE = 'http://localhost:3001/api';
+import { API_BASE } from './ports.js';
 
 /**
  * Create an authenticated request context for direct API calls.
