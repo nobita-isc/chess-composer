@@ -9,7 +9,6 @@ import { requireRole } from '../middleware/roleMiddleware.js';
 import path from 'path';
 import { fileStore } from '../files/file-store.js';
 import { discardFile, saveFile } from '../files/stored-files.js';
-import { wholeNumberProblem } from '../shared/whole-numbers.js';
 
 const studentExercises = new Hono();
 
@@ -50,7 +49,7 @@ studentExercises.put('/:id/grade', requireRole('admin'), async (c) => {
 
     if (score === undefined || score === null) return c.json({ success: false, error: 'Score is required' }, 400);
     if (typeof score !== 'number' || score < 0) return c.json({ success: false, error: 'Score must be a non-negative number' }, 400);
-    if (wholeNumberProblem(body, ['score'])) return c.json({ success: false, error: 'Score must be a whole number' }, 400);
+    if (!Number.isInteger(score * 4)) return c.json({ success: false, error: 'Score must be in steps of 0.25' }, 400);
 
     if (puzzleResults !== undefined && puzzleResults !== null) {
       if (typeof puzzleResults !== 'string' || !/^[01,]*$/.test(puzzleResults)) {
@@ -71,11 +70,7 @@ studentExercises.put('/:id/attempt', async (c) => {
   try {
     const id = c.req.param('id');
     const body = await c.req.json();
-    const { score, puzzleResults, puzzleHints } = body;
-
-    if (score === undefined || score === null) return c.json({ success: false, error: 'Score is required' }, 400);
-    if (typeof score !== 'number' || score < 0) return c.json({ success: false, error: 'Score must be a non-negative number' }, 400);
-    if (wholeNumberProblem(body, ['score'])) return c.json({ success: false, error: 'Score must be a whole number' }, 400);
+    const { puzzleResults, puzzleHints } = body; // the score follows from them
 
     if (puzzleResults !== undefined && puzzleResults !== null) {
       if (typeof puzzleResults !== 'string' || !/^[01,]*$/.test(puzzleResults)) {
@@ -84,12 +79,12 @@ studentExercises.put('/:id/attempt', async (c) => {
     }
 
     if (puzzleHints !== undefined && puzzleHints !== null) {
-      if (typeof puzzleHints !== 'string' || !/^[01,]*$/.test(puzzleHints)) {
+      if (typeof puzzleHints !== 'string' || !/^[012,]*$/.test(puzzleHints)) {
         return c.json({ success: false, error: 'Invalid puzzleHints format' }, 400);
       }
     }
 
-    const result = await exerciseService.saveStudentAttempt(id, score, puzzleResults || null, puzzleHints || null);
+    const result = await exerciseService.saveStudentAttempt(id, puzzleResults || null, puzzleHints || null);
 
     if (!result.success) return c.json({ success: false, error: result.error }, 400);
     return c.json({ success: true, data: result.data });
@@ -163,6 +158,17 @@ studentExercises.put('/:id/notes', async (c) => {
     const { notes } = body;
 
     const result = await exerciseRepository.updateStudentExercise(id, { notes }, { onlyOpen: c.get('user').role !== 'admin' });
+
+    if (!result.success) return c.json({ success: false, error: result.error }, 400);
+    return c.json({ success: true, data: result.data });
+  } catch (error) {
+    return c.json({ success: false, error: error.message }, 500);
+  }
+});
+
+studentExercises.put('/:id/finalize', requireRole('admin'), async (c) => {
+  try {
+    const result = await exerciseService.finalizeScore(c.req.param('id'));
 
     if (!result.success) return c.json({ success: false, error: result.error }, 400);
     return c.json({ success: true, data: result.data });

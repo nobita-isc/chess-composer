@@ -4,10 +4,12 @@
  */
 
 import { exerciseRepository } from './ExerciseRepository.js';
+import { applyMarks, asColumns, mergeAttempt, readAnswers, totalPoints } from './puzzle-points.js';
 import { studentRepository } from '../students/StudentRepository.js';
 import { database } from '../database/SqliteDatabase.js';
 
 const PUZZLE_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
+const MAX_ATTEMPTS = 5;
 
 function formatLocalDate(d) {
   const year = d.getFullYear();
@@ -158,29 +160,49 @@ export class ExerciseService {
       return { success: false, error: `Score must be between 0 and ${assignment.total_puzzles}` };
     }
 
-    const updateData = { score, status: 'graded', notes };
-    if (puzzleResults !== null) updateData.puzzle_results = puzzleResults;
-
-    return exerciseRepository.updateStudentExercise(studentExerciseId, updateData);
+    if (puzzleResults === null) {
+      return exerciseRepository.updateStudentExercise(studentExerciseId, { score, status: 'graded', notes });
+    }
+    // Marks per puzzle: the score follows from them and the recorded help. Every mark is a request
+    // of its own, so a graded or final exercise takes them too.
+    return this.changeAnswers(studentExerciseId, (assignment, stored) => ({
+      data: { ...asColumns(applyMarks(stored, readAnswers(puzzleResults, '', stored.length))), status: 'graded', notes }
+    }));
   }
 
-  async saveStudentAttempt(studentExerciseId, score, puzzleResults = null, puzzleHints = null) {
-    const assignment = await exerciseRepository.findStudentExerciseById(studentExerciseId);
-
-    if (!assignment) {
-      return { success: false, error: 'Assignment not found' };
+  /**
+   * Change the answers of an assignment. When somebody else changes them at the same moment,
+   * work() runs again on what they saved.
+   * @param {(assignment: object, answers: object[]) => { data?: object, error?: string }} work
+   * @param {object} [only] - options of updateStudentExercise()
+   */
+  async changeAnswers(studentExerciseId, work, only = {}) {
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+      const assignment = await exerciseRepository.findStudentExerciseById(studentExerciseId);
+      if (!assignment) return { success: false, error: 'Assignment not found' };
+      const { data, error } = work(assignment, readAnswers(assignment.puzzle_results, assignment.puzzle_hints, assignment.total_puzzles || 0));
+      if (error) return { success: false, error };
+      const result = await exerciseRepository.updateStudentExercise(studentExerciseId, data, { ...only, unchangedSince: assignment });
+      if (!result.conflict) return result;
     }
+    throw new Error('The answers are being changed by somebody else. Try again'); // not a refusal: the browser keeps them and sends them again
+  }
 
-    if (score < 0 || score > assignment.total_puzzles) {
-      return { success: false, error: `Score must be between 0 and ${assignment.total_puzzles}` };
-    }
+  /** Settled puzzles stay as they are, also when an old page or a second tab sends something else. */
+  async saveStudentAttempt(studentExerciseId, puzzleResults = null, puzzleHints = null) {
+    return this.changeAnswers(studentExerciseId, (assignment, stored) => {
+      // Answers sent late, for example after being offline, must not replace the grade.
+      if (assignment.status === 'graded' || assignment.is_final) return { error: 'This exercise is already graded and can no longer be changed' };
+      return { data: asColumns(mergeAttempt(stored, readAnswers(puzzleResults, puzzleHints, stored.length))) };
+    }, { onlyOpen: true });
+  }
 
-    const updateData = { score };
-    if (puzzleResults !== null) updateData.puzzle_results = puzzleResults;
-    if (puzzleHints !== null) updateData.puzzle_hints = puzzleHints;
-
-    // Answers sent late, for example after being offline, must not replace the grade.
-    return exerciseRepository.updateStudentExercise(studentExerciseId, updateData, { onlyOpen: true });
+  /** The points so far become the grade; puzzles without a result count 0. */
+  async finalizeScore(studentExerciseId) {
+    return this.changeAnswers(studentExerciseId, (assignment, stored) => {
+      if (assignment.status === 'graded') return { error: 'This exercise is already graded' };
+      return { data: { score: totalPoints(stored), status: 'graded' } };
+    }, { onlyUngraded: true });
   }
 
   async markExerciseAsFinal(studentExerciseId) {

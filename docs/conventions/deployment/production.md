@@ -130,7 +130,7 @@ At server start. A failed migration stops the start and the health check fails. 
 
 ## Rollback
 
-Deployments of the service with the fault, the previous one, Redeploy. The next merge that changes the app deploys `main` again, so revert the faulty change there too. Migrations only add, so the previous version runs on the new schema. Data itself comes back only from a backup.
+Deployments of the service with the fault, the previous one, Redeploy. The next merge that changes the app deploys `main` again, so revert the faulty change there too. Migrations only add or widen, so the previous version runs on the new schema. When both services go back over the change that brought points for puzzles (migration 018), take `web` back first, then `api`: the older `api` refuses what the newer pages send, and the browser then drops those answers. Data itself comes back only from a backup.
 
 Back to one service, within 72 hours after the switch: Deployments of `web`, the last one before it, Rollback (image, settings and variables). Then merge the revert of the switch and `apply`, or the next merge switches again. Later: merge the revert and `apply`. Everybody signs in again. Files stay in the bucket.
 
