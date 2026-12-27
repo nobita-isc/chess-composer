@@ -1,5 +1,6 @@
 /** Uploaded files in a folder of this machine. */
 
+import { randomUUID } from 'crypto'
 import fs from 'fs'
 import path from 'path'
 import { Readable } from 'stream'
@@ -21,7 +22,7 @@ export function diskStore(root) {
     async put(key, body) {
       const file = fileOf(key)
       await fs.promises.mkdir(path.dirname(file), { recursive: true })
-      const part = path.join(path.dirname(file), `.part-${path.basename(file)}`) // a cut-off upload never looks complete
+      const part = path.join(path.dirname(file), `.part-${randomUUID()}-${path.basename(file)}`) // a cut-off upload never looks complete
       try {
         await pipeline(Buffer.isBuffer(body) ? Readable.from([body]) : body, fs.createWriteStream(part))
         await fs.promises.rename(part, file)
@@ -55,7 +56,8 @@ export function diskStore(root) {
         for (const name of await fs.promises.readdir(dirOf(folder)).catch(() => [])) {
           if (folder !== 'incoming' && !name.startsWith('.part-')) continue
           const file = path.join(dirOf(folder), name)
-          if ((await fs.promises.stat(file)).mtime < before) await fs.promises.rm(file, { force: true })
+          const stat = await fs.promises.stat(file).catch(() => null) // finished in the meantime
+          if (stat?.mtime < before) await fs.promises.rm(file, { force: true })
         }
       }
     },

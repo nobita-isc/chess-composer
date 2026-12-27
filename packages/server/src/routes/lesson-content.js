@@ -8,7 +8,7 @@ import { withoutKeys } from '../lessons/file-links.js'
 import { studentCourse, studentCourseCard } from '../lessons/student-course-view.js'
 import { requireRole } from '../middleware/roleMiddleware.js'
 import path from 'path'
-import { finishUpload } from '../files/uploads.js'
+import { finishUpload, inTurn } from '../files/uploads.js'
 import { uploadProblem } from './file-uploads.js'
 import { saveFile } from '../files/stored-files.js'
 import { emptiedFieldProblem, emptyNumbersAsNull, wholeNumberProblem } from '../shared/whole-numbers.js'
@@ -153,7 +153,8 @@ lessonContent.post('/content/upload', requireRole('admin'), async (c) => {
 /** Keeps the file of an upload that has arrived (files/uploads.js). */
 lessonContent.post('/content/files', requireRole('admin'), async (c) => {
   try {
-    const { address, name, size } = await finishUpload('lesson', (await c.req.json()).id)
+    const { id } = await c.req.json() ?? {}
+    const { address, name, size } = await inTurn(() => finishUpload('lesson', id))
     return c.json({ success: true, data: { file_path: address, file_name: name, file_size: size } }, 201)
   } catch (error) {
     return uploadProblem(c, error)

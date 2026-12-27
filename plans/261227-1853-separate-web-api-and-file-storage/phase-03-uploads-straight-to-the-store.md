@@ -33,9 +33,9 @@ Admin only, three steps:
 2. The browser sends the file with `PUT` to `url` and shows progress.
 3. `POST /api/videos` with `{ id, title, folder }`, or `POST /api/content/files` with `{ id }`. The server reads the size from the store, refuses anything but the announced size, checks type and limits again, moves the object to `videos/` or `courses/`, adds the row and answers as the old upload did, `file_name` included. Asked twice with one `id`, it answers with the file of the first time and adds nothing.
 
-With the folder store, `url` is `PUT /api/file-uploads/content?key=<signed>`, which writes the stream to disk, so the client has one way only. The route is mounted before `authRequired()`: the key is the permission, as with a bucket link, and `hideKeys` already keeps `key` out of the log. It gets its own entry in `BODY_LIMITS` (510 MB); all other API paths stop at 12 MB.
+With the folder store, `url` is `PUT /api/file-uploads/content?key=<signed>`, which writes the stream to disk, so the client has one way only. The route is mounted before `authRequired()`: the key is the permission, as with a bucket link, and `hideKeys` already keeps `key` out of the log. It is mounted before the general body limits, checks the key first and stops at the announced size; all other API paths stop at 12 MB.
 
-Production uses this folder route between this phase and phase 05. Railway's limit of 5 minutes for a request body still holds until then. Rows are created in step 3 only. The expiry rule of `incoming/` in the bucket (phase 02) and a sweep at start for the folder remove what was never finished.
+Production uses this folder route between this phase and phase 05. Railway's limit of 5 minutes for a request body still holds until then. Rows are created in step 3 only. The expiry rule of `incoming/` in the bucket (phase 02) and an hourly sweep for the folder remove what was never finished.
 
 Answer PDFs stay a normal upload through the API: at most 10 MB, checked by content.
 

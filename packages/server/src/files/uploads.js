@@ -6,12 +6,15 @@
 import { createHmac, timingSafeEqual } from 'crypto'
 import path from 'path'
 import { JWT_SECRET } from '../auth/auth-secret.js'
+import { oneAtATime } from '../database/one-at-a-time.js'
 import { contentTypeOf } from './file-keys.js'
 import { fileStore } from './file-store.js'
 import { isFileDeleted, recordFile } from './stored-files.js'
 
 const MB = 1024 * 1024
 const VALID_SECONDS = 3600
+const KEPT_UNFINISHED_MS = 24 * 3600_000
+const SWEEP_EVERY_MS = 3600_000
 const VIDEO_TYPES = { 'video/mp4': '.mp4', 'video/webm': '.webm', 'video/quicktime': '.mov' }
 const LESSON_EXTENSIONS = ['.mp4', '.pdf', '.png', '.jpg', '.jpeg', '.webm']
 
@@ -60,7 +63,8 @@ function uploadOf(id) {
  * @returns {Promise<{ id: string, url: string, headers: Record<string, string> }>} where the browser sends the file with PUT
  * @throws {UploadProblem}
  */
-export async function startUpload({ kind, name = '', type = '', size } = {}) {
+export async function startUpload(wanted) {
+  const { kind, name = '', type = '', size } = wanted ?? {}
   if (typeof name !== 'string' || typeof type !== 'string' || !Object.hasOwn(KINDS, kind)) throw new UploadProblem('Invalid upload')
   const { folder, maxMB, extension, problem } = KINDS[kind]
   const ending = extension({ name, type })
@@ -91,9 +95,12 @@ export async function receiveUpload(id, body) {
   await fileStore.put(`incoming/${file}`, limited())
 }
 
+/** For finishing uploads and deleting their files: each sees what the one before has done. */
+export const inTurn = oneAtATime()
+
 /**
- * Keeps a file that has arrived. May be repeated, when the first answer got lost.
- * No end time: a slow upload that has arrived counts.
+ * Keeps a file that has arrived. May be repeated, when the first answer got lost; a file that is kept never changes.
+ * No end time: a slow upload that has arrived counts. Call it inside inTurn.
  * @param {'video'|'lesson'} kind
  * @param {string} id
  * @returns {Promise<{ key: string, address: string, size: number, type: string, name: string }>}
@@ -106,13 +113,28 @@ export async function finishUpload(kind, id) {
   const key = `${KINDS[kind].folder}/${file}`
 
   if (await isFileDeleted(key)) throw new UploadProblem('This file was deleted', 410)
-  const arrived = await fileStore.stat(incoming)
-  if (arrived && arrived.size !== size) {
-    await fileStore.remove(incoming)
+  let kept = await fileStore.stat(key)
+  if (!kept) {
+    const arrived = await fileStore.stat(incoming)
+    if (!arrived) throw new UploadProblem('The file did not arrive. Upload it again.')
+    if (arrived.size === size) {
+      await fileStore.move(incoming, key)
+      kept = await fileStore.stat(key) // the address in a bucket still takes files: another one may have come in between
+    }
+  }
+  await fileStore.remove(incoming)
+  if (kept?.size !== size) {
+    await fileStore.remove(key)
     throw new UploadProblem('The file did not arrive completely. Upload it again.')
   }
-  if (arrived) await fileStore.move(incoming, key)
-  else if (!await fileStore.stat(key)) throw new UploadProblem('The file did not arrive. Upload it again.')
   await recordFile(key, size)
   return { key, address: `/uploads/${key}`, size, type, name }
+}
+
+/** Removes uploads that nobody finished, now and every hour. @returns {Promise<void>} when the first round is done */
+export function sweepUnfinishedUploads() {
+  const sweep = () => fileStore.removeUnfinished(new Date(Date.now() - KEPT_UNFINISHED_MS))
+    .catch((error) => console.error('Could not remove unfinished uploads:', error.message))
+  setInterval(sweep, SWEEP_EVERY_MS).unref()
+  return sweep()
 }

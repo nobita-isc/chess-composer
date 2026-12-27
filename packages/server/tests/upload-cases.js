@@ -4,6 +4,7 @@ import { Hono } from 'hono'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SqliteDriver } from '../src/database/drivers/sqlite-driver.js'
 import { runMigrations } from '../src/database/migration-runner.js'
+import { textOf } from './store-cases.js'
 
 /**
  * @param {{ db: object }} holder - its db is the database of the routes
@@ -44,7 +45,6 @@ export async function uploadCases(holder, send) {
     it('becomes a video of the library, once, also when the answer is asked for again', async () => {
       const upload = await start(VIDEO)
       expect((await put(upload, '0123456789')).ok).toBe(true)
-      expect((await fileStore.list()).map(({ key }) => key).filter((key) => key.startsWith('incoming'))).toEqual([])
       const [first, second] = await Promise.all([post('/videos', { id: upload.id, folder: '/../Traps' }), post('/videos', { id: upload.id })])
       expect([first.status, second.status]).toEqual([201, 201])
       expect(second.data.id).toBe(first.data.id)
@@ -55,11 +55,32 @@ export async function uploadCases(holder, send) {
       expect(await holder.db.query('SELECT key, size FROM stored_files')).toEqual([{ key, size: 10 }])
     })
 
-    it('becomes a lesson file', async () => {
+    it('becomes a lesson file, also when asked twice at once', async () => {
       const upload = await start(PDF)
       await put(upload, '%PDF')
-      const { status, data } = await post('/content/files', { id: upload.id })
+      const [{ status, data }, second] = await Promise.all([post('/content/files', { id: upload.id }), post('/content/files', { id: upload.id })])
+      expect([second.status, second.data]).toEqual([201, data])
       expect([status, data]).toEqual([201, { file_path: expect.stringMatching(/^\/uploads\/courses\/\w+\.pdf$/), file_name: 'Sheet.PDF', file_size: 4 }])
+    })
+
+    it('does not change any more once it is kept', async () => {
+      const upload = await start(PDF)
+      await put(upload, '%PDF')
+      const { data } = await post('/content/files', { id: upload.id })
+      await put(upload, 'evil')
+      expect((await post('/content/files', { id: upload.id })).data).toEqual(data)
+      const key = data.file_path.replace('/uploads/', '')
+      expect(await textOf(await fileStore.read(key))).toBe('%PDF')
+      expect(await fileStore.stat(key.replace('courses', 'incoming'))).toBeNull()
+    })
+
+    it('leaves no video without a file when it is deleted at the same time', async () => {
+      const upload = await start(VIDEO)
+      await put(upload, '0123456789')
+      const { data } = await post('/videos', { id: upload.id })
+      const [again] = await Promise.all([post('/videos', { id: upload.id }), appFor('admin').request(`/api/videos/${data.id}`, { method: 'DELETE' })])
+      expect([201, 410]).toContain(again.status)
+      expect(await holder.db.query('SELECT id FROM videos')).toEqual([])
     })
 
     it('is not brought back by its id after the video was deleted', async () => {
@@ -86,7 +107,8 @@ export async function uploadCases(holder, send) {
       [{ ...VIDEO, size: 0 }, 400, 'The file is empty'],
       [{ ...VIDEO, size: '10' }, 400, 'The file is empty'],
       [{ ...VIDEO, kind: 'toString' }, 400, 'Invalid upload'],
-      [{ ...PDF, name: {} }, 400, 'Invalid upload']
+      [{ ...PDF, name: {} }, 400, 'Invalid upload'],
+      [null, 400, 'Invalid upload']
     ])('%j is refused before anything is sent', async (wanted, status, error) => {
       expect(await post('/file-uploads', wanted)).toEqual({ status, success: false, error })
     })

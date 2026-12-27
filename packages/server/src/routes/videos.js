@@ -9,9 +9,8 @@ import { requireRole } from '../middleware/roleMiddleware.js'
 import { VideoLibraryRepository } from '../lessons/VideoLibraryRepository.js'
 import { database } from '../database/SqliteDatabase.js'
 import path from 'path'
-import { finishUpload } from '../files/uploads.js'
+import { finishUpload, inTurn } from '../files/uploads.js'
 import { uploadProblem } from './file-uploads.js'
-import { oneAtATime } from '../database/one-at-a-time.js'
 import { markFileDeleted, saveFile } from '../files/stored-files.js'
 
 const ALLOWED_MIMES = new Set(['video/mp4', 'video/webm', 'video/quicktime'])
@@ -83,10 +82,9 @@ videos.post('/upload', async (c) => {
 })
 
 // POST / — adds the video of an upload that has arrived (files/uploads.js). Repeated, it answers with the same video.
-const inTurn = oneAtATime()
 videos.post('/', async (c) => {
   try {
-    const { id, title, folder, description } = await c.req.json()
+    const { id, title, folder, description } = await c.req.json() ?? {}
     const row = await inTurn(async () => {
       const file = await finishUpload('video', id)
       return await repo.findVideoByFile(file.address) ?? repo.createVideo({
@@ -150,11 +148,14 @@ videos.put('/:id', async (c) => {
 // DELETE /:id — remove the row; the file is only marked and can come back for a while
 videos.delete('/:id', async (c) => {
   try {
-    const video = await repo.findVideoById(c.req.param('id'))
-    if (!video) return c.json({ success: false, error: 'Video not found' }, 404)
-
-    await markFileDeleted(`videos/${path.basename(video.file_path)}`) // first: when it fails, the video is still there to delete again
-    await repo.deleteVideo(video.id)
+    const deleted = await inTurn(async () => {
+      const video = await repo.findVideoById(c.req.param('id'))
+      if (!video) return false
+      await markFileDeleted(`videos/${path.basename(video.file_path)}`) // first: when it fails, the video is still there to delete again
+      await repo.deleteVideo(video.id)
+      return true
+    })
+    if (!deleted) return c.json({ success: false, error: 'Video not found' }, 404)
     return c.json({ success: true })
   } catch (err) {
     return c.json({ success: false, error: err.message }, 500)

@@ -26,8 +26,11 @@ test('a video for the library and a PDF for a lesson', async ({ page }) => {
   await page.locator('#uc-file').setInputFiles({ name: 'sheet.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })
   await page.locator('[data-action="add"]').click()
   await expect(page.locator('#uc-file')).toBeHidden()
+  const { data: [{ file_path: video }] } = await (await page.request.get(`${API_BASE}/videos?q=${name}`, { headers })).json()
+  await created(`/lessons/${lesson}/content`, { content_type: 'video', title: 'Clip', video_url: video })
   const { lessons } = (await (await page.request.get(`${API_BASE}/courses/${course}/preview`, { headers })).json()).data
-  const link = lessons[0].content[0].file_path
-  expect((await page.request.get(link)).status()).toBe(200)
+  const [sheet, clip] = lessons[0].content
+  expect((await (await page.request.get(sheet.file_path)).body()).toString()).toBe('%PDF-1.4')
+  expect((await (await page.request.get(clip.video_url)).body()).length).toBe(13 * 1024 * 1024)
   await page.request.delete(`${API_BASE}/courses/${course}`, { headers })
 })
