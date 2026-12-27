@@ -178,12 +178,22 @@ describe('the app on an empty Postgres', () => {
     expect((await ok('admin', 'GET', '/api/videos?q=opening')).data).toHaveLength(1)
     await ok('admin', 'PUT', `/api/videos/${video.id}`, { folder: 'Traps' })
     expect((await ok('admin', 'GET', '/api/videos/folders')).data).toHaveLength(1)
-    const part = await fetch(`${server.base}${video.url}`, { headers: { Range: 'bytes=-3' } })
-    expect([part.status, await part.text()]).toEqual([206, '789'])
-    await ok('admin', 'DELETE', `/api/videos/${video.id}`)
-    expect((await fetch(`${server.base}${video.url}`)).status).toBe(404)
     const pdf = (await upload('/api/content/upload', 'a.pdf', 'application/pdf', '%PDF-1.4 course')).data
-    expect(await (await fetch(`${server.base}${pdf.file_path}`)).text()).toBe('%PDF-1.4 course')
+
+    const course = (await ok('admin', 'POST', '/api/courses', { title: 'Files' })).data
+    const lesson = (await ok('admin', 'POST', `/api/courses/${course.id}/lessons`, { title: 'One' })).data
+    await ok('admin', 'POST', `/api/lessons/${lesson.id}/content`, { content_type: 'video', title: 'Clip', video_url: video.url })
+    await ok('admin', 'POST', `/api/lessons/${lesson.id}/content`, { content_type: 'pdf', title: 'Sheet', file_path: pdf.file_path })
+    const [clip, sheet] = (await ok('admin', 'GET', `/api/courses/${course.id}/preview`)).data.lessons[0].content
+    const get = (url, headers) => fetch(`${server.base}${url}`, { headers })
+    const part = await get(clip.video_url, { Range: 'bytes=-3' })
+    expect([part.status, await part.text(), part.headers.get('Referrer-Policy')]).toEqual([206, '789', 'no-referrer'])
+    expect(await (await get(sheet.file_path)).text()).toBe('%PDF-1.4 course')
+    for (const url of [video.url, pdf.file_path]) expect((await get(url)).status).toBe(403)
+
+    await ok('admin', 'DELETE', `/api/videos/${video.id}`)
+    expect((await get(clip.video_url)).status).toBe(404)
+    await ok('admin', 'DELETE', `/api/courses/${course.id}`)
   })
 
   it('stores game analyses', async () => {

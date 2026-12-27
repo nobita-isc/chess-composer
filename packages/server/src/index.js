@@ -16,8 +16,7 @@ import { runMigrations } from './database/migration-runner.js';
 import { getDatabaseConfig, redactUrl } from './database/database-config.js';
 import { ensureAdmin } from './auth/first-admin.js';
 import { isProduction, productionProblems } from './config/production-checks.js';
-import { COURSES_DIR, VIDEOS_DIR, createUploadFolders } from './config/uploads-dir.js';
-import { sendStoredFile } from './uploaded-files.js';
+import { createUploadFolders } from './config/uploads-dir.js';
 import { serveClient } from './client-files.js';
 
 import { authRequired } from './middleware/authMiddleware.js';
@@ -31,6 +30,8 @@ import students from './routes/students.js';
 import exercises from './routes/exercises.js';
 import studentExercises from './routes/student-exercises.js';
 import coursesRoute from './routes/courses.js';
+import lessonFilesRoute from './routes/lesson-files.js';
+import { hideKeys } from './lessons/file-links.js';
 import lessonContentRoute from './routes/lesson-content.js';
 import videosRoute from './routes/videos.js';
 import gameAnalysesRoute from './routes/game-analyses.js';
@@ -46,12 +47,13 @@ const BODY_LIMITS = [
 ];
 
 // Middleware
-app.use('*', logger((line) => console.log(line.replace(/([?&]token=)[^&\s]+/g, '$1***')))); // downloads carry a token
+app.use('*', logger((line) => console.log(hideKeys(line)))); // downloads and lesson files carry a key
 app.use('*', async (c, next) => {
   await next();
   c.header('X-Content-Type-Options', 'nosniff');
   c.header('X-Frame-Options', 'SAMEORIGIN'); // PDFs open in a frame of the app
-  c.header('Referrer-Policy', 'strict-origin-when-cross-origin'); // YouTube needs the origin
+  // YouTube needs the origin. A file opened on its own has its key in the address.
+  c.header('Referrer-Policy', c.req.path.startsWith('/uploads/') ? 'no-referrer' : 'strict-origin-when-cross-origin');
   if (isProduction()) c.header('Strict-Transport-Security', 'max-age=31536000');
 });
 if (!isProduction()) { // in production the client comes from this server
@@ -127,9 +129,8 @@ app.route('/api', lessonContentRoute);
 app.route('/api/videos', videosRoute);
 app.route('/api/game-analyses', gameAnalysesRoute);
 
-// Uploaded files, in parts for video seeking
-app.get('/uploads/videos/:filename', (c) => sendStoredFile(c, VIDEOS_DIR, c.req.param('filename')));
-app.get('/uploads/courses/:filename', (c) => sendStoredFile(c, COURSES_DIR, c.req.param('filename')));
+// Uploaded lesson files (signed links)
+app.route('/uploads', lessonFilesRoute);
 
 // Health check
 app.get('/health', (c) => {

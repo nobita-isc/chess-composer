@@ -4,6 +4,7 @@
 
 import { Hono } from 'hono'
 import { courseRepository } from '../lessons/CourseRepository.js'
+import { withoutKeys } from '../lessons/file-links.js'
 import { studentCourse, studentCourseCard } from '../lessons/student-course-view.js'
 import { requireRole } from '../middleware/roleMiddleware.js'
 import fs from 'fs'
@@ -58,7 +59,7 @@ lessonContent.get('/lessons/:id/content', requireRole('admin'), async (c) => {
 
 lessonContent.post('/lessons/:id/content', requireRole('admin'), async (c) => {
   try {
-    const data = emptyNumbersAsNull(await c.req.json(), WHOLE_NUMBERS)
+    const data = emptyNumbersAsNull(withoutKeys(await c.req.json()), WHOLE_NUMBERS)
     const problem = wholeNumberProblem(data, WHOLE_NUMBERS)
     if (problem) return c.json({ success: false, error: problem }, 400)
     if (!data.content_type) return c.json({ success: false, error: 'content_type required' }, 400)
@@ -77,7 +78,7 @@ lessonContent.post('/lessons/:id/content', requireRole('admin'), async (c) => {
 
 lessonContent.put('/content/:id', requireRole('admin'), async (c) => {
   try {
-    const data = emptyNumbersAsNull(await c.req.json(), WHOLE_NUMBERS)
+    const data = emptyNumbersAsNull(withoutKeys(await c.req.json()), WHOLE_NUMBERS)
     const problem = wholeNumberProblem(data, WHOLE_NUMBERS) ?? emptiedFieldProblem(data, 'order_index')
     if (problem) return c.json({ success: false, error: problem }, 400)
     if (data.description && typeof data.description === 'string' && data.description.length > 10000) {

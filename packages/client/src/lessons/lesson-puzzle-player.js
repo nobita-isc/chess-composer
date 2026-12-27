@@ -288,7 +288,7 @@ export function openLessonPuzzlePlayer({
 
   function openVideo() {
     const url = item.puzzle_video_url
-    if (url && /^https?:\/\//i.test(url)) window.open(url, '_blank')
+    if (url && /^(https?:\/\/|\/uploads\/)/i.test(url)) window.open(url, '_blank')
   }
 
   function updateMoveInfo() {

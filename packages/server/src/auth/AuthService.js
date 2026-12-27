@@ -8,16 +8,12 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { userRepository } from '../users/UserRepository.js';
 import { isProduction } from '../config/production-checks.js';
-import { PUBLIC_JWT_SECRET, PUBLIC_PASSWORD } from './public-defaults.js';
+import { JWT_SECRET } from './auth-secret.js';
+import { PUBLIC_PASSWORD } from './public-defaults.js';
 
 const BCRYPT_ROUNDS = 10;
-const JWT_SECRET = process.env.JWT_SECRET || PUBLIC_JWT_SECRET;
 const ACCESS_TOKEN_EXPIRY = '15m';
 const REFRESH_TOKEN_EXPIRY = '7d';
-
-if (!process.env.JWT_SECRET) {
-  console.warn('WARNING: JWT_SECRET not set. Using default secret. Set JWT_SECRET environment variable in production.');
-}
 
 let unknownUser = null;
 /** Hash of a password nobody has. */

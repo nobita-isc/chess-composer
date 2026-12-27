@@ -12,8 +12,15 @@ test('a student opens a course with a video, a PDF, a quiz and a puzzle in two p
     const res = await page.request.post(`${API_BASE}/lessons/${seed.lessonId}/content`, { headers: { Authorization: `Bearer ${adminToken}` }, data })
     expect(res.status()).toBe(201)
   }
-  await add({ content_type: 'video', title: 'Watch', video_url: '/uploads/videos/none.mp4', description: 'Remember the **fork**' })
-  await add({ content_type: 'pdf', title: 'Read', file_path: '/uploads/courses/none.pdf' })
+  const upload = async (name, mimeType, buffer) => {
+    const res = await page.request.post(`${API_BASE}/content/upload`, { headers: { Authorization: `Bearer ${adminToken}` }, multipart: { file: { name, mimeType, buffer } } })
+    return (await res.json()).data.file_path
+  }
+  const video = await upload('clip.mp4', 'video/mp4', Buffer.from('clip'))
+  const pdf = await upload('sheet.pdf', 'application/pdf', Buffer.from('%PDF-1.4'))
+  await add({ content_type: 'video', title: 'Watch', video_url: video, description: 'Remember the **fork**' })
+  await add({ content_type: 'pdf', title: 'Read', file_path: pdf })
+  await add({ content_type: 'puzzle', title: 'Explained', puzzle_fen: '6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1', puzzle_moves: 'Ra8#', puzzle_video_url: video })
   await add({ content_type: 'quiz', title: 'Answer', quiz_data: [{ question: 'Which piece forks best?', options: ['Knight', 'King'], correctIndex: 0 }] })
 
   const token = tokenFor({ id: seed.userId, username: 'e2e_course_student', role: 'student', student_id: seed.studentId })
@@ -26,16 +33,26 @@ test('a student opens a course with a video, a PDF, a quiz and a puzzle in two p
   await open('Multi-Challenge Puzzle')
   await expect(player.getByText('2 puzzles')).toBeVisible()
   await open('Watch')
-  await expect(player.locator('video')).toHaveAttribute('src', '/uploads/videos/none.mp4')
+  const fileStatus = async (url) => (await page.request.get(url)).status()
+  const videoLink = await player.locator('video').getAttribute('src')
+  expect([videoLink.split('?')[0], await fileStatus(videoLink), await fileStatus(video)]).toEqual([video, 200, 403])
   await expect(player.locator('.lp-description strong')).toHaveText('fork')
   await open('Read')
-  await expect(player.locator('iframe.ct-lesson-pdf')).toHaveAttribute('src', '/uploads/courses/none.pdf')
+  const pdfLink = await player.locator('iframe.ct-lesson-pdf').getAttribute('src')
+  expect([pdfLink.split('?')[0], await fileStatus(pdfLink), await fileStatus(pdf)]).toEqual([pdf, 200, 403])
+
+  await open('Explained')
+  await player.getByRole('button', { name: 'Solve the puzzle' }).click()
+  const popup = page.waitForEvent('popup')
+  await page.getByRole('button', { name: 'Video' }).click()
+  expect(await fileStatus((await popup).url())).toBe(200)
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
 
   await open('Answer')
   await player.getByText('Knight').click()
   await player.getByRole('button', { name: 'Check answer' }).click()
   await expect(player.getByText('You finished this quiz.')).toBeVisible()
-  await expect(player.getByText('1 of 6')).toBeVisible()
+  await expect(player.getByText('1 of 7')).toBeVisible()
   await player.getByRole('button', { name: 'My courses' }).first().click()
-  await expect(page.locator(`[data-course-id="${seed.courseId}"]`)).toContainText('1 of 6')
+  await expect(page.locator(`[data-course-id="${seed.courseId}"]`)).toContainText('1 of 7')
 })

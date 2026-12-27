@@ -48,6 +48,7 @@ export function sendStoredFile(c, dir, name, headers = {}) {
     'Content-Type': TYPES[path.extname(name).toLowerCase()] ?? 'application/octet-stream',
     'Content-Length': String(end - start + 1),
     'Accept-Ranges': 'bytes',
+    'Last-Modified': stat.mtime.toUTCString(),
     ...(range && { 'Content-Range': `bytes ${start}-${end}/${stat.size}` }),
     ...headers
   })

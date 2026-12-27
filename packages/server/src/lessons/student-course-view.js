@@ -1,3 +1,5 @@
+import { signFileLinks, signFileLinksInMarkdown } from './file-links.js'
+
 /** What a student account gets of a course: the fields the course list and the lesson player read. */
 
 const COURSE_CARD = ['course_id', 'title', 'skill_level', 'lesson_count']
@@ -10,6 +12,10 @@ const ITEM = [
 ]
 
 const pick = (row, fields) => Object.fromEntries(fields.map((field) => [field, row[field] ?? null]))
+
+/** An item whose uploaded files can be opened. Every text field, so that a new one with an address is not forgotten. */
+export const withFileLinks = (item) => Object.fromEntries(Object.entries(item).map(([field, value]) =>
+  [field, field === 'description' ? signFileLinksInMarkdown(value) : signFileLinks(value)]))
 
 /** @param {object} assignment @param {object[]} progress - one row per item of the course */
 export function studentCourseCard(assignment, progress) {
@@ -33,7 +39,7 @@ export function studentCourse(course, lessons, progress) {
     lessons: lessons.map(({ content, ...lesson }) => ({
       ...pick(lesson, LESSON),
       completed_items: content.filter((item) => done.has(item.id)).length,
-      content: content.map((item) => ({ ...pick(item, ITEM), completed: done.has(item.id) ? 1 : 0 }))
+      content: content.map((item) => ({ ...withFileLinks(pick(item, ITEM)), completed: done.has(item.id) ? 1 : 0 }))
     }))
   }
 }
