@@ -15,17 +15,15 @@ Student plays a chess-legal move that is not the puzzle solution. Board shows fe
 2. System detects mismatch
 3. Visual "wrong" feedback shown (red flash or shake)
 4. Piece snaps back to origin after short delay
-5. Wrong-attempt counter incremented
-6. Student may try again (or use hint)
+5. Student may try again (or use hint)
 
 ## Postconditions
 - Board position unchanged
-- Wrong attempt count +1
-- Hint availability may change based on attempt threshold
+- Nothing is saved yet
 
 ## Business Rules
-- Wrong attempt is tracked and affects scoring
-- No penalty cap defined; students may try indefinitely
+- Wrong moves cost no points while the student stays on the puzzle
+- Leaving the puzzle unsolved after a wrong move settles it as wrong; the message says so
 - Snapback must complete before board accepts next input
 
 ## Related TCs

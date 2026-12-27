@@ -18,7 +18,8 @@ const student = (api) => ({ 'GET /students/s1/exercises': studentExercises, 'GET
 const learning = student({ 'GET /my/courses': myCourses, 'GET /my/courses/c2': myCourse, 'GET /my/gamification': { total_xp: 280, current_streak: 0 } })
 const scores = student({ 'GET /students/s1/exercises': allStudentExercises, 'GET /students/s1/theme-analytics': themeAnalytics })
 const TREND = /^Up \d+%|^from last month$/ // the sample scores do not add up to the drawn change
-const POINTS = /^\d of \d (correct|points)$/ // scores are points now: a hint costs a quarter
+/** The artboards count "3 of 4 correct"; the app counts points, because a hint costs a quarter. Compared with the drawn word. */
+const asDrawn = (page) => page.evaluate(() => document.querySelectorAll('.ct-score strong').forEach((el) => { el.textContent = el.textContent.replace('points', 'correct') }))
 const EXTRAS = [/^Solution$/, /^M2 12s4-7/, /^Rated 1466/, /w - -|b - -/, /^M9 9h/] // kept from the old viewer: solution, rating, FEN
 
 /** One move played, the queen picked up, and Next as drawn: the app leaves it usable so a puzzle can be skipped. */
@@ -73,8 +74,8 @@ export const SCREENS = [
     api: admin({ 'GET /game-analyses': [reviewedGame], 'GET /game-analyses/g1': reviewedGame }),
     prepare: async (page) => { await page.click('[data-action="open"]'); await page.click('[data-ply="7"]'); await page.waitForFunction(() => !document.querySelector('.ct-eval-white').getAnimations().length) }
   },
-  { board: 'StudentExercises', tag: '@student', view: DESKTOP, role: 'student', hash: '/my-exercises', ready: '.ct-current', api: student({}), ignore: [POINTS] },
-  { board: 'MobileExercises', tag: '@student', view: PHONE, role: 'student', hash: '/my-exercises', ready: '.ct-current', api: student({ 'GET /students/s1/exercises': studentExercises.slice(0, 3) }), ignore: [POINTS] },
+  { board: 'StudentExercises', tag: '@student', view: DESKTOP, role: 'student', hash: '/my-exercises', ready: '.ct-current', api: student({}), prepare: asDrawn },
+  { board: 'MobileExercises', tag: '@student', view: PHONE, role: 'student', hash: '/my-exercises', ready: '.ct-current', api: student({ 'GET /students/s1/exercises': studentExercises.slice(0, 3) }), prepare: asDrawn },
   { board: 'Solve', tag: '@student', view: DESKTOP, role: 'student', hash: '/my-exercises', ready: '.ct-current', api: student({ 'PUT /student-exercises/a-e12/attempt': {} }), boardAsOne: true, prepare: playOneMove, ignore: EXTRAS },
   { board: 'MobileSolve', tag: '@student', view: PHONE, role: 'student', hash: '/my-exercises', ready: '.ct-current', api: student({ 'PUT /student-exercises/a-e12/attempt': {} }), boardAsOne: true, prepare: playOneMove, ignore: EXTRAS.slice(2) },
   { board: 'StudentCourses', tag: '@student', view: DESKTOP, role: 'student', hash: '/courses', ready: '.ct-course', api: learning },

@@ -17,7 +17,7 @@ it('lists result and points of every puzzle', () => {
   expect([...document.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent))).toEqual([
     ['Solved', '1'], ['Solved with a hint', '0.75'], ['Solution opened', '0'], ['Wrong', '0'], ['Open, hint used', '0']
   ])
-  expect(document.body.textContent).toContain('1.75 of 5 points')
+  expect(document.body.textContent).toContain('1.75 of 5')
   expect($('i')).toBeNull()
 })
 
@@ -44,6 +44,6 @@ it('finalizes at once when all is done, and stays open with the reason when refu
 it('offers no second finalizing, and says when the score was typed in', () => {
   open({ status: 'graded', score: 4 })
   expect($('[data-action="finalize"]')).toBeNull()
-  expect(document.body.textContent).toContain('4 of 5 points')
+  expect(document.body.textContent).toContain('4 of 5')
   expect(document.body.textContent).toContain('The puzzles alone give 1.75 of 5 points')
 })

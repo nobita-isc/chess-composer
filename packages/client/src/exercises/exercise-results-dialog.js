@@ -22,7 +22,7 @@ export function showExerciseResults(apiClient, assignment, { onFinalized, onGrad
     bodyHtml: `
       <div class="ct-grid" style="--min: 140px; --gap: 12px">
         ${statCard('Puzzles done', `${done} of ${results.length}`, open ? `${open} open` : 'All done')}
-        ${graded ? statCard('Final score', scoreText(assignment.score, results.length), 'Graded') : statCard('Points so far', scoreText(points, results.length), 'Not final yet')}
+        ${graded ? statCard('Final score', `${Number(assignment.score) || 0} of ${results.length}`, 'Graded') : statCard('Points so far', `${points} of ${results.length}`, 'Not final yet')}
       </div>
       ${typedIn ? banner('info', 'The score was entered by hand', `The puzzles alone give ${scoreText(points, results.length)}.`) : ''}
       ${table(COLUMNS, results.map((result, i) => {

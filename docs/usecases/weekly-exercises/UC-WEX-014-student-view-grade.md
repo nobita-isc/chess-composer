@@ -13,7 +13,7 @@ Student views their score, admin notes/feedback, and whether the grade is marked
 1. Student opens exercise assignment
 2. System GETs `/api/student-exercises/:id`
 3. Response includes `score`, `notes` (admin feedback), `is_final`
-4. UI renders score and feedback; if `is_final = true`, shows "Final" badge and hides resubmit option
+4. UI renders the points, how each puzzle went (solved, with a hint, solution opened, wrong), and feedback; if `is_final = true`, shows "Final" badge and hides resubmit option
 
 ## Alternate Flows
 - 3a. Score not yet set → `score: null` shown as "Pending"

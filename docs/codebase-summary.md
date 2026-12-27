@@ -93,7 +93,8 @@ Buttons, tables, dialogs, menus, toasts, icons and boards used by every screen. 
 ### Student Module: `src/student/`
 - **exercises-page.js**, **performance-page.js** - the student's pages; the shell is `src/auth/StudentDashboard.js`
 - **open-exercise.js** - opens an exercise, continues from saved answers, queues answers while offline
-- **solve-progress.js** - results and hints per puzzle, saved after each solved puzzle
+- **solve-progress.js** - results and help per puzzle; each counts once; only changes are sent, and the server's answer wins
+- **puzzle-points.js** - points of a puzzle, the same rule as on the server
 - **performance-stats.js** - score by week, trend and average
 
 ### Exercises Module: `src/exercises/`
@@ -101,7 +102,8 @@ Exercise management, puzzle solving, grading and printing.
 
 - **ExercisePanel.js** - page with three tabs: `weekly-exercises-tab.js`, `students-tab.js`, `performance-tab.js`
 - **ExercisePuzzleViewer.js** - puzzle screen for solving, reviewing and grading (one or several students, keys C and X); its markup is in `solve-screen.js`
-- **exercise-assignments-dialog.js** - who has the exercise, with grading, final and reset actions
+- **exercise-assignments-dialog.js** - who has the exercise, with grading, closing and reset actions
+- **exercise-results-dialog.js** - one student's puzzles with points, and "Finalize score"
 - **CreateExerciseDialog.js**, **StudentDialog.js**, **GradeDialog.js**, **assign-exercise-dialog.js**, **student-performance-dialog.js**
 - **PrintPreview.js** - printed puzzles and solutions, a page of its own
 

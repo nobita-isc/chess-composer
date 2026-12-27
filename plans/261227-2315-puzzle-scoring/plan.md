@@ -1,6 +1,6 @@
 ---
 title: "Scores with hints and solutions, one scored try per puzzle, results for the teacher"
-status: in-progress
+status: completed
 priority: P2
 size: M
 human_effort: 1-2h
@@ -42,8 +42,8 @@ Today: `puzzle_hints` holds '1' for a hint and for the solution alike, is sent o
 
 | Phase | Name | Status |
 |---|---|---|
-| 1 | [Server](phase-01-server.md) | pending |
-| 2 | [Pages](phase-02-pages.md) | pending |
+| 1 | [Server](phase-01-server.md) | completed |
+| 2 | [Pages](phase-02-pages.md) | completed |
 
 Phase 1 is a pull request of its own, live and checked before phase 2 is merged: the server from before refuses help '2' and fractions, and the queue deletes refused answers. Going back: `web` first, then `api`.
 

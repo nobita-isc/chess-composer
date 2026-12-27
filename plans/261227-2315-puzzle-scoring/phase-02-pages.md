@@ -1,7 +1,7 @@
 ---
 phase: 2
 title: "Pages"
-status: pending
+status: completed
 size: M
 human_effort: 1h
 dependencies: [1]
@@ -34,11 +34,11 @@ Covers R1-R3, R5-R8, R10.
 - `e2e/design-fidelity/screens.js`: the score text differs from the artboards on purpose.
 
 ## Implementation Steps
-- [ ] 1. Points and progress with tests
-- [ ] 2. Solve screen
-- [ ] 3. Teacher's results and finalize
-- [ ] 4. Student's list and Performance
-- [ ] 5. Browser test, design comparison, docs
+- [x] 1. Points and progress with tests
+- [x] 2. Solve screen
+- [x] 3. Teacher's results and finalize
+- [x] 4. Student's list and Performance
+- [x] 5. Browser test, design comparison, docs
 
 ## Tests
 - `solve-progress.test.js`: help saved at once; settled stays; solution then solved gives 0; the server's answer is taken over; nothing from before a reset is sent again.
@@ -47,7 +47,7 @@ Covers R1-R3, R5-R8, R10.
 - `e2e/puzzle-scoring.spec.js`: a student solves with a hint, reloads, cannot win the point back; the teacher sees 0.75 and finalizes; the student sees it.
 
 ## Success Criteria
-- [ ] Unit, Postgres, browser, image and design suites pass.
+- [x] Unit, Postgres, browser, image and design suites pass.
 
 ## Risk Assessment
 `openExercisePuzzleViewer` also serves Generate and the teacher's "Play": without `progress` nothing may ask or save.

@@ -12,7 +12,7 @@ Admin resets a student's score (and final flag) to allow reattempt or re-grading
 ## Main Flow
 1. Admin clicks "Reset Score" for a student assignment
 2. System PUTs `/api/student-exercises/:id/reset-score`
-3. Service clears score and `is_final` flag
+3. Service clears score, results, help and `is_final` flag
 4. Returns 200 with updated data
 
 ## Alternate Flows
@@ -20,8 +20,8 @@ Admin resets a student's score (and final flag) to allow reattempt or re-grading
 - 2b. Non-admin → 403
 
 ## Postconditions
-- `student_exercises.score = null`, `is_final = false`
-- Student can submit new attempt
+- `student_exercises.score = 0`, `is_final = false`
+- Every puzzle counts again. This is the only way to a second scored try
 
 ## Related
 - API: `PUT /api/student-exercises/:id/reset-score`
