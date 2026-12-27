@@ -56,7 +56,7 @@ export class VideoLibraryRepository {
       params.push(folder)
     }
     if (q) {
-      conditions.push('title LIKE ?')
+      conditions.push('LOWER(title) LIKE LOWER(?)')
       params.push(`%${q}%`)
     }
 

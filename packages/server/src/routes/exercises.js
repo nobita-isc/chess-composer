@@ -6,22 +6,20 @@ import { Hono } from 'hono';
 import { exerciseService } from '../exercises/ExerciseService.js';
 import { exerciseRepository } from '../exercises/ExerciseRepository.js';
 import { pdfGenerator } from '../exercises/PdfGenerator.js';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import { requireRole } from '../middleware/roleMiddleware.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 const exercises = new Hono();
 
-const uploadsDir = path.join(__dirname, '../../uploads');
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true });
-}
+/** A student sees the exercises assigned to them; admins see all. */
+const assignedOnly = async (c, next) => {
+  const user = c.get('user');
+  if (user?.role !== 'admin' && !(user?.student_id && await exerciseRepository.isAlreadyAssigned(user.student_id, c.req.param('id')))) {
+    return c.json({ success: false, error: 'This exercise is not assigned to you' }, 403);
+  }
+  await next();
+};
 
-exercises.get('/', async (c) => {
+exercises.get('/', requireRole('admin'), async (c) => {
   try {
     const exerciseList = await exerciseService.getAllExercisesWithStats();
     return c.json({ success: true, data: exerciseList });
@@ -48,7 +46,7 @@ exercises.post('/', requireRole('admin'), async (c) => {
   }
 });
 
-exercises.get('/current-week', async (c) => {
+exercises.get('/current-week', requireRole('admin'), async (c) => {
   try {
     const weekStart = exerciseService.getWeekStart();
     const weekEnd = exerciseService.getWeekEnd(weekStart);
@@ -69,7 +67,7 @@ exercises.get('/current-week', async (c) => {
   }
 });
 
-exercises.get('/:id', async (c) => {
+exercises.get('/:id', assignedOnly, async (c) => {
   try {
     const id = c.req.param('id');
     const result = await exerciseService.getExerciseWithPuzzles(id);
@@ -81,7 +79,7 @@ exercises.get('/:id', async (c) => {
   }
 });
 
-exercises.get('/:id/pdf', async (c) => {
+exercises.get('/:id/pdf', assignedOnly, async (c) => {
   try {
     const id = c.req.param('id');
     const result = await exerciseService.getExerciseWithPuzzles(id);
@@ -152,7 +150,7 @@ exercises.post('/:id/assign', requireRole('admin'), async (c) => {
   }
 });
 
-exercises.get('/:id/assignments', async (c) => {
+exercises.get('/:id/assignments', requireRole('admin'), async (c) => {
   try {
     const id = c.req.param('id');
     const assignments = await exerciseRepository.findExerciseAssignments(id);

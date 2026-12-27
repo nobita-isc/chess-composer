@@ -1,11 +1,11 @@
 /**
  * DatabaseLoader.js (Server Version)
- * Load and query puzzles from SQLite database
- *
- * Port of the client-side version to work with better-sqlite3.
+ * Load and query puzzles
  */
 
 import { database } from './SqliteDatabase.js';
+import { driverNameOf } from './dialect.js';
+import { findPuzzleCandidates } from './puzzle-search.js';
 
 export class DatabaseLoader {
   constructor() {
@@ -40,7 +40,7 @@ export class DatabaseLoader {
   }
 
   /**
-   * Query puzzles with filters (uses fast in-memory theme index)
+   * Query puzzles with filters (theme index in memory on SQLite, SQL on Postgres)
    * @param {object} options - Query options
    * @returns {array} - Array of puzzle objects
    */
@@ -58,7 +58,11 @@ export class DatabaseLoader {
 
     let puzzleIds = [];
 
-    if (themes.length > 0 && this.db.themeIndex) {
+    if (driverNameOf(this.db) === 'postgres') {
+      puzzleIds = await findPuzzleCandidates(this.db, {
+        themes, minRating, maxRating, minPopularity, limit, blockedIds: excludeBlocked ? this.blockedIds : []
+      });
+    } else if (themes.length > 0 && this.db.themeIndex) {
       // Use fast in-memory index
       const idSets = themes.map(theme =>
         new Set(this.db.getPuzzleIdsByTheme(theme, { minRating, maxRating, minPopularity }))
@@ -73,7 +77,7 @@ export class DatabaseLoader {
       }
       puzzleIds = Array.from(allIds);
     } else {
-      // No theme filter or no index - use SQL (slower fallback)
+      // No theme filter
       const rows = await this.db.query(`
         SELECT id FROM puzzles
         WHERE rating BETWEEN ? AND ?
@@ -95,7 +99,7 @@ export class DatabaseLoader {
     const sampled = this.randomSample(puzzleIds, limit);
 
     // Fetch full puzzle data for sampled IDs
-    const rows = this.db.getPuzzlesByIds(sampled);
+    const rows = await this.db.getPuzzlesByIds(sampled);
 
     // Shuffle for randomness
     const shuffled = this.shuffleArray(rows);
@@ -167,39 +171,6 @@ export class DatabaseLoader {
   async getTotalCount() {
     if (!this.isLoaded()) return 0;
     return (await this.db.queryScalar('SELECT COUNT(*) FROM puzzles')) || 0;
-  }
-
-  /**
-   * Get available themes from the theme index
-   * @returns {array} - Array of theme names
-   */
-  getAvailableThemes() {
-    if (!this.db.themeIndex) return [];
-    return Array.from(this.db.themeIndex.keys());
-  }
-
-  /**
-   * Get statistics about themes
-   * @returns {object} - Stats object
-   */
-  getStats() {
-    const totalPuzzles = this.getTotalCount();
-    const themes = [];
-
-    if (this.db.themeIndex) {
-      for (const [theme, puzzles] of this.db.themeIndex.entries()) {
-        themes.push({
-          theme,
-          count: puzzles.length
-        });
-      }
-      themes.sort((a, b) => b.count - a.count);
-    }
-
-    return {
-      totalPuzzles,
-      themes
-    };
   }
 }
 

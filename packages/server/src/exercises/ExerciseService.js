@@ -56,8 +56,7 @@ export class ExerciseService {
     const weekStart = data.weekStart || this.getWeekStart();
     const weekEnd = this.getWeekEnd(weekStart);
 
-    // getPuzzlesByIds is a sync better-sqlite3 call on the sqlite path
-    const puzzles = database.getPuzzlesByIds(puzzleIds);
+    const puzzles = await database.getPuzzlesByIds(puzzleIds);
     const puzzlesWithRating = puzzles.filter(p => p.rating != null);
     const avgRating = puzzlesWithRating.length > 0
       ? Math.round(puzzlesWithRating.reduce((sum, p) => sum + p.rating, 0) / puzzlesWithRating.length)
@@ -92,7 +91,7 @@ export class ExerciseService {
     }
 
     const puzzleIds = exercise.puzzle_ids.split(',');
-    const puzzles = database.getPuzzlesByIds(puzzleIds);
+    const puzzles = await database.getPuzzlesByIds(puzzleIds);
 
     const orderedPuzzles = puzzleIds.map(id => puzzles.find(p => p.id === id)).filter(Boolean);
 
@@ -138,6 +137,8 @@ export class ExerciseService {
 
       if (result.success) {
         results.push({ ...result.data, student_name: student.name });
+      } else if (result.duplicate) {
+        errors.push(`${student.name} is already assigned to this exercise`);
       } else {
         errors.push(`Failed to assign to ${student.name}: ${result.error}`);
       }

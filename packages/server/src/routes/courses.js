@@ -5,6 +5,7 @@
 import { Hono } from 'hono'
 import { courseRepository } from '../lessons/CourseRepository.js'
 import { requireRole } from '../middleware/roleMiddleware.js'
+import { emptyNumbersAsNull, wholeNumberProblem } from '../shared/whole-numbers.js'
 
 const courses = new Hono()
 
@@ -75,7 +76,9 @@ courses.get('/:id/lessons', async (c) => {
 
 courses.post('/:id/lessons', requireRole('admin'), async (c) => {
   try {
-    const data = await c.req.json()
+    const data = emptyNumbersAsNull(await c.req.json(), ['order_index'])
+    const problem = wholeNumberProblem(data, ['order_index'])
+    if (problem) return c.json({ success: false, error: problem }, 400)
     if (!data.title?.trim()) return c.json({ success: false, error: 'Title is required' }, 400)
     const result = await courseRepository.createLesson(c.req.param('id'), { ...data, title: data.title.trim() })
     return c.json({ success: true, data: result.data }, 201)

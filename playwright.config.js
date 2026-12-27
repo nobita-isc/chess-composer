@@ -6,18 +6,13 @@
  */
 
 import { defineConfig, devices } from '@playwright/test';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import { API_PORT as SERVER_PORT, CLIENT_PORT } from './e2e/helpers/ports.js';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-const E2E_DB_PATH = path.resolve(__dirname, 'packages/server/data/puzzles-e2e.db');
+import { serverEnv } from './e2e/helpers/test-database.js';
 
 export default defineConfig({
   testDir: 'e2e',
-  // Has its own config: it needs no database and no fixed ports.
-  testIgnore: 'design-fidelity/**',
+  // These have their own configs.
+  testIgnore: ['design-fidelity/**', 'built-app/**'],
   timeout: 30000,
   retries: process.env.CI ? 2 : 0,
   reporter: [['list'], ['html', { open: 'never' }]],
@@ -44,8 +39,7 @@ export default defineConfig({
       // NEVER reuse: a dev server on this port is bound to the MAIN DB and will be polluted by API-based seeding.
       reuseExistingServer: false,
       env: {
-        DATABASE_DRIVER: 'sqlite', // never the Postgres of the shell this runs in
-        SQLITE_PATH: E2E_DB_PATH,
+        ...serverEnv,
         NODE_ENV: 'test',
         PORT: String(SERVER_PORT),
       },

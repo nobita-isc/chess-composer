@@ -7,7 +7,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { CLONE_DB } from '../packages/server/test-utils/seed-test-db.js';
+import { testDatabase } from './helpers/test-database.js';
 import { seedTestUsers, TEST_ADMIN, TEST_STUDENT } from '../packages/server/test-utils/seed-test-users.js';
 import { tokenFor } from '../packages/server/test-utils/sign-test-token.js';
 
@@ -21,7 +21,7 @@ const ACCESS_TOKEN_KEY = 'chess_access_token';
 export default async function globalSetup() {
   // 1. Seed test users into the cloned DB
   console.log('[e2e setup] Seeding test users...');
-  const { adminId, studentId } = await seedTestUsers(CLONE_DB);
+  const { adminId, studentId } = await seedTestUsers(testDatabase);
 
   // 2. Generate tokens
   const adminToken = tokenFor({ id: adminId, username: TEST_ADMIN.username, role: 'admin' });
@@ -38,7 +38,6 @@ export default async function globalSetup() {
   // 4. Expose IDs via env for tests that need them
   process.env.E2E_ADMIN_ID = adminId;
   process.env.E2E_STUDENT_ID = studentId;
-  process.env.E2E_DB_PATH = CLONE_DB;
 
   console.log('[e2e setup] Done. Users seeded, tokens written.');
 }

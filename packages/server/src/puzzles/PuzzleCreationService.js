@@ -82,7 +82,7 @@ export class PuzzleCreationService {
 
     if (!result.success) {
       // Handle duplicate ID from database constraint (race condition fallback)
-      if (result.error && result.error.includes('UNIQUE constraint')) {
+      if (result.duplicate) {
         return {
           success: false,
           error: `Puzzle with ID "${normalized.id}" already exists`

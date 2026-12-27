@@ -3,11 +3,14 @@
  */
 
 import { Hono } from 'hono';
+import { requireRole } from '../middleware/roleMiddleware.js';
 import { databaseGenerator } from '../database/DatabaseGenerator.js';
 import { reportManager } from '../reports/PuzzleReportManager.js';
+import { wholeNumberProblem } from '../shared/whole-numbers.js';
 import { puzzleCreationService } from '../puzzles/PuzzleCreationService.js';
 
 const puzzles = new Hono();
+puzzles.use('*', requireRole('admin')); // students get their puzzles with the exercise
 
 puzzles.post('/', async (c) => {
   try {
@@ -49,6 +52,8 @@ puzzles.post('/generate', async (c) => {
     const body = await c.req.json();
     const { theme = null, count = 10, minRating = 1000, maxRating = 3000, minPopularity = 80 } = body;
 
+    const problem = wholeNumberProblem(body, ['count', 'minRating', 'maxRating', 'minPopularity']);
+    if (problem) return c.json({ success: false, error: problem }, 400);
     if (count < 1 || count > 20) return c.json({ success: false, error: 'Count must be between 1 and 20' }, 400);
 
     databaseGenerator.setBlockedIds(reportManager.getBlockedPuzzleIds());

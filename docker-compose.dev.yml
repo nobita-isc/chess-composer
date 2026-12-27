@@ -1,5 +1,5 @@
 # ============================================================
-# DEV ONLY — Local Postgres for testing the migration CLI.
+# DEV ONLY — Local Postgres for development and tests.
 #
 # Credentials here (postgres/postgres) are intentionally weak
 # and are ONLY safe for a loopback dev environment.
@@ -13,7 +13,7 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5433:5432" # this computer only; 5433 leaves a Postgres of your own alone
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres

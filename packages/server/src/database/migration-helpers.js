@@ -8,20 +8,7 @@
  * mechanisms that don't raise errors when the column already exists.
  */
 
-/**
- * Detect driver type from a db instance passed to a migration fn.
- * Works with both SqliteDatabase facade and raw driver objects.
- * @param {object} db
- * @returns {'postgres'|'sqlite'}
- */
-function detectDriver(db) {
-  // Raw SqliteDriver / PostgresDriver have a 'name' property
-  if (db.name === 'postgres') return 'postgres';
-  if (db.name === 'sqlite') return 'sqlite';
-  // SqliteDatabase facade: driver set means postgres path
-  if (db.driver) return 'postgres';
-  return 'sqlite';
-}
+import { driverNameOf } from './dialect.js';
 
 /**
  * Add a column to a table only if it does not already exist.
@@ -35,7 +22,7 @@ function detectDriver(db) {
  * @returns {Promise<boolean>} true if column was added, false if it already existed
  */
 export async function addColumnIfNotExists(db, table, column, type) {
-  const driver = detectDriver(db);
+  const driver = driverNameOf(db);
 
   if (driver === 'postgres') {
     // PG 9.6+ supports IF NOT EXISTS on ADD COLUMN — no TX poisoning.

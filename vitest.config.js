@@ -1,10 +1,11 @@
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 
 export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
     include: ['packages/**/tests/**/*.test.js'],
+    exclude: [...configDefaults.exclude, 'packages/server/tests/postgres/**'], // npm run test:postgres
     testTimeout: 10000,
     coverage: {
       provider: 'v8',

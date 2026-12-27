@@ -4,19 +4,23 @@
  * Used by migrate-to-postgres CLI to determine copy order and validate completeness.
  *
  * Dependency rule: a table's deps must be copied before the table itself.
- * puzzle_reports uses BIGSERIAL PK — sequence must be reset after copy.
+ * Tables with hasSerialPk have a counter that must be reset after the copy.
  * schema_migrations is intentionally excluded: handled by migration-runner.
  */
 
 /** @type {Array<{ name: string, pk: string[], deps: string[], hasSerialPk: boolean }>} */
 const MANIFEST = [
   // Standalone — no FK deps
+  { name: 'categories',            pk: ['id'],         deps: [],                                    hasSerialPk: true },
+  { name: 'videos',                pk: ['id'],         deps: [],                                    hasSerialPk: false },
+  { name: 'game_analyses',         pk: ['id'],         deps: [],                                    hasSerialPk: false },
   { name: 'puzzles',               pk: ['id'],         deps: [],                                    hasSerialPk: false },
   { name: 'students',              pk: ['id'],         deps: [],                                    hasSerialPk: false },
   { name: 'courses',               pk: ['id'],         deps: [],                                    hasSerialPk: false },
   { name: 'weekly_exercises',      pk: ['id'],         deps: [],                                    hasSerialPk: false },
 
   // Single-level deps
+  { name: 'themes',                pk: ['id'],         deps: ['categories'],                        hasSerialPk: true },
   { name: 'users',                 pk: ['id'],         deps: ['students'],                          hasSerialPk: false },
   { name: 'lessons',               pk: ['id'],         deps: ['courses'],                           hasSerialPk: false },
   { name: 'puzzle_modifications',  pk: ['puzzle_id'],  deps: [],                                    hasSerialPk: false },
@@ -71,14 +75,6 @@ export function getOrderedTables() {
 }
 
 /**
- * Returns all tables that have a BIGSERIAL / serial PK needing sequence reset.
- * @returns {typeof MANIFEST}
- */
-export function getSerialPkTables() {
-  return MANIFEST.filter(t => t.hasSerialPk);
-}
-
-/**
  * Find a single table entry by name. Returns undefined if not found.
  * @param {string} name
  * @returns {object|undefined}
@@ -88,11 +84,10 @@ export function getTable(name) {
 }
 
 /**
- * Assert that every table in the SQLite database is present in the manifest.
- * Warns to stderr for any table not listed (excludes schema_migrations).
+ * Warns to stderr about source tables that are not in the manifest (excludes schema_migrations).
  * @param {import('better-sqlite3').Database} sqliteRawDb
  */
-export function assertCompleteness(sqliteRawDb) {
+export function warnAboutUnknownTables(sqliteRawDb) {
   const EXCLUDED = new Set(['schema_migrations']);
   const knownNames = new Set(MANIFEST.map(t => t.name));
   const rows = sqliteRawDb

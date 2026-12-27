@@ -1,14 +1,9 @@
 /**
  * SqliteDatabase.js (Server Version)
- * better-sqlite3 database wrapper for Node.js server.
- *
- * Phase 1 note: This file now branches on DATABASE_DRIVER env var.
- *   - driver=sqlite (default): original sync behaviour unchanged. `this.driver` is null.
- *   - driver=postgres: `this.driver` is a PostgresDriver instance. Sync methods throw
- *     "not yet wired" — Phase 2 converts all callers to async.
- *
- * The class name and singleton export are intentionally preserved for back-compat.
- * Rename deferred to a later cleanup pass.
+ * The database object of the app, for both drivers (see database-config.js).
+ *   - postgres: `this.driver` is a PostgresDriver, `this.db` and `this.themeIndex` stay null.
+ *   - sqlite: `this.db` is a better-sqlite3 instance, `this.driver` stays null.
+ * The class keeps its old name because many files import it.
  */
 
 import Database from 'better-sqlite3';
@@ -29,6 +24,11 @@ export class SqliteDatabase {
 
     // Postgres path: async driver instance (postgres driver only)
     this.driver = null;
+  }
+
+  /** Which driver is in use; migrations and queries that differ read it. */
+  get name() {
+    return this.driver ? 'postgres' : 'sqlite';
   }
 
   /**
@@ -93,7 +93,7 @@ export class SqliteDatabase {
   }
 
   // ---------------------------------------------------------------------------
-  // Theme index (sqlite path — untouched for Phase 1)
+  // Theme index (sqlite only; Postgres searches in SQL, see puzzle-search.js)
   // ---------------------------------------------------------------------------
 
   buildThemeIndex() {
@@ -130,11 +130,10 @@ export class SqliteDatabase {
       .map(p => p.id);
   }
 
-  getPuzzlesByIds(ids) {
+  async getPuzzlesByIds(ids) {
     if (ids.length === 0) return [];
     const placeholders = ids.map(() => '?').join(',');
-    const stmt = this.db.prepare(`SELECT * FROM puzzles WHERE id IN (${placeholders})`);
-    return stmt.all(...ids);
+    return this.query(`SELECT * FROM puzzles WHERE id IN (${placeholders})`, ids);
   }
 
   // ---------------------------------------------------------------------------
@@ -194,6 +193,7 @@ export class SqliteDatabase {
     // await Promise-returning callbacks; use exec() instead.
     const self = this;
     const shim = {
+      name: 'sqlite',
       async query(sql, params = []) { return self.db.prepare(sql).all(...params); },
       async queryOne(sql, params = []) { return self.db.prepare(sql).get(...params) ?? null; },
       async queryScalar(sql, params = []) {
@@ -222,14 +222,15 @@ export class SqliteDatabase {
     return this.initialized && (this.db !== null || this.driver !== null);
   }
 
-  close() {
+  async close() {
     if (this.db) {
       this.db.close();
       this.db = null;
     }
     if (this.driver) {
-      this.driver.close().catch(() => {});
+      const { driver } = this;
       this.driver = null;
+      await driver.close().catch(() => {});
     }
     this.initialized = false;
   }
