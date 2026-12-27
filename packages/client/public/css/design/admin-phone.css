@@ -46,6 +46,7 @@
   /* Big enough for a finger */
   .ct-app:not(.ct-app--student) .ct-btn, .ct-table-wrap--cards .ct-btn, .ct-dialog .ct-btn, .ct-menu button { min-height: 44px; }
   .ct-app:not(.ct-app--student) .ct-btn--icon, .ct-dialog .ct-btn--icon { min-width: 44px; }
+  .ct-pane-item > .ct-more { top: 6px; }
 
   /* Room for dialogs; 16px text keeps an iPhone from zooming into a field */
   .ct-overlay { padding: 12px; }
