@@ -173,49 +173,55 @@ export class ExerciseRepository {
   /**
    * @param {string} id
    * @param {object} data
-   * @param {{ onlyOpen?: boolean }} [opts] - onlyOpen: change nothing once it is graded or final.
-   *   Checked in the UPDATE itself, so a grade saved at the same moment is safe too.
+   * @param {{ onlyOpen?: boolean, onlyUngraded?: boolean, unchangedSince?: object }} [opts]
+   *   onlyOpen: change nothing once it is graded or final. onlyUngraded: nothing once it is graded.
+   *   unchangedSince: a row read before; change nothing when its answers are different by now (conflict: true).
+   *   Checked in the UPDATE itself, so what is saved at the same moment is safe too.
    */
-  async updateStudentExercise(id, data, { onlyOpen = false } = {}) {
-    try {
-      const existing = await this.findStudentExerciseById(id);
-      if (!existing) {
-        return { success: false, error: 'Assignment not found' };
-      }
-
-      const updates = [];
-      const params = [];
-
-      if (data.score !== undefined) { updates.push('score = ?'); params.push(data.score); }
-      if (data.answer_pdf_path !== undefined) { updates.push('answer_pdf_path = ?'); params.push(data.answer_pdf_path); }
-      if (data.status !== undefined) { updates.push('status = ?'); params.push(data.status); }
-      if (data.notes !== undefined) { updates.push('notes = ?'); params.push(data.notes); }
-      if (data.puzzle_results !== undefined) { updates.push('puzzle_results = ?'); params.push(data.puzzle_results); }
-      if (data.puzzle_hints !== undefined) { updates.push('puzzle_hints = ?'); params.push(data.puzzle_hints); }
-      if (data.is_final !== undefined) { updates.push('is_final = ?'); params.push(data.is_final); }
-      if (data.status === 'graded') { updates.push('graded_at = ?'); params.push(new Date().toISOString()); }
-
-      if (updates.length === 0) {
-        return { success: true, data: existing };
-      }
-
-      params.push(id);
-      const open = onlyOpen ? " AND COALESCE(status, 'assigned') <> 'graded' AND COALESCE(is_final, 0) = 0" : '';
-      const { changes } = await database.run(
-        `UPDATE student_exercises SET ${updates.join(', ')} WHERE id = ?${open}`,
-        params
-      );
-      if (onlyOpen && !changes) {
-        return { success: false, error: 'This exercise is already graded and can no longer be changed' };
-      }
-
-      return {
-        success: true,
-        data: await this.findStudentExerciseById(id)
-      };
-    } catch (error) {
-      return { success: false, error: error.message };
+  async updateStudentExercise(id, data, { onlyOpen = false, onlyUngraded = false, unchangedSince = null } = {}) {
+    // A database error is thrown, not returned as a refusal: a browser drops answers that were refused.
+    const existing = await this.findStudentExerciseById(id);
+    if (!existing) {
+      return { success: false, error: 'Assignment not found' };
     }
+
+    const updates = [];
+    const params = [];
+
+    if (data.score !== undefined) { updates.push('score = ?'); params.push(data.score); }
+    if (data.answer_pdf_path !== undefined) { updates.push('answer_pdf_path = ?'); params.push(data.answer_pdf_path); }
+    if (data.status !== undefined) { updates.push('status = ?'); params.push(data.status); }
+    if (data.notes !== undefined) { updates.push('notes = ?'); params.push(data.notes); }
+    if (data.puzzle_results !== undefined) { updates.push('puzzle_results = ?'); params.push(data.puzzle_results); }
+    if (data.puzzle_hints !== undefined) { updates.push('puzzle_hints = ?'); params.push(data.puzzle_hints); }
+    if (data.is_final !== undefined) { updates.push('is_final = ?'); params.push(data.is_final); }
+    if (data.status === 'graded') { updates.push('graded_at = ?'); params.push(new Date().toISOString()); }
+
+    if (updates.length === 0) {
+      return { success: true, data: existing };
+    }
+
+    params.push(id);
+    let where = 'id = ?';
+    if (onlyOpen || onlyUngraded) where += " AND COALESCE(status, 'assigned') <> 'graded'";
+    if (onlyOpen) where += ' AND COALESCE(is_final, 0) = 0';
+    if (unchangedSince) {
+      where += " AND COALESCE(puzzle_results, '') = ? AND COALESCE(puzzle_hints, '') = ?";
+      params.push(unchangedSince.puzzle_results || '', unchangedSince.puzzle_hints || '');
+    }
+    const { changes } = await database.run(
+      `UPDATE student_exercises SET ${updates.join(', ')} WHERE ${where}`,
+      params
+    );
+    if (unchangedSince && !changes) return { success: false, conflict: true, error: 'The answers changed meanwhile' };
+    if (onlyOpen && !changes) {
+      return { success: false, error: 'This exercise is already graded and can no longer be changed' };
+    }
+
+    return {
+      success: true,
+      data: await this.findStudentExerciseById(id)
+    };
   }
 
   async getStudentPerformance(studentId) {

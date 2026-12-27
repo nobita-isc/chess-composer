@@ -69,7 +69,7 @@ export class ThemeAnalyticsService {
         results = a.puzzle_results.split(',').map(r => r.trim())
       } else if (a.score !== null && a.total_puzzles > 0) {
         // Synthesize: distribute correct answers across puzzles
-        results = puzzleIds.map((_, i) => i < a.score ? '1' : '0')
+        results = puzzleIds.map((_, i) => i < Math.floor(a.score) ? '1' : '0')
       } else {
         continue // skip if no grading data at all
       }

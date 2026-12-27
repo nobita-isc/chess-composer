@@ -248,7 +248,7 @@ Client
 | puzzles.js | /api/puzzles/generate, /custom, /stats, /:id/block, /:id/unblock, /:id/fen | POST, GET, PUT | ✅ |
 | themes.js | /api/themes/list, /categories, /stats | GET | ✅ |
 | exercises.js | /api/exercises/*, /:id (rename), /export | CRUD + PUT, GET | ✅ |
-| student-exercises.js | /api/student-exercises/grade, /upload, /list, /:id/* | POST, GET, PUT | ✅ |
+| student-exercises.js | /api/student-exercises/:id and /:id/attempt, /grade, /finalize, /mark-final, /reset-score, /notes, /upload, /download | POST, GET, PUT | ✅ |
 | students.js | /api/students/* | CRUD | ✅ |
 | reports.js | /api/reports/submit, /list, /dismiss | POST, GET, PATCH | ✅ |
 | users.js | /api/users/* (admin only) | CRUD | ✅ |
