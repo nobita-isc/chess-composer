@@ -1,11 +1,17 @@
 /** Uploaded lesson files are sent only for a link the server signed. */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import Database from 'better-sqlite3'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import path from 'path'
 import { marked } from 'marked'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { SqliteDriver } from '../src/database/drivers/sqlite-driver.js'
+import { runMigrations } from '../src/database/migration-runner.js'
 
-let root, signFileLinks, signFileLinksInMarkdown, withoutKeys, files, hideKeys
+const holder = vi.hoisted(() => ({ db: null }))
+vi.mock('../src/database/SqliteDatabase.js', () => ({ database: { query: (...args) => holder.db.query(...args), run: (...args) => holder.db.run(...args) } }))
+
+let root, signFileLinks, signFileLinksInMarkdown, withoutKeys, files, hideKeys, stored, signerFor
 beforeAll(async () => {
   root = mkdtempSync(path.join(tmpdir(), 'chess-links-'))
   for (const dir of ['videos', 'courses']) mkdirSync(path.join(root, dir))
@@ -15,7 +21,14 @@ beforeAll(async () => {
   writeFileSync(path.join(root, 'answer.pdf'), 'answer')
   vi.stubEnv('UPLOADS_DIR', root)
   vi.resetModules()
-  ;({ signFileLinks, signFileLinksInMarkdown, withoutKeys, hideKeys } = await import('../src/lessons/file-links.js'))
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  holder.db = new SqliteDriver()
+  holder.db.db = new Database(':memory:')
+  await runMigrations(holder.db)
+  stored = await import('../src/files/stored-files.js')
+  await stored.recordUnknownFiles()
+  ;({ withoutKeys, hideKeys, fileLinkSignerFor: signerFor } = await import('../src/lessons/file-links.js'))
+  ;({ sign: signFileLinks, signMarkdown: signFileLinksInMarkdown } = await signerFor([VIDEO]))
   ;({ default: files } = await import('../src/routes/lesson-files.js'))
 })
 afterAll(() => { vi.unstubAllEnvs(); rmSync(root, { recursive: true }) })
@@ -108,6 +121,60 @@ describe('signing notes', () => {
   it('images show, the rest of the text stays', () => {
     expect(marked.parse(signFileLinksInMarkdown(`![](${VIDEO})`))).toContain(`src="${signFileLinks(VIDEO)}"`)
     for (const text of ['## Forks\n- **one** https://youtu.be/abc', `Type ${VIDEO}`, `Type \`${URL_}\``, `https://other.example/files${VIDEO}`, 'https://app.example/uploads/videos/none.mp4', null]) expect(signFileLinksInMarkdown(text)).toBe(text)
+  })
+})
+
+describe('which files get a link', () => {
+  it('are those that a text names, also when an underscore of markdown follows, found with one query', async () => {
+    const query = vi.spyOn(holder.db, 'query')
+    const { sign, signMarkdown } = await signerFor([`_https://app.example${VIDEO}_`, null, 7, '{"a":"/uploads/courses/17_ab.mp4"}', '/uploads/videos/none.mp4'])
+    expect(query).toHaveBeenCalledTimes(1)
+    query.mockRestore()
+    expect(signMarkdown(`_https://app.example${VIDEO}_`)).toContain('?key=')
+    expect(sign('/uploads/courses/17_ab.mp4')).toContain('?key=')
+    expect(sign('/uploads/videos/none.mp4')).toBe('/uploads/videos/none.mp4')
+  })
+
+  it('are not the deleted ones, and an open link to one stops working', async () => {
+    const other = '/uploads/videos/18_cd.mp4'
+    const link = (await signerFor([other])).sign(other)
+    expect((await get(link)).status).toBe(200)
+    await stored.markFileDeleted('videos/18_cd.mp4')
+    expect((await signerFor([other])).sign(other)).toBe(other)
+    expect((await get(link)).status).toBe(404)
+    await stored.recordUnknownFiles() // a restart does not bring it back
+    expect((await get(link)).status).toBe(404)
+  })
+})
+
+describe('the table of stored files', () => {
+  const file = (key) => path.join(root, key)
+  const has = async (key) => (await stored.existingFiles([key])).has(key)
+
+  it('keeps a video deleted that it did not know', async () => {
+    writeFileSync(file('videos/30_x.mp4'), 'late')
+    await stored.markFileDeleted('videos/30_x.mp4')
+    await stored.recordUnknownFiles()
+    expect(await has('videos/30_x.mp4')).toBe(false)
+  })
+
+  it('forgets a file that is gone from the folder, until it is back', async () => {
+    writeFileSync(file('videos/31_x.mp4'), 'a')
+    expect((await stored.recordUnknownFiles()).added).toBe(1)
+    rmSync(file('videos/31_x.mp4'))
+    expect(await stored.recordUnknownFiles()).toEqual({ added: 0, gone: 1 })
+    expect(await has('videos/31_x.mp4')).toBe(false)
+    writeFileSync(file('videos/31_x.mp4'), 'a')
+    await stored.recordUnknownFiles()
+    expect(await has('videos/31_x.mp4')).toBe(true)
+  })
+
+  it('keeps no file that it could not record', async () => {
+    const { run } = holder.db
+    holder.db.run = async () => { throw new Error('database gone') }
+    await expect(stored.saveFile('videos/32_x.mp4', Buffer.from('a'))).rejects.toThrow('database gone')
+    holder.db.run = run
+    expect(existsSync(file('videos/32_x.mp4'))).toBe(false)
   })
 })
 

@@ -1,0 +1,68 @@
+/** Uploaded files in a folder of this machine. */
+
+import fs from 'fs'
+import path from 'path'
+import { Readable } from 'stream'
+import { pipeline } from 'stream/promises'
+import { sendStoredFile } from '../uploaded-files.js'
+import { checkedKey, FOLDERS, splitKey } from './file-keys.js'
+
+/** @param {string} root */
+export function diskStore(root) {
+  const dirOf = (folder) => (folder === 'answers' ? root : path.join(root, folder)) // answer PDFs lie in the root itself
+  const fileOf = (key) => {
+    const { folder, name } = splitKey(checkedKey(key))
+    return path.join(dirOf(folder), name)
+  }
+
+  return {
+    kind: 'disk',
+
+    async put(key, body) {
+      const file = fileOf(key)
+      await fs.promises.mkdir(path.dirname(file), { recursive: true })
+      const part = path.join(path.dirname(file), `.part-${path.basename(file)}`) // a cut-off upload never looks complete
+      try {
+        await pipeline(body instanceof Readable ? body : Readable.from([body]), fs.createWriteStream(part))
+        await fs.promises.rename(part, file)
+      } catch (error) {
+        await fs.promises.rm(part, { force: true })
+        throw error
+      }
+    },
+
+    async stat(key) {
+      const stat = await fs.promises.stat(fileOf(key)).catch(() => null)
+      return stat?.isFile() ? { size: stat.size } : null
+    },
+
+    async read(key) {
+      const file = await fs.promises.open(fileOf(key)) // fails here and not later in the stream
+      return file.createReadStream()
+    },
+
+    remove: (key) => fs.promises.rm(fileOf(key), { force: true }),
+
+    async list() {
+      const found = []
+      for (const folder of FOLDERS) {
+        const entries = await fs.promises.readdir(dirOf(folder), { withFileTypes: true }).catch((error) => {
+          if (error.code === 'ENOENT') return []
+          throw error // a folder that cannot be read is not an empty one
+        })
+        for (const entry of entries) {
+          const key = `${folder}/${entry.name}`
+          if (entry.isFile() && splitKey(key)) found.push({ key, size: (await fs.promises.stat(fileOf(key))).size })
+        }
+      }
+      return found
+    },
+
+    /** Answers a request with the file. */
+    respond(c, key, { seconds, headers = {} } = {}) {
+      const { folder, name } = splitKey(key) ?? {}
+      if (!name) return c.json({ success: false, error: 'Not found' }, 404)
+      return sendStoredFile(c, dirOf(folder), name, { ...(seconds && { 'Cache-Control': `private, max-age=${seconds}` }), ...headers })
+    }
+  }
+}

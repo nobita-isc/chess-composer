@@ -3,11 +3,7 @@
 import fs from 'fs'
 import path from 'path'
 import { Readable } from 'stream'
-
-const TYPES = {
-  '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.pdf': 'application/pdf',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg'
-}
+import { contentTypeOf } from './files/file-keys.js'
 
 /**
  * @param {string|undefined} header - Range header
@@ -45,7 +41,7 @@ export function sendStoredFile(c, dir, name, headers = {}) {
   const { start, end } = range ?? { start: 0, end: stat.size - 1 }
   const empty = c.req.method === 'HEAD' || stat.size === 0
   return c.body(empty ? null : Readable.toWeb(fs.createReadStream(file, { start, end })), range ? 206 : 200, {
-    'Content-Type': TYPES[path.extname(name).toLowerCase()] ?? 'application/octet-stream',
+    'Content-Type': contentTypeOf(name),
     'Content-Length': String(end - start + 1),
     'Accept-Ranges': 'bytes',
     'Last-Modified': stat.mtime.toUTCString(),

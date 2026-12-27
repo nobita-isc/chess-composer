@@ -1,5 +1,8 @@
 /** Real routes, service and repository on a database in memory: who may touch an assignment, and when a grade is safe. */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, readdirSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
+import path from 'path'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import Database from 'better-sqlite3'
 import { Hono } from 'hono'
 
@@ -12,12 +15,9 @@ vi.mock('../src/database/SqliteDatabase.js', () => {
   }
   return { database }
 })
-// Uploads stay off the disk.
-vi.mock('fs', async (original) => {
-  const fs = await original()
-  const fake = { ...fs.default, existsSync: () => true, mkdirSync: () => {}, writeFileSync: () => {}, unlinkSync: () => {} }
-  return { ...fs, default: fake }
-})
+const uploads = mkdtempSync(path.join(tmpdir(), 'chess-answers-'))
+vi.stubEnv('UPLOADS_DIR', uploads)
+afterAll(() => { vi.unstubAllEnvs(); rmSync(uploads, { recursive: true }) })
 const { default: routes } = await import('../src/routes/student-exercises.js')
 
 const row = () => shared.db.prepare('SELECT * FROM student_exercises WHERE id = ?').get('a1')
@@ -38,6 +38,7 @@ beforeEach(() => {
     CREATE TABLE weekly_exercises (id TEXT PRIMARY KEY, name TEXT, week_start TEXT, week_end TEXT, puzzle_ids TEXT);
     CREATE TABLE student_exercises (id TEXT PRIMARY KEY, student_id TEXT, exercise_id TEXT, score INTEGER, total_puzzles INTEGER,
       status TEXT, assigned_at TEXT, graded_at TEXT, notes TEXT, answer_pdf_path TEXT, puzzle_results TEXT, puzzle_hints TEXT, is_final INTEGER DEFAULT 0);
+    CREATE TABLE stored_files (key TEXT PRIMARY KEY, size INTEGER NOT NULL, created_at TEXT NOT NULL, deleted_at TEXT);
     INSERT INTO students VALUES ('s1', 'A'), ('s2', 'B');
     INSERT INTO weekly_exercises VALUES ('e1', 'W', '2026-01-05', '2026-01-11', 'p1,p2');
     INSERT INTO student_exercises (id, student_id, exercise_id, total_puzzles, status) VALUES ('a1', 's1', 'e1', 2, 'assigned');`)
@@ -84,7 +85,9 @@ describe('a grade', () => {
     }
     await grade()
     const graded = row()
+    const files = readdirSync(uploads)
     expect((await upload('student', 's1')).status).toBe(400)
+    expect(readdirSync(uploads)).toEqual(files) // the refused PDF is not kept
     expect((await as('student', 's1')('/a1/notes', 'PUT', { notes: 'mine' })).status).toBe(400)
     expect(row()).toEqual(graded)
     expect((await upload('admin')).status).toBe(200)
@@ -107,4 +110,12 @@ describe('a grade', () => {
     expect(row()).toMatchObject({ status: 'assigned', graded_at: null, score: 0, puzzle_results: null, is_final: 0, notes: 'Good' })
     expect((await as('student', 's1')('/a1/attempt', 'PUT', ANSWERS)).status).toBe(200)
   })
+})
+
+it('sends an answer PDF itself, never as a link that works without a login', async () => {
+  const { fileStore } = await import('../src/files/file-store.js')
+  const respond = vi.spyOn(fileStore, 'respond')
+  shared.db.prepare("UPDATE student_exercises SET answer_pdf_path = 'answer_a1_1.pdf'").run()
+  await as('student', 's1')('/a1/download')
+  expect(respond).toHaveBeenCalledWith(expect.anything(), 'answers/answer_a1_1.pdf', expect.objectContaining({ stream: true }))
 })

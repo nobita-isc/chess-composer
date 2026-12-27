@@ -17,6 +17,8 @@ import { getDatabaseConfig, redactUrl } from './database/database-config.js';
 import { ensureAdmin } from './auth/first-admin.js';
 import { isProduction, productionProblems } from './config/production-checks.js';
 import { createUploadFolders } from './config/uploads-dir.js';
+import { fileStore } from './files/file-store.js';
+import { recordUnknownFiles } from './files/stored-files.js';
 import { serveClient } from './client-files.js';
 
 import { authRequired } from './middleware/authMiddleware.js';
@@ -80,7 +82,7 @@ async function initializeServices() {
   console.log(`  ${envBadge}  driver=${driver}  db=${dbTarget}`);
   console.log('═══════════════════════════════════════════════════════════════');
 
-  createUploadFolders();
+  if (fileStore.kind === 'disk') createUploadFolders();
 
   console.log('Initializing database...');
   if (!databaseGenerator.initialize()) throw new Error('Failed to initialize database');
@@ -90,6 +92,12 @@ async function initializeServices() {
   console.log('Running database migrations...');
   await runMigrations(database);
   await ensureAdmin(database, { production: isProduction(), password: process.env.ADMIN_PASSWORD });
+
+  // The app works without this; only links to files the table does not know yet would be missing.
+  const recorded = recordUnknownFiles()
+    .then(({ added, gone }) => console.log(`Uploaded files: ${fileStore.kind}, ${added} new in the table, ${gone} gone`))
+    .catch((error) => console.error('Could not list the uploaded files:', error.message));
+  if (fileStore.kind === 'disk') await recorded; // a slow bucket must not keep the server from starting
 
   console.log('Initializing report manager...');
   await reportManager.initialize();

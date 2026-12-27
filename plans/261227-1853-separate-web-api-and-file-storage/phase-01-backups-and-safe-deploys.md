@@ -1,7 +1,7 @@
 ---
 phase: 01
 title: "Backups and safe deploys"
-status: in-progress
+status: completed
 size: S
 human_effort: 1h
 dependencies: []
@@ -28,7 +28,7 @@ Covers R1, R2.
 - [x] 3. (P) `web`, Settings, Source: switch on "Wait for CI". `railway.ts` cannot set it. The workflow already runs on pushes to `main`, as Railway requires.
 - [x] 4. (P) `npm run railway -- plan` must list exactly one change, `build.watchPatterns` of `web`, and 0 to destroy. Then `apply`, and `plan` again: no changes.
 - [x] 5. (P) Try a restore: a backup of `postgres`, its menu, "Restore into new service", Deploy. Compare the row counts of `users`, `students`, `courses`, `lesson_content`, `student_exercises` and `game_analyses` with production, then delete the copy. Do not run `apply` while the copy exists: it is not in `railway.ts`. Never use "Restore" in place for this test.
-- [ ] 6. Merge the docs change. It touches only `docs/`: no deployment may start. The next code merge must show `WAITING` until `Tests` has passed.
+- [x] 6. Merge the docs change. It touches only `docs/`: no deployment may start. The next code merge must show `WAITING` until `Tests` has passed.
 
 ## Tests
 - Steps 5 and 6 are the tests (R1, R2); write their results into the pull request.
@@ -36,7 +36,7 @@ Covers R1, R2.
 ## Success Criteria
 - [x] Both volumes list a schedule and at least one backup.
 - [x] The restored copy had the same counts, and the copy is gone.
-- [ ] A docs-only merge deployed nothing.
+- [x] A docs-only merge deployed nothing.
 
 ## Risk Assessment
 - Railway does not state whether the Hobby plan limits schedules. If one cannot be switched on: write a `pg_dump` command over the existing private tunnel (`scripts/railway.sh`, `copy_data`), and do not start phase 05 before it works.

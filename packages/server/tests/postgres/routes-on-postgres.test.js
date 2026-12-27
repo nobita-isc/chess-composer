@@ -1,5 +1,5 @@
 /** Every route family against the real server on an empty Postgres, as in production. */
-import { mkdtempSync, rmSync } from 'fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import path from 'path'
 import pg from 'pg'
@@ -41,6 +41,8 @@ const login = async (who, username, password) => {
 beforeAll(async () => {
   temporary = await createTemporaryDatabase()
   uploads = mkdtempSync(path.join(tmpdir(), 'chess-uploads-'))
+  mkdirSync(path.join(uploads, 'videos'))
+  writeFileSync(path.join(uploads, 'videos/1_old.mp4'), 'from before')
   server = await startServer({
     NODE_ENV: 'production', DATABASE_URL: temporary.url, UPLOADS_DIR: uploads, ADMIN_PASSWORD,
     JWT_SECRET: 'only-for-this-test-0123456789-0123456789'
@@ -103,6 +105,20 @@ describe('the app on an empty Postgres', () => {
     await ok('admin', 'PUT', '/api/puzzles/customTwo/fen', { fen: FEN })
     await ok('admin', 'GET', '/api/puzzles/customTwo')
     for (const page of ['', '/categories', '/stats']) await ok('admin', 'GET', `/api/themes${page}`)
+  })
+
+  it('keeps an uploaded lesson file and opens it for a signed link', async () => {
+    const form = new FormData()
+    form.append('file', new File(['%PDF-1'], 'plan.pdf', { type: 'application/pdf' }))
+    const { file_path: address } = (await ok('admin', 'POST', '/api/content/upload', form)).data
+    const course = (await ok('admin', 'POST', '/api/courses', { title: 'Files' })).data.id
+    const lesson = (await ok('admin', 'POST', `/api/courses/${course}/lessons`, { title: 'One' })).data.id
+    await ok('admin', 'POST', `/api/lessons/${lesson}/content`, { content_type: 'pdf', title: 'Plan', file_path: address })
+    await ok('admin', 'POST', `/api/lessons/${lesson}/content`, { content_type: 'video', title: 'Old', video_url: '/uploads/videos/1_old.mp4' })
+    const [{ file_path: link }, { video_url: old }] = (await ok('admin', 'GET', `/api/courses/${course}/preview`)).data.lessons[0].content
+    expect((await ok('admin', 'GET', old)).text).toBe('from before') // found when the server started
+    expect(link).toContain('?key=')
+    expect((await ok('admin', 'GET', link)).text).toBe('%PDF-1')
   })
 
   it('runs an exercise from creation to grade', async () => {

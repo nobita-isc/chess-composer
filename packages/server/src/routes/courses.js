@@ -130,9 +130,9 @@ courses.get('/:id/preview', requireRole('admin'), async (c) => {
     const lessons = await courseRepository.findLessonsByCourse(course.id)
     const lessonsWithContent = await Promise.all(lessons.map(async lesson => ({
       ...lesson,
-      content: (await courseRepository.findContentByLesson(lesson.id)).map(withFileLinks)
+      content: await courseRepository.findContentByLesson(lesson.id)
     })))
-    return c.json({ success: true, data: { ...course, lessons: lessonsWithContent } })
+    return c.json({ success: true, data: { ...course, lessons: await withFileLinks(lessonsWithContent) } })
   } catch (error) {
     return c.json({ success: false, error: error.message }, 500)
   }

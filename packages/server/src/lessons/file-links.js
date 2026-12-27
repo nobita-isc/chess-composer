@@ -4,14 +4,11 @@
  */
 
 import { createHmac, timingSafeEqual } from 'crypto'
-import fs from 'fs'
-import path from 'path'
 import { JWT_SECRET } from '../auth/auth-secret.js'
-import { COURSES_DIR, VIDEOS_DIR } from '../config/uploads-dir.js'
+import { existingFiles } from '../files/stored-files.js'
 
 const HOUR = 3600
 const VALID_HOURS = 5
-const DIRS = { videos: VIDEOS_DIR, courses: COURSES_DIR }
 
 const HOST = String.raw`(?<![A-Za-z0-9])[hH][tT][tT][pP][sS]?:\/\/[^\s"'<>()\\/]+`
 const FILE = String.raw`\/uploads\/(videos|courses)\/([\w-]+(?:\.[\w-]+)*)`
@@ -20,6 +17,7 @@ const TAIL = String.raw`(?:\?[^\s"'<>()#*\\]*\w)?(#[\w=&,.:-]*\w)?`
 /** With a host, or a path that does not go on from another folder. */
 const START = String.raw`(?:${HOST}|(?<![\w.:/-]))`
 const ADDRESS = new RegExp(`${START}${FILE}${TAIL}`, 'g')
+const ANY_FILE = new RegExp(FILE, 'g')
 const WITH_KEY = new RegExp(String.raw`(${START}${FILE})\?key=\d+\.[\w-]{43}(?![\w-])`, 'g')
 
 /** The parts of a markdown text that matter for addresses; the first that fits counts. */
@@ -43,36 +41,51 @@ function signedPath(folder, name, fragment = '') {
   return `/uploads/${folder}/${name}?key=${ends}.${signature(folder, name, ends)}${fragment}`
 }
 
-const exists = (folder, name) => fs.existsSync(path.join(DIRS[folder], name))
+const withoutUnderscores = (name) => name.replace(/_+$/, '') // _address_ in markdown
 
-function replaceAddresses(text, write) {
-  return text.replace(ADDRESS, (address, folder, name, fragment) => {
-    if (exists(folder, name)) return write(signedPath(folder, name, fragment), name)
-    const bareName = name.replace(/_+$/, '') // _address_ in markdown
-    return bareName !== name && !fragment && exists(folder, bareName) ? write(signedPath(folder, bareName), bareName) + name.slice(bareName.length) : address
-  })
-}
+/** Every stored file a text may mean. */
+const keysIn = (text) => [...text.matchAll(ANY_FILE)].flatMap(([, folder, name]) => [`${folder}/${name}`, `${folder}/${withoutUnderscores(name)}`])
 
 /**
- * @param {string|null} text - an address, or a text with addresses in it such as JSON
- * @returns {string|null} the same with signed links to the files this server has
+ * @param {Set<string>} files - the files this server has; only these get a link
+ * @returns {{ sign: Function, signMarkdown: Function }}
  */
-export const signFileLinks = (text) => (typeof text === 'string' ? replaceAddresses(text, (link) => link) : text)
+export function fileLinkSigner(files) {
+  const exists = (folder, name) => files.has(`${folder}/${name}`)
 
-/** Like signFileLinks for notes. Markdown makes a link of a bare address only with its host, so the link is written out. */
-export function signFileLinksInMarkdown(text) {
-  if (typeof text !== 'string') return text
-  const asLink = (address) => replaceAddresses(address, (link, name) => `[${name}](${link})`)
-  return text.replace(MARKDOWN, (part, ...rest) => {
-    const { target, tag, auto, bare } = rest.at(-1)
-    if (target) return signFileLinks(part)
-    // The = of the key is only allowed in an attribute with quotes.
-    if (tag) return signFileLinks(part).replace(/(\s[\w-]+=)(\/uploads\/[^\s"'>]*\?key=[^\s"'>]*)/g, '$1"$2"')
-    if (bare) return asLink(bare)
-    const link = auto && asLink(auto)
-    return link && link !== auto ? link : part
+  const replaceAddresses = (text, write) => text.replace(ADDRESS, (address, folder, name, fragment) => {
+    if (exists(folder, name)) return write(signedPath(folder, name, fragment), name)
+    const bareName = withoutUnderscores(name)
+    return bareName !== name && !fragment && exists(folder, bareName) ? write(signedPath(folder, bareName), bareName) + name.slice(bareName.length) : address
   })
+
+  /**
+   * @param {string|null} text - an address, or a text with addresses in it such as JSON
+   * @returns {string|null} the same with signed links to the files this server has
+   */
+  const sign = (text) => (typeof text === 'string' ? replaceAddresses(text, (link) => link) : text)
+
+  /** Like sign for notes. Markdown makes a link of a bare address only with its host, so the link is written out. */
+  function signMarkdown(text) {
+    if (typeof text !== 'string') return text
+    const asLink = (address) => replaceAddresses(address, (link, name) => `[${name}](${link})`)
+    return text.replace(MARKDOWN, (part, ...rest) => {
+      const { target, tag, auto, bare } = rest.at(-1)
+      if (target) return sign(part)
+      // The = of the key is only allowed in an attribute with quotes.
+      if (tag) return sign(part).replace(/(\s[\w-]+=)(\/uploads\/[^\s"'>]*\?key=[^\s"'>]*)/g, '$1"$2"')
+      if (bare) return asLink(bare)
+      const link = auto && asLink(auto)
+      return link && link !== auto ? link : part
+    })
+  }
+
+  return { sign, signMarkdown }
 }
+
+/** @param {Array<string|null>} texts - everything that is going to be signed, so that one query is enough */
+export const fileLinkSignerFor = async (texts) =>
+  fileLinkSigner(await existingFiles(texts.filter((text) => typeof text === 'string').flatMap(keysIn)))
 
 /** @returns {number} seconds the key is still good for; 0 when it is wrong or has ended */
 export function keyValidFor(folder, name, key = '') {

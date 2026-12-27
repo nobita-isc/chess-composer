@@ -18,6 +18,7 @@
     "railway": "bash scripts/railway.sh",
     "test": "vitest run",
     "test:postgres": "vitest run --config vitest.postgres.config.js",
+    "test:bucket": "vitest run --config vitest.bucket.config.js",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",

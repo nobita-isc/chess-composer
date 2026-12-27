@@ -2,6 +2,7 @@
 
 import { PUBLIC_JWT_SECRET, PUBLIC_PASSWORD } from '../auth/public-defaults.js'
 import { getDatabaseConfig } from '../database/database-config.js'
+import { fileStoreProblems } from '../files/file-store.js'
 
 const MIN_SECRET_LENGTH = 32
 const MIN_PASSWORD_LENGTH = 12
@@ -23,5 +24,5 @@ export function productionProblems() {
   } catch (error) {
     problems.push(error.message)
   }
-  return problems
+  return [...problems, ...fileStoreProblems()]
 }

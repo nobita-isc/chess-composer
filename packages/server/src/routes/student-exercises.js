@@ -6,10 +6,9 @@ import { Hono } from 'hono';
 import { exerciseService } from '../exercises/ExerciseService.js';
 import { exerciseRepository } from '../exercises/ExerciseRepository.js';
 import { requireRole } from '../middleware/roleMiddleware.js';
-import fs from 'fs';
 import path from 'path';
-import { UPLOADS_DIR as uploadsDir } from '../config/uploads-dir.js';
-import { sendStoredFile } from '../uploaded-files.js';
+import { fileStore } from '../files/file-store.js';
+import { discardFile, saveFile } from '../files/stored-files.js';
 import { wholeNumberProblem } from '../shared/whole-numbers.js';
 
 const studentExercises = new Hono();
@@ -124,14 +123,12 @@ studentExercises.post('/:id/upload', async (c) => {
 
     const timestamp = Date.now();
     const filename = `answer_${id}_${timestamp}.pdf`;
-    const filepath = path.join(uploadsDir, filename);
-
-    fs.writeFileSync(filepath, buffer);
+    await saveFile(`answers/${filename}`, buffer);
 
     const result = await exerciseService.uploadAnswerPdf(id, filename, { byStudent: c.get('user').role !== 'admin' });
 
     if (!result.success) {
-      if (fs.existsSync(filepath)) fs.unlinkSync(filepath);
+      await discardFile(`answers/${filename}`);
       return c.json({ success: false, error: result.error }, 400);
     }
 
@@ -150,8 +147,9 @@ studentExercises.get('/:id/download', async (c) => {
     if (!assignment.answer_pdf_path) return c.json({ success: false, error: 'No answer PDF uploaded' }, 404);
 
     const name = path.basename(assignment.answer_pdf_path);
-    return sendStoredFile(c, uploadsDir, name, {
-      'Content-Disposition': `attachment; filename="${name.replace(/[^a-zA-Z0-9._-]/g, '_')}"`
+    return await fileStore.respond(c, `answers/${name}`, {
+      stream: true, // personal: never a link that works without a login
+      headers: { 'Content-Disposition': `attachment; filename="${name.replace(/[^a-zA-Z0-9._-]/g, '_')}"` }
     });
   } catch (error) {
     return c.json({ success: false, error: error.message }, 500);
