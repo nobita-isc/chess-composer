@@ -37,7 +37,7 @@ All steps run from the project folder. `npm run railway` lists the commands; the
    railway ssh keys add     # for the data copy; without a key: ssh-keygen -t ed25519 first
    ```
 
-2. Create the database, the volume and the app service. The first time this also **deletes the two services Railway made from the repository**, `@chess-composer/server` and `@chess-composer/client`: they hold no data and cannot work. With them goes the automatic deploy at each merge. Read the list before you confirm; it must delete nothing else.
+2. Create the database, the volume and the app service. The first time this also **deletes the two services Railway made from the repository**, `@chess-composer/server` and `@chess-composer/client`: they hold no data and cannot work. Read the list before you confirm; it must delete nothing else.
 
    ```bash
    npm run railway -- plan
@@ -75,14 +75,22 @@ All steps run from the project folder. `npm run railway` lists the commands; the
    railway domain --service web
    ```
 
+7. Automatic deploys: in Railway, open `web`, Settings, and switch on **Wait for CI** next to the connected branch. Without it, a merge deploys before the tests have finished.
+
 ### Every deploy
+
+Merge a pull request into `main`. When it changes what the image is made of (`watchPatterns` in `.railway/railway.ts`), Railway waits for the workflow `Tests` on GitHub and deploys if it passes. When it fails, nothing is deployed and the running version stays. Follow it under Deployments of `web`.
+
+The workflow does not run the browser tests: they need the puzzle database of a development machine. Run `npm run test:e2e` before opening a pull request.
+
+By hand, for example when GitHub is not available:
 
 ```bash
 git switch main && git pull --ff-only
 npm run railway -- deploy
 ```
 
-It stops when the folder is not the current `main` or a test fails, and asks when Railway differs from `.railway/railway.ts`. It waits until the new version answers `/health` and ends with an error when it does not.
+It runs all tests here, the browser tests too. It stops when the folder is not the current `main` or a test fails, and asks when Railway differs from `.railway/railway.ts`. It waits until the new version answers `/health` and ends with an error when it does not.
 
 A change of the setup itself (memory, variables, a new service): edit `.railway/railway.ts`, merge it, then `plan` and `apply`.
 
@@ -121,7 +129,7 @@ At server start. A failed migration stops the start and the health check fails. 
 
 ## Rollback
 
-Deployments of `web`, the previous one, Redeploy. Migrations only add, so the previous version runs on the new schema. Data itself comes back only from a backup: turn on backups for both volumes in Railway before the first students use it.
+Deployments of `web`, the previous one, Redeploy. The next merge that changes the app deploys `main` again, so revert the faulty change there too. Migrations only add, so the previous version runs on the new schema. Data itself comes back only from a backup: turn on backups for both volumes in Railway before the first students use it.
 
 ## Logs and monitoring
 

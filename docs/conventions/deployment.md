@@ -12,17 +12,17 @@ Read this file, then only the target environment's file. A server of your own in
 | Environment | File | URL | Trigger | Deploys via | Approves |
 |---|---|---|---|---|---|
 | local | [local.md](deployment/local.md) | http://localhost:3000 | manual | `npm run dev` | nobody |
-| production | [production.md](deployment/production.md) | https://chess.sotatek.app | manual | `npm run railway -- deploy` | project owner |
+| production | [production.md](deployment/production.md) | https://chess.sotatek.app | merge into `main` that changes the app | Railway, after the workflow `Tests` | project owner, with the merge |
 
 There is no staging.
 
 ## Promotion
 
-A pull request into `main` (see `git-workflow.md`), then a manual deploy of `main`. A merge deploys nothing.
+A pull request into `main` (see `git-workflow.md`), which the workflow `Tests` checks. **The merge is the deploy**: Railway releases `main` when the tests pass.
 
 ## Build
 
-`docker build -t chess-composer .` makes one image with the server and the built client. The lock file must work with npm 10 (in the image) and npm 11: after a dependency change, check it with a build.
+`docker build -t chess-composer .` makes one image with the server and the built client. The lock file must work with npm 11, the version in the image; `Tests` installs from it.
 
 ## Secrets
 
