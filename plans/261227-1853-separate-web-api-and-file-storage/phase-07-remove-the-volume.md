@@ -34,7 +34,7 @@ Covers R8 (end of the waiting time), R13.
 - `Dockerfile` (delete): both services use `docker/`
 - `packages/server/src/client-files.js` with its test, and `e2e/built-app/` (delete): once `test:e2e:images` covers the same cases, the service worker included
 - `packages/server/src/routes/videos.js`, `lesson-content.js`, `index.js` (modify): the old multipart upload routes and their body limits go
-- `packages/server/src/cli/copy-uploads.js`, `scripts/copy-uploads-to-railway.mjs` (delete)
+- `packages/server/src/cli/copy-uploads.js` (delete)
 - Docs and `.env.example` (modify): `UPLOADS_DIR` is for local development only
 
 ## Implementation Steps

@@ -1,7 +1,7 @@
 ---
 phase: 02
 title: "File store in the server"
-status: in-progress
+status: completed
 size: L
 human_effort: 1-2h
 dependencies: [01]
@@ -68,12 +68,12 @@ Invariants:
 ## Implementation Steps
 - [x] 1. Start the S3 test server from an empty Docker cache and check presigned PUT and GET, ranges and a copy inside the bucket.
 - [x] 2. Gate, before the rest: write the bucket store and `check-bucket.js`. It uploads a small file and checks: whole and ranged GET (206 and `Content-Range`), content type and disposition set through the link, browser preflight for PUT, a wrong signature refused, an ended link refused. It prints headers that forbid framing and removes its file.
-- [ ] 3. Pass it against the test server, then merge step 2 together with the bucket in `railway.ts`. (P) `plan` must show only the bucket and the variables; `apply`; run the check inside the `web` container with `railway ssh`.
-- [ ] 4. When ranges, the content type or framing fail on Railway: stop and report. The fallback, streaming everything through the API, changes R5 and is the user's call. When only the preflight fails, use path-style addresses as `sjp-one` does.
+- [x] 3. Pass it against the test server, then merge step 2 together with the bucket in `railway.ts`. (P) `plan` must show only the bucket and the variables; `apply`; run the check inside the `web` container with `railway ssh`.
+- [x] 4. When ranges, the content type or framing fail on Railway: stop and report. The fallback, streaming everything through the API, changes R5 and is the user's call. When only the preflight fails, use path-style addresses as `sjp-one` does.
 - [x] 5. Table, repository and sync at start.
 - [x] 6. Move the routes to the store; `sendStoredFile` stays inside the disk store.
 - [x] 7. Async signing. The expected results in `file-links.test.js` and `student-course-access.test.js` stay the same. Both put files on disk only today: their setup gets a database and runs the start sync.
-- [ ] 8. Run all suites and merge. Production still uses the folder.
+- [x] 8. Run all suites and merge. Production still uses the folder.
 
 ## Tests
 - `packages/server/tests/file-store.test.js`: one set of cases for the disk store: put, stat, list, remove twice, names with `..` refused (R3)
@@ -83,7 +83,7 @@ Invariants:
 - `packages/server/tests/postgres/routes-on-postgres.test.js`: the table and the sync on Postgres
 
 ## Success Criteria
-- [ ] The check passes on the real bucket.
+- [x] The check passes on the real bucket.
 - [x] No route or lesson module imports `fs`.
 - [x] Local development works without new settings.
 

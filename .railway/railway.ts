@@ -18,6 +18,9 @@ export default defineRailway(() => {
     expiryRules: [{ prefix: "incoming/", days: 1 }], // uploads that were never finished
   });
 
+  // A copy of every file: buckets have no backups. The server fills it once a day.
+  const filesBackup = bucket("files-backup", { region: "sin" });
+
   const web = service("web", {
     source: github("nobita-isc/chess-composer", { branch: "main", checkSuites: true }),
     build: {
@@ -36,11 +39,16 @@ export default defineRailway(() => {
       S3_BUCKET: ref(files, "BUCKET"),
       S3_ACCESS_KEY: ref(files, "ACCESS_KEY_ID"),
       S3_SECRET_KEY: ref(files, "SECRET_ACCESS_KEY"),
+      S3_BACKUP_ENDPOINT: ref(filesBackup, "ENDPOINT"),
+      S3_BACKUP_REGION: ref(filesBackup, "REGION"),
+      S3_BACKUP_BUCKET: ref(filesBackup, "BUCKET"),
+      S3_BACKUP_ACCESS_KEY: ref(filesBackup, "ACCESS_KEY_ID"),
+      S3_BACKUP_SECRET_KEY: ref(filesBackup, "SECRET_ACCESS_KEY"),
       RAILWAY_DEPLOYMENT_DRAINING_SECONDS: "10", // default 0 would cut running uploads on a deploy
       JWT_SECRET: { generator: "${{secret(64)}}", isSealed: true },
       ADMIN_PASSWORD: preserve(), // set by hand, never in this file
     },
   });
 
-  return project("chess-composer", { resources: [db, uploads, files, web] });
+  return project("chess-composer", { resources: [db, uploads, files, filesBackup, web] });
 });

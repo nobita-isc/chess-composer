@@ -5,7 +5,6 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 SERVICE=web
-VOLUME=uploads
 TUNNEL_PORT=${TUNNEL_PORT:-55433}
 PROJECT=chess-composer
 PROJECT_ID=980faaad-86a7-43fa-ae9d-0e2a2ba56ebb # names change, this does not
@@ -22,7 +21,7 @@ npm run railway -- <command>
                    (interrupted: copy-data --allow-non-empty; compare only: copy-data --verify-only)
   admin-password   first setup: replace the public default password of the admin account
   deploy           test, then deploy the current main branch
-  copy-uploads     copy the uploaded files that are missing or cut off; needs a running deploy
+  copy-uploads     compare and copy the uploaded files on Railway: --to bucket, or --to disk before going back to the volume
 
 Once, before the first command: railway login, then railway link
 HELP
@@ -121,7 +120,8 @@ deploy() {
 }
 
 copy_uploads() {
-  UPLOADS_DIR=$(setting UPLOADS_DIR) node scripts/copy-uploads-to-railway.mjs "$VOLUME"
+  # Volume and bucket are both in reach of the running app only.
+  railway ssh --service "$SERVICE" -- node packages/server/src/cli/copy-uploads.js "$@"
 }
 
 command=${1:-help}
@@ -132,7 +132,7 @@ case "$command" in
   copy-data) need_project; copy_data "$@" ;;
   admin-password) need_project; admin_password ;;
   deploy) need_project; deploy ;;
-  copy-uploads) need_project; copy_uploads ;;
+  copy-uploads) need_project; copy_uploads "$@" ;;
   help|--help|-h) usage ;;
   *) usage; exit 1 ;;
 esac

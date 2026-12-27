@@ -1,7 +1,7 @@
 ---
 phase: 05
 title: "Move production files"
-status: pending
+status: in-progress
 size: M
 human_effort: 1.5-2h
 dependencies: [03, 04]
@@ -30,11 +30,11 @@ Covers R8, and proves R4, R5 and R7 in production.
 ## Changes
 - `packages/server/src/cli/copy-uploads.js` (create)
 - `.railway/railway.ts` (modify): `FILE_STORE: "bucket"` for `web`, in its own small pull request
-- `scripts/railway.sh`, `scripts/copy-uploads-to-railway.mjs` (modify): `copy-uploads` means "local to volume" today; it becomes the new command in the container. `packages/server/tests/railway-script.test.js` follows
+- `scripts/railway.sh` (modify), `scripts/copy-uploads-to-railway.mjs` (delete): `copy-uploads` meant "local to volume"; it becomes the new command in the container. `packages/server/tests/railway-script.test.js` follows
 - `docs/conventions/deployment/production.md` (modify): variables, rollback, and step 5 of the first setup, which uses the old meaning
 
 ## Implementation Steps
-- [ ] 1. The command with tests; merge and let it deploy. Nothing changes yet.
+- [x] 1. The command with tests; merge and let it deploy. Nothing changes yet.
 - [ ] 2. (P) Make a backup of `uploads` by hand.
 - [ ] 3. (P) Copy to the bucket. Expected: about 246 MB, 0 different. Note count and bytes.
 - [ ] 4. (P) Merge the `FILE_STORE` change, `plan` (one variable), `apply`.
@@ -44,7 +44,7 @@ Covers R8, and proves R4, R5 and R7 in production.
 - [ ] 8. The next day: the backup bucket holds the same number of files.
 
 ## Tests
-- `packages/server/tests/bucket/copy-uploads.bucket.test.js`: both directions, a repeated run copies nothing, a cut-off file is copied again, a differing file ends with an error (R8)
+- `packages/server/tests/bucket/backup-and-move.bucket.test.js`: both directions, a repeated run copies nothing, a cut-off file is copied again, a differing file ends with an error (R8)
 
 ## Success Criteria
 - [ ] Count and SHA-256 agree for every file.

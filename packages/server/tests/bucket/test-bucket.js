@@ -1,5 +1,14 @@
-/** A new, empty bucket on the server of TEST_S3_ENDPOINT. */
+/** A new, empty bucket on the server of TEST_S3_ENDPOINT, removed after the tests of the file. */
 import { Client } from 'minio'
+import { afterAll } from 'vitest'
+
+const made = []
+afterAll(async () => { // the server has room for a limited number
+  for (const { client, bucket } of made) {
+    for await (const { name } of client.listObjectsV2(bucket, '', true)) await client.removeObject(bucket, name)
+    await client.removeBucket(bucket)
+  }
+})
 
 export async function newBucket() {
   const url = new URL(process.env.TEST_S3_ENDPOINT)
@@ -22,5 +31,6 @@ export async function newBucket() {
       await new Promise((resolve) => setTimeout(resolve, 1000))
     }
   }
+  made.push({ client, bucket: settings.bucket })
   return { settings, client }
 }
