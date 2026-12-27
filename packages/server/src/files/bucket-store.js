@@ -3,12 +3,11 @@
 import http from 'http'
 import https from 'https'
 import { Readable } from 'stream'
+import { pipeline } from 'stream/promises'
 import { Client } from 'minio'
 import { checkedKey, contentTypeOf, FOLDERS, splitKey } from './file-keys.js'
 
 const NOT_FOUND = new Set(['NotFound', 'NoSuchKey'])
-/** Of a large file: one part must arrive well within the time a silent connection is kept. */
-const PART_BYTES = 16 * 1024 * 1024
 /** The browser asks us again this long before its link to the bucket ends. */
 const SPARE_SECONDS = 60
 
@@ -30,10 +29,27 @@ export function bucketStore({ endpoint, region = 'auto', bucket, accessKey, secr
     const useSSL = url.protocol === 'https:'
     client = new Client({
       endPoint: url.hostname, port: Number(url.port) || (useSSL ? 443 : 80), useSSL, region, accessKey, secretKey,
-      partSize: PART_BYTES,
       transport: endingRequests(useSSL ? https : http, idleMs)
     })
     return client
+  }
+
+  /** In one piece. The client would send a large file in parts, and cannot read how Railway's bucket confirms those. */
+  async function sendStream(key, body, size) {
+    const link = new URL(await store.linkTo(key, 3600, { method: 'PUT' }))
+    const request = endingRequests(link.protocol === 'https:' ? https : http, idleMs)
+      .request(link, { method: 'PUT', headers: { 'Content-Length': size, 'Content-Type': contentTypeOf(key) } })
+    const answer = new Promise((resolve, reject) => { request.once('response', resolve).once('error', reject) })
+    const refused = answer.then((response) => {
+      response.resume()
+      if (response.statusCode !== 200) throw new Error(`The bucket refused the file: ${response.statusCode}`)
+    })
+    try {
+      await Promise.all([refused, pipeline(body, request)])
+    } finally {
+      body.destroy()
+      request.destroy()
+    }
   }
 
   const store = {
@@ -41,15 +57,8 @@ export function bucketStore({ endpoint, region = 'auto', bucket, accessKey, secr
 
     /** @param {Buffer|Readable} body @param {{ size?: number }} [opts] - size: needed for a stream */
     async put(key, body, { size = body.length } = {}) {
-      const save = () => s3().putObject(bucket, checkedKey(key), body, size, { 'Content-Type': contentTypeOf(key) })
-      if (Buffer.isBuffer(body)) return void await save()
-      // The client does not notice when the stream of a large file breaks, and would wait forever.
-      const broken = new Promise((_, reject) => { body.once('error', reject) })
-      try {
-        await Promise.race([save(), broken])
-      } finally {
-        body.destroy()
-      }
+      if (!Buffer.isBuffer(body)) return sendStream(checkedKey(key), body, size)
+      await s3().putObject(bucket, checkedKey(key), body, size, { 'Content-Type': contentTypeOf(key) })
     },
 
     async stat(key) {

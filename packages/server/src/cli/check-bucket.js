@@ -1,14 +1,16 @@
 /**
- * Checks that the bucket of S3_* can do what the app needs, with a small file that is removed again:
+ * Checks that the bucket of S3_* can do what the app needs, with files that are removed again:
  *   node packages/server/src/cli/check-bucket.js https://chess.sotatek.app
  * The argument is the address of the app, for the check of uploads from the browser. Prints no keys and no links.
  */
 
+import { Readable } from 'stream'
 import { pathToFileURL } from 'url'
 import { bucketStore } from '../files/bucket-store.js'
 import { bucketSettings } from '../files/file-store.js'
 
 const BODY = '%PDF-0123456789'
+const LARGE = 70 * 1024 * 1024 // clients often send this much in parts
 
 /** @returns {Promise<Array<{ name: string, ok: boolean, seen: string }>>} */
 export async function checkBucket(store, origin) {
@@ -24,6 +26,8 @@ export async function checkBucket(store, origin) {
   const stamp = `${Date.now()}_check`
   const key = `courses/${stamp}.pdf`
   const incoming = `incoming/${stamp}.pdf`
+  const large = `videos/${stamp}.mp4`
+  const moved = `videos/${stamp}_2.mp4`
   try {
     await check('save and find a file', async () => {
       await store.put(key, Buffer.from(BODY))
@@ -73,15 +77,27 @@ export async function checkBucket(store, origin) {
       const sent = await fetch(link, { method: 'PUT', body: BODY, headers: { Origin: origin, 'Content-Type': 'application/pdf' } })
       return [asked.ok && [origin, '*'].includes(allowed) && sent.ok, `${asked.status} ${allowed}, ${sent.status}`]
     })
+    await check('save a large file', async () => {
+      await store.put(large, Readable.from(Array.from({ length: 70 }, () => Buffer.alloc(LARGE / 70, 'x'))), { size: LARGE })
+      const stat = await store.stat(large)
+      return [stat?.size === LARGE, `${stat?.size} bytes`]
+    })
+    await check('move it', async () => {
+      await store.move(large, moved)
+      return [(await store.stat(moved))?.size === LARGE && await store.stat(large) === null, 'moved']
+    })
     await check('list the files', async () => {
       const keys = (await store.list()).map((file) => file.key)
       return [keys.includes(key) && !keys.includes(incoming), `${keys.length} files`]
     })
   } finally {
     await check('remove them', async () => {
-      await store.remove(key)
-      await store.remove(incoming)
-      return [await store.stat(key) === null && await store.stat(incoming) === null, 'gone']
+      const left = []
+      for (const name of [key, incoming, large, moved]) {
+        await store.remove(name)
+        if (await store.stat(name)) left.push(name)
+      }
+      return [left.length === 0, left.join(', ') || 'gone']
     })
   }
   return results

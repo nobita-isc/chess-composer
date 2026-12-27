@@ -1,5 +1,7 @@
 /** Files that are deleted, lost, backed up or moved, with real buckets. */
+import { once } from 'events'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { createServer } from 'http'
 import { tmpdir } from 'os'
 import path from 'path'
 import { Readable } from 'stream'
@@ -22,10 +24,11 @@ afterAll(() => rmSync(root, { recursive: true }))
 const row = (key, deletedAt = null) => holder.db.run('INSERT INTO stored_files (key, size, created_at, deleted_at) VALUES (?, 1, ?, ?)', [key, '2026-01-01T00:00:00Z', deletedAt])
 const state = () => holder.db.query('SELECT key, size, deleted_at FROM stored_files')
 
-let store, backup
+let store, backup, storeSettings
 beforeEach(async () => {
   await useMemoryDatabase(holder)
-  store = bucketStore((await newBucket()).settings)
+  storeSettings = (await newBucket()).settings
+  store = bucketStore(storeSettings)
   backup = bucketStore((await newBucket()).settings)
 })
 
@@ -132,13 +135,32 @@ describe('moving the files', () => {
   })
 })
 
-describe('a large file, sent in parts', () => {
+describe('a large file', () => {
   const size = 40 * 1024 * 1024
   it('arrives whole', async () => {
     const body = Buffer.alloc(size, 'x')
     await store.put(KEY, Readable.from([body.subarray(0, size / 2), body.subarray(size / 2)]), { size })
     expect(await backUpFiles({ store, backup })).toMatchObject({ copied: 1, problems: [] })
     expect(await backup.stat(KEY)).toEqual({ size })
+  })
+
+  it('is sent in one piece', async () => {
+    const seen = []
+    const server = createServer((req, res) => {
+      seen.push([req.method, new URL(req.url, 'http://b').searchParams.has('uploadId'), req.headers['content-length'], req.headers['content-type']])
+      req.resume().on('end', () => res.end())
+    }).listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const other = bucketStore({ ...storeSettings, endpoint: `http://127.0.0.1:${server.address().port}` })
+    await other.put(KEY, Readable.from([Buffer.alloc(size)]), { size })
+    server.close()
+    expect(seen).toEqual([['PUT', false, String(size), 'video/mp4']])
+  })
+
+  it('ends in an error when the bucket refuses it', async () => {
+    const refusing = bucketStore({ ...storeSettings, secretKey: 'wrong-secret' })
+    await expect(refusing.put(KEY, Readable.from([Buffer.alloc(size)]), { size })).rejects.toThrow()
+    expect(await store.stat(KEY)).toBeNull()
   })
 
   it('ends in an error when its source breaks off, and leaves nothing', async () => {
