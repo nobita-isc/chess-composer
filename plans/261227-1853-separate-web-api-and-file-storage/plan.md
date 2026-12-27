@@ -69,7 +69,7 @@ Model: `sjp-one` (`docker/Caddyfile`, `docker/web.Dockerfile`, `.railway/railway
 |---|---|---|---|---|---|
 | 01 | [Backups and safe deploys](phase-01-backups-and-safe-deploys.md) | 1 | completed | S | - |
 | 02 | [File store in the server](phase-02-file-store-in-the-server.md) | 2 | in-progress | L | 01 |
-| 03 | [Uploads straight to the store](phase-03-uploads-straight-to-the-store.md) | 2 | pending | M | 02 |
+| 03 | [Uploads straight to the store](phase-03-uploads-straight-to-the-store.md) | 2 | completed | M | 02 |
 | 04 | [Backup of the files](phase-04-backup-of-the-files.md) | 2 | pending | S | 02 |
 | 05 | [Move production files](phase-05-move-production-files.md) | 2 | pending | M | 03, 04 |
 | 06 | [Split web and api](phase-06-split-web-and-api.md) | 3 | pending | M | 05 |
