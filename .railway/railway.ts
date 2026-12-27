@@ -21,8 +21,43 @@ export default defineRailway(() => {
   // A copy of every file: buckets have no backups. The server fills it once a day.
   const filesBackup = bucket("files-backup", { region: "sin" });
 
+  const storage = {
+    S3_ENDPOINT: ref(files, "ENDPOINT"),
+    S3_REGION: ref(files, "REGION"),
+    S3_BUCKET: ref(files, "BUCKET"),
+    S3_ACCESS_KEY: ref(files, "ACCESS_KEY_ID"),
+    S3_SECRET_KEY: ref(files, "SECRET_ACCESS_KEY"),
+    S3_BACKUP_ENDPOINT: ref(filesBackup, "ENDPOINT"),
+    S3_BACKUP_REGION: ref(filesBackup, "REGION"),
+    S3_BACKUP_BUCKET: ref(filesBackup, "BUCKET"),
+    S3_BACKUP_ACCESS_KEY: ref(filesBackup, "ACCESS_KEY_ID"),
+    S3_BACKUP_SECRET_KEY: ref(filesBackup, "SECRET_ACCESS_KEY"),
+  };
+  const source = github("nobita-isc/chess-composer", { branch: "main", checkSuites: true });
+  const draining = { RAILWAY_DEPLOYMENT_DRAINING_SECONDS: "10" }; // default 0 would cut running uploads on a deploy
+
+  // The server. No public address: web passes requests on over the private network.
+  const api = service("api", {
+    source,
+    build: {
+      builder: "DOCKERFILE",
+      dockerfilePath: "docker/api.Dockerfile",
+      watchPatterns: ["/packages/server/**", "/docker/api.Dockerfile", "/.dockerignore", "/package.json", "/package-lock.json"],
+    },
+    healthcheck: "/health",
+    replicas: 1, // sign-in limits and the blocked puzzles are in its memory
+    env: {
+      PORT: "3001",
+      DATABASE_URL: db.env.DATABASE_URL,
+      FILE_STORE: "bucket",
+      ...storage,
+      ...draining,
+      JWT_SECRET: { generator: "${{secret(64)}}", isSealed: true },
+    },
+  });
+
   const web = service("web", {
-    source: github("nobita-isc/chess-composer", { branch: "main", checkSuites: true }),
+    source,
     build: {
       builder: "DOCKERFILE",
       dockerfilePath: "Dockerfile",
@@ -35,21 +70,12 @@ export default defineRailway(() => {
       DATABASE_URL: db.env.DATABASE_URL, // private network
       FILE_STORE: "bucket",
       UPLOADS_DIR: UPLOADS, // the files as they were before they moved to the bucket
-      S3_ENDPOINT: ref(files, "ENDPOINT"),
-      S3_REGION: ref(files, "REGION"),
-      S3_BUCKET: ref(files, "BUCKET"),
-      S3_ACCESS_KEY: ref(files, "ACCESS_KEY_ID"),
-      S3_SECRET_KEY: ref(files, "SECRET_ACCESS_KEY"),
-      S3_BACKUP_ENDPOINT: ref(filesBackup, "ENDPOINT"),
-      S3_BACKUP_REGION: ref(filesBackup, "REGION"),
-      S3_BACKUP_BUCKET: ref(filesBackup, "BUCKET"),
-      S3_BACKUP_ACCESS_KEY: ref(filesBackup, "ACCESS_KEY_ID"),
-      S3_BACKUP_SECRET_KEY: ref(filesBackup, "SECRET_ACCESS_KEY"),
-      RAILWAY_DEPLOYMENT_DRAINING_SECONDS: "10", // default 0 would cut running uploads on a deploy
+      ...storage,
+      ...draining,
       JWT_SECRET: { generator: "${{secret(64)}}", isSealed: true },
       ADMIN_PASSWORD: preserve(), // set by hand, never in this file
     },
   });
 
-  return project("chess-composer", { resources: [db, uploads, files, filesBackup, web] });
+  return project("chess-composer", { resources: [db, uploads, files, filesBackup, api, web] });
 });

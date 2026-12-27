@@ -23,6 +23,7 @@
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "test:e2e:built": "playwright test --config e2e/built-app/playwright.config.js",
+    "test:e2e:images": "playwright test --config e2e/images/playwright.config.js",
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:install": "playwright install chromium"
   },

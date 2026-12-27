@@ -1,0 +1,14 @@
+# The built client behind Caddy, which passes /api, /uploads and /health on to the api service.
+# See docs/conventions/deployment/production.md. The api cannot be reached while this image is made.
+FROM node:24-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY packages/client/package.json packages/client/
+COPY packages/server/package.json packages/server/
+RUN npm ci --workspace=@chess-composer/client --no-audit --no-fund
+COPY packages/client packages/client
+RUN npm run build
+
+FROM caddy:2-alpine
+COPY --from=build /app/packages/client/dist /srv
+COPY docker/Caddyfile /etc/caddy/Caddyfile

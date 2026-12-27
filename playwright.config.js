@@ -12,7 +12,7 @@ import { serverEnv } from './e2e/helpers/test-database.js';
 export default defineConfig({
   testDir: 'e2e',
   // These have their own configs.
-  testIgnore: ['design-fidelity/**', 'built-app/**'],
+  testIgnore: ['design-fidelity/**', 'built-app/**', 'images/**'],
   timeout: 30000,
   retries: process.env.CI ? 2 : 0,
   reporter: [['list'], ['html', { open: 'never' }]],

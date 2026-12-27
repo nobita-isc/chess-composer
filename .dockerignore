@@ -3,6 +3,7 @@
 !package.json
 !package-lock.json
 !packages
+!docker/Caddyfile
 packages/*/node_modules
 packages/*/tests
 packages/*/dist
