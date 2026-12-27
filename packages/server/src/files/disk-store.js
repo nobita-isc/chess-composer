@@ -23,8 +23,9 @@ export function diskStore(root) {
       const file = fileOf(key)
       await fs.promises.mkdir(path.dirname(file), { recursive: true })
       const part = path.join(path.dirname(file), `.part-${randomUUID()}-${path.basename(file)}`) // a cut-off upload never looks complete
+      const handle = await fs.promises.open(part, 'w') // open before anything can fail, so that removing it is the last step
       try {
-        await pipeline(Buffer.isBuffer(body) ? Readable.from([body]) : body, fs.createWriteStream(part))
+        await pipeline(Buffer.isBuffer(body) ? Readable.from([body]) : body, handle.createWriteStream())
         await fs.promises.rename(part, file)
       } catch (error) {
         await fs.promises.rm(part, { force: true })

@@ -1,7 +1,6 @@
 /** Start of an upload, and the way for the file itself when it is kept in a folder of this server. See files/uploads.js. */
 
 import { Hono } from 'hono'
-import { Readable } from 'stream'
 import { fileStore } from '../files/file-store.js'
 import { receiveUpload, startUpload, UploadProblem } from '../files/uploads.js'
 import { requireRole } from '../middleware/roleMiddleware.js'
@@ -28,7 +27,7 @@ export default fileUploads
 export const uploadContent = async (c) => {
   if (fileStore.kind !== 'disk' || !c.req.raw.body) return c.json({ success: false, error: 'Not found' }, 404)
   try {
-    await receiveUpload(c.req.query('key'), Readable.fromWeb(c.req.raw.body))
+    await receiveUpload(c.req.query('key'), c.req.raw.body)
     return c.json({ success: true })
   } catch (error) {
     return uploadProblem(c, error)

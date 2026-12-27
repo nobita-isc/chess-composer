@@ -80,7 +80,11 @@ export async function startUpload(wanted) {
   return { id, url, headers: { 'Content-Type': contentTypeOf(`${folder}/${file}`) } }
 }
 
-/** Takes the file itself, when it is kept in a folder of this server. The signed id is the permission. */
+/**
+ * Takes the file itself, when it is kept in a folder of this server. The signed id is the permission.
+ * @param {string} id
+ * @param {ReadableStream} body - read as it is: made into a Node stream, an error before the first read would end the process
+ */
 export async function receiveUpload(id, body) {
   const { file, size, ends } = uploadOf(id)
   if (ends <= seconds()) throw new UploadProblem('This upload has ended. Start it again.', 403)
