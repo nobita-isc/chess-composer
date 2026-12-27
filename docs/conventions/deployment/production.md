@@ -76,7 +76,7 @@ All steps run from the project folder. `npm run railway` lists the commands; the
    railway domain --service web
    ```
 
-7. Automatic deploys: in Railway, open `web`, Settings, and switch on **Wait for CI** next to the connected branch. Without it, a merge deploys before the tests have finished.
+7. Automatic deploys: `apply` switches on **Wait for CI** (`checkSuites: true` next to the branch in `.railway/railway.ts`). Without that line, the next `apply` switches it off, and a merge deploys before the tests have finished.
 
 ### Every deploy
 

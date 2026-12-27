@@ -2,8 +2,7 @@
  * What runs on Railway. Nothing is deployed by this file alone: see docs/conventions/deployment/production.md.
  *   npm run railway -- plan    shows the changes
  *   npm run railway -- apply   makes them; what is not named here is deleted
- * A merge into main that changes the app deploys by itself, after the tests on GitHub: "Wait for CI" must stay on in
- * the settings of web. It cannot be set here.
+ * A merge into main that changes the app deploys by itself, after the tests on GitHub (checkSuites: "Wait for CI").
  */
 import { bucket, defineRailway, github, postgres, preserve, project, ref, service, volume } from "railway/iac";
 
@@ -20,7 +19,7 @@ export default defineRailway(() => {
   });
 
   const web = service("web", {
-    source: github("nobita-isc/chess-composer", { branch: "main" }),
+    source: github("nobita-isc/chess-composer", { branch: "main", checkSuites: true }),
     build: {
       builder: "DOCKERFILE",
       dockerfilePath: "Dockerfile",
