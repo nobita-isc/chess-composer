@@ -1,6 +1,5 @@
 # Dependencies
 node_modules/
-package-lock.json
 yarn.lock
 
 # Build output
@@ -58,7 +57,7 @@ playwright-report/
 test-results/
 
 # Server data dir (db files, backups, uploads — large/local-only)
-packages/server/data/
+packages/server/data
 
 # Design exports & uploads
 designs/images/
