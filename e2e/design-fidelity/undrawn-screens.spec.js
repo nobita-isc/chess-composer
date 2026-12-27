@@ -18,7 +18,7 @@ const THEMES = { 'GET /students': STUDENTS, 'GET /students/s1': STUDENTS[0], 'GE
 const generated = async (page) => { await drawn('Generate').prepare(page); await page.locator('[data-action="view"]').first().click(); await page.waitForTimeout(1100) }
 
 const FULL = { ...solveExercise, id: 'e12', name: 'Middlegame tactics' }
-const ASSIGNED = ['Tanaka', 'Suzuki', 'Mori', 'Sato'].map((student_name, i) => ({ id: `se${i}`, student_id: `s${i}`, student_name, status: ['graded', 'submitted', 'assigned', 'submitted'][i], score: i >= 2 ? null : 4, total_puzzles: 6, puzzle_results: i >= 2 ? '' : '1,1,1,1,0,0' }))
+const ASSIGNED = ['Tanaka', 'Suzuki', 'Mori', 'Sato'].map((student_name, i) => ({ id: `se${i}`, student_id: `s${i}`, student_name, status: ['graded', 'submitted', 'assigned', 'submitted'][i], score: i >= 2 ? null : 4, total_puzzles: 6, puzzle_results: i >= 2 ? '' : '1,1,1,1,0,', puzzle_hints: i >= 2 ? '' : '0,1,0,0,2,0' }))
 const grading = { 'GET /exercises/e0': FULL, 'GET /exercises/e0/assignments': ASSIGNED }
 const openGrading = async (page) => { await page.getByRole('button', { name: 'Grade', exact: true }).first().click(); await page.locator('.ct-dialog [data-id]').first().waitFor() }
 
@@ -37,7 +37,8 @@ const openItem = (n) => async (page) => {
 
 const OPEN = [
   ['grade-list', 'Exercises', grading, openGrading],
-  ['grade-dialog', 'Exercises', grading, async (page) => { await openGrading(page); await page.getByRole('button', { name: 'Edit grade' }).first().click() }],
+  ['grade-results', 'Exercises', grading, async (page) => { await openGrading(page); await page.getByRole('button', { name: 'Results of Suzuki' }).click() }],
+  ['grade-dialog', 'Exercises', grading, async (page) => { await openGrading(page); await page.getByRole('button', { name: 'Quick grade' }).first().click() }],
   ['grade-player', 'Exercises', grading, async (page) => { await openGrading(page); await page.getByRole('button', { name: 'Grade all submitted' }).click(); await page.waitForTimeout(900) }],
   ['edit-fen', 'Reports', { 'GET /puzzles/PZL-4521': { id: 'PZL-4521', fen: FORK } }, (page) => page.getByRole('button', { name: 'Edit FEN' }).first().click()],
   ['lesson-video', 'StudentCourses', lesson(), openItem(0)],

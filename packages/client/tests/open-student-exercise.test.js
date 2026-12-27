@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 /** A student's answers survive failed saves and quick reopening, and older results never replace newer ones. */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { asColumns, mergeAttempt, readAnswers } from '../../server/src/exercises/puzzle-points.js'
 
 let queue = []
 let viewer
 let nextId = 1
 vi.mock('../src/shared/offline-storage.js', () => ({
   getSyncQueue: async () => [...queue],
-  addToSyncQueue: async (item) => { queue.push({ id: `q${nextId++}`, ...item }) },
+  addToSyncQueue: async (item) => { const id = `q${nextId++}`; queue.push({ id, ...item }); return id },
   clearSyncQueueItem: async (id) => { queue = queue.filter((i) => i.id !== id) }
 }))
 vi.mock('../src/exercises/ExercisePuzzleViewer.js', () => ({ openExercisePuzzleViewer: (exercise, opts) => { viewer = opts } }))
@@ -18,26 +19,27 @@ const { flushSyncQueue, initSyncManager } = await import('../src/shared/sync-man
 const listed = { id: 'a1', student_id: 's1', exercise_id: 'e1', status: 'assigned', puzzle_results: null, puzzle_hints: null }
 const URL = '/api/student-exercises/a1/attempt'
 
-/** A server that remembers what it was sent. */
+/** A server that keeps answers by the real rules. */
 function server({ row = {}, online = true } = {}) {
   const state = { online, row: { ...listed, ...row } }
   const save = async (results, hints) => {
     if (!state.online) throw new TypeError('Failed to fetch')
-    Object.assign(state.row, { puzzle_results: results, puzzle_hints: hints })
+    Object.assign(state.row, asColumns(mergeAttempt(readAnswers(state.row.puzzle_results, state.row.puzzle_hints, 3), readAnswers(results, hints, 3))))
+    return { ...state.row }
   }
   return {
     state,
     baseUrl: '/api',
     getExercise: async () => ({ puzzles: [{}, {}, {}] }),
     getStudentExercises: async () => [{ ...state.row }],
-    saveStudentAttempt: vi.fn((id, score, results, hints) => save(results, hints)),
+    saveStudentAttempt: vi.fn((id, results, hints) => save(results, hints)),
     send: vi.fn((item) => save(item.body.puzzleResults, item.body.puzzleHints))
   }
 }
-const waiting = (puzzleResults) => ({ id: 'old', url: URL, method: 'PUT', body: { score: 1, puzzleResults, puzzleHints: null } })
+const waiting = (puzzleResults, puzzleHints = null) => ({ id: 'old', url: URL, method: 'PUT', body: { puzzleResults, puzzleHints } })
 const useSender = (api, signedIn = true) => initSyncManager({ isSignedIn: () => signedIn, send: api.send })
 
-beforeEach(async () => { queue = []; viewer = null; useSender(server(), false); await flushSyncQueue() })
+beforeEach(async () => { localStorage.clear(); queue = []; viewer = null; useSender(server(), false); await flushSyncQueue() })
 
 describe('openStudentExercise', () => {
   it('starts from what the server has, not from the list drawn before', async () => {
@@ -82,6 +84,61 @@ describe('openStudentExercise', () => {
     expect(api.state.row.puzzle_results).toBe('1,,')
     expect(viewer.startIndex).toBe(1)
     expect(queue).toEqual([])
+  })
+
+  it('never drops help that is still waiting when a newer answer is saved', async () => {
+    queue = [waiting(',,', '2,,')] // the solution of puzzle 1 was opened; sending it on opening failed
+    const api = server()
+    await openStudentExercise(api, listed)
+    expect(viewer.progress.counts(0)).toBe(false)
+    viewer.progress.solved(1)
+    await viewer.progress.settled()
+    expect(api.state.row).toMatchObject({ score: 1, puzzle_results: '0,1,', puzzle_hints: '2,0,0' })
+    expect(queue).toEqual([])
+  })
+
+  it('keeps waiting help while the connection is down, and sends it when the exercise closes', async () => {
+    queue = [waiting(',,', '2,,')]
+    const api = server({ online: false })
+    await openStudentExercise(api, listed)
+    viewer.progress.solved(1)
+    await viewer.progress.settled()
+    expect(queue.map((i) => i.body.puzzleHints)).toEqual(['2,,', ',,'])
+    api.state.online = true
+    useSender(api)
+    await viewer.onClose()
+    await vi.waitFor(() => expect(queue).toEqual([]))
+    expect(api.state.row).toMatchObject({ puzzle_results: '0,1,', puzzle_hints: '2,0,0' })
+  })
+
+  it('sends what still waits when it closes, also when nothing was played', async () => {
+    const api = server()
+    await openStudentExercise(api, listed)
+    queue = [waiting('1,,')]
+    useSender(api)
+    await viewer.onClose()
+    await vi.waitFor(() => expect(queue).toEqual([]))
+    expect(api.state.row.puzzle_results).toBe('1,,')
+  })
+
+  it('remembers a wrong move over a reload', async () => {
+    const api = server()
+    await openStudentExercise(api, listed)
+    viewer.progress.wrongMove(0)
+    await openStudentExercise(api, listed)
+    await viewer.progress.settled()
+    expect(viewer.startIndex).toBe(1)
+    expect(api.state.row.puzzle_results).toBe('0,,')
+  })
+
+  it('does not bring old results back when the teacher resets while it is open', async () => {
+    const api = server({ row: { puzzle_results: '0,1,', puzzle_hints: '2,1,0' } })
+    await openStudentExercise(api, { ...listed })
+    Object.assign(api.state.row, { puzzle_results: null, puzzle_hints: null })
+    viewer.progress.solved(2)
+    await viewer.progress.settled()
+    expect(api.state.row).toMatchObject({ score: 1, puzzle_results: ',,1' })
+    expect(viewer.progress.results).toEqual([null, null, true])
   })
 
   it('leaves its own waiting answers alone while it is open', async () => {

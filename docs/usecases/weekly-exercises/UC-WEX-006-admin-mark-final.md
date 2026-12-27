@@ -3,14 +3,14 @@
 **Module:** weekly-exercises | **Actor:** Admin | **Priority:** P1
 
 ## Description
-Admin locks a student's graded attempt by marking it final; student then sees it as read-only.
+Admin closes an exercise for one student; student then sees it as read-only.
 
 ## Preconditions
 - Admin authenticated
-- `student_exercise` record exists, score set
+- `student_exercise` record exists; it need not be graded, and can be finalized afterwards
 
 ## Main Flow
-1. Admin clicks "Mark Final" for a student assignment
+1. Admin clicks "Close for the student" for a student assignment
 2. System PUTs `/api/student-exercises/:id/mark-final`
 3. Service sets `is_final = true` on the record
 4. Returns 200 with updated data

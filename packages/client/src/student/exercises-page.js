@@ -11,29 +11,31 @@ import { icon } from '../shared/ui-icons.js'
 import { badge, button, emptyState, escapeHtml, pageHead, progressCount } from '../shared/ui-parts.js'
 import { weekRange } from '../shared/week-format.js'
 import { openStudentExercise } from './open-exercise.js'
-import { isLocked, isPastDeadline, nextUnsolved, parseResults } from './solve-progress.js'
+import { outcome, readRow, scoreText } from './puzzle-points.js'
+import { isLocked, isPastDeadline, nextOpen } from './solve-progress.js'
 
 const HEAD = pageHead('My exercises', 'Track your exercises and improve your chess skills')
 
 export const assignmentTitle = (a) => exerciseTitleWithWeek({ name: a.exercise_name, week_start: a.week_start })
 
-const solvedCount = (a) => parseResults(a.puzzle_results, a.total_puzzles || 0).filter((r) => r === true).length
+const solvedCount = (a) => readRow(a).results.filter((r) => r === true).length
+const DONE = 'All puzzles done. Your teacher will finalize the score.'
 const weekText = (a) => [weekRange(a.week_start, a.week_end, { long: true }), `${a.total_puzzles} puzzle${a.total_puzzles === 1 ? '' : 's'}`].filter(Boolean).join(', ')
 const feedback = (a) => (a.notes ? `<div class="ct-feedback"><strong>Feedback:</strong> ${escapeHtml(a.notes)}</div>` : '')
 
-/** "3 of 4 correct" with one square per puzzle; squares only when each result is known. */
+/** "2.75 of 4 points" with one square per puzzle; squares only when each result is known. */
 function scoreHtml(a) {
-  const total = a.total_puzzles || 0
-  const results = parseResults(a.puzzle_results, total)
-  const right = Number(a.score) || 0
+  const { results, help } = readRow(a)
+  const how = results.map((r, i) => outcome(r, help[i]))
   const squares = a.puzzle_results
-    ? `<span class="ct-score-squares" role="img" aria-label="${right} correct, ${total - right} not correct">${results.map((r) => `<span${r === true ? ' data-right' : r === false ? ' data-wrong' : ''}>${r === null ? '' : icon(r ? 'check' : 'close', 14)}</span>`).join('')}</span>`
+    ? `<span class="ct-score-squares" role="img" aria-label="${how.map(({ text }, i) => `Puzzle ${i + 1}: ${text}`).join('. ')}">${how.map(({ text, icon: name }, i) => `<span title="${text}"${results[i] === true && name !== 'eye' ? ' data-right' : name === 'eye' || results[i] === false ? ' data-wrong' : ''}>${results[i] === null ? '' : icon(name, 14)}</span>`).join('')}</span>`
     : ''
-  return `<div class="ct-score"><strong>${right} of ${total} correct</strong>${squares}</div>`
+  return `<div class="ct-score"><strong>${scoreText(a.score, a.total_puzzles)}</strong>${squares}</div>`
 }
 
 function cardLook(a) {
   const solved = solvedCount(a)
+  const { done, results } = readRow(a)
   if (a.status === 'graded') return { badge: badge('Graded', 'success', 'check'), body: scoreHtml(a), action: 'Review' }
   if (a.status === 'submitted') {
     return {
@@ -45,7 +47,7 @@ function cardLook(a) {
     const why = isPastDeadline(a) ? 'The deadline has passed.' : 'Your teacher has closed this exercise.'
     return { badge: badge('Closed'), action: 'View answers', body: `<div class="ct-card-note">${solved} of ${a.total_puzzles} solved. ${why}</div>` }
   }
-  return { badge: badge('Assigned', 'warning'), action: solved ? 'Continue solving' : 'Start solving', body: progressCount(solved, a.total_puzzles, 'solved') }
+  return { badge: badge('Assigned', 'warning'), action: done === results.length ? 'View answers' : done ? 'Continue solving' : 'Start solving', body: progressCount(solved, a.total_puzzles, 'solved') + (done === results.length ? `<div class="ct-card-note">${DONE}</div>` : '') }
 }
 
 function cardHtml(a) {
@@ -60,14 +62,14 @@ function cardHtml(a) {
 }
 
 function currentHtml(a, puzzles) {
-  const results = parseResults(a.puzzle_results, a.total_puzzles || 0)
+  const { results, help } = readRow(a)
   const solved = solvedCount(a)
-  const next = nextUnsolved(results)
+  const next = nextOpen(results)
   const puzzle = puzzles?.[Math.max(0, next)]
   const shown = puzzle && convertExercisePuzzle(puzzle, 0)
   const position = shown && firstPosition(shown)
-  const nextText = next === -1 ? 'All puzzles solved' : `Next up: puzzle ${next + 1}${shown ? `, ${shown.sideToFind} to move` : ''}`
-  const action = next === -1 ? 'View answers' : results.some((r) => r !== null) ? 'Continue solving' : 'Start solving'
+  const nextText = next === -1 ? DONE : `Next up: puzzle ${next + 1}${shown ? `, ${shown.sideToFind} to move` : ''}`
+  const action = next === -1 ? 'View answers' : results.some((r, i) => r !== null || help[i]) ? 'Continue solving' : 'Start solving'
   return `<section class="ct-current" data-exercise-id="${escapeHtml(a.exercise_id)}" data-id="${escapeHtml(a.id)}">
     ${position ? `<div class="ct-current-board">${positionBoard(position.fen, { flipped: shown.sideToFind === 'Black', lastMove: position.lastMove, label: `Next puzzle, ${shown.sideToFind} to move` })}</div>` : ''}
     <div class="ct-current-text">
@@ -88,7 +90,7 @@ export async function renderExercisesPage(content, apiClient, { studentId }) {
   assignments.sort((a, b) => (b.week_start || '').localeCompare(a.week_start || ''))
   // Unfinished work first; a finished exercise stays on top only when nothing else is open.
   const open = assignments.filter((a) => !isLocked(a))
-  const current = open.find((a) => solvedCount(a) < a.total_puzzles) || open[0]
+  const current = open.find((a) => nextOpen(readRow(a).results) !== -1) || open[0]
   // The page is useful without the board, so a failed load only leaves the picture out.
   const puzzles = current && (await apiClient.getExercise(current.exercise_id).catch(() => null))?.puzzles
   const others = assignments.filter((a) => a !== current)

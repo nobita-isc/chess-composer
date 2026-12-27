@@ -1,6 +1,6 @@
 ---
 title: "Scores with hints and solutions, one scored try per puzzle, results for the teacher"
-status: in-progress
+status: completed
 priority: P2
 size: M
 human_effort: 1-2h
@@ -42,8 +42,8 @@ Today: `puzzle_hints` holds '1' for a hint and for the solution alike, is sent o
 
 | Phase | Name | Status |
 |---|---|---|
-| 1 | [Server](phase-01-server.md) | pending |
-| 2 | [Pages](phase-02-pages.md) | pending |
+| 1 | [Server](phase-01-server.md) | completed |
+| 2 | [Pages](phase-02-pages.md) | completed |
 
 Phase 1 is a pull request of its own, live and checked before phase 2 is merged: the server from before refuses help '2' and fractions, and the queue deletes refused answers. Going back: `web` first, then `api`.
 
@@ -84,6 +84,15 @@ Phase 1 is a pull request of its own, live and checked before phase 2 is merged:
 - Alternatives: trust the browser
 - Why: two tabs and the offline queue send whole lists, and an old list would open settled puzzles again
 - Review later: no
+
+### Reloading after a wrong move
+- Chosen: closing or reloading the page is leaving the puzzle; the browser remembers it and settles it as wrong when the exercise opens again
+- Alternatives: a reload is free
+- Why: otherwise a reload gives any number of new tries for the full point
+- Limits: another browser does not know of the wrong move; a reset by the teacher between the reload and the next opening does not clear it
+- Review later: yes
+
+Code review: 6 findings, all fixed; the choice of the current exercise has no unit test of its own.
 
 ## Risk verdict
 

@@ -6,6 +6,7 @@
 import { icon } from '../shared/ui-icons.js'
 import { banner, button, escapeHtml } from '../shared/ui-parts.js'
 import { boardFrame } from '../shared/position-board.js'
+import { HINT, scoreText, SOLUTION, totalPoints } from '../student/puzzle-points.js'
 
 const NUMBERS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
 const inWords = (n) => NUMBERS[n] || String(n)
@@ -45,16 +46,22 @@ function studentsHtml(students, current) {
     `<button type="button" class="ct-solve-student" data-student="${escapeHtml(s.id)}"${s === current ? ' aria-current="true"' : ''}><span>${escapeHtml(s.name)}</span><span>${gradedCount(s.results)}</span></button>`).join('')}</div></div>`
 }
 
+const HELP_NOTE = {
+  [HINT]: 'Used a hint: 0.75 points when correct.',
+  [SOLUTION]: 'Opened the solution: 0 points, also when marked correct.'
+}
+
 function gradeHtml(results, index, student) {
   const pressed = (value) => ({ 'aria-pressed': String(results[index] === value) })
   return `<div class="ct-card ct-solve-wide" id="epv-grade"><h2 class="ct-h2">Grade ${escapeHtml(student.name)}</h2>
     <div class="ct-solve-grade">${button('Correct', { icon: 'check', size: 44, attrs: { 'data-action': 'grade-correct', ...pressed(true) } })}${button('Wrong', { icon: 'close', size: 44, attrs: { 'data-action': 'grade-wrong', ...pressed(false) } })}</div>
-    <div class="ct-note" id="epv-grade-status">${gradeSummary(results)}</div></div>`
+    ${HELP_NOTE[student.help[index]] ? `<div class="ct-note">${HELP_NOTE[student.help[index]]}</div>` : ''}
+    <div class="ct-note" id="epv-grade-status">${gradeSummary(student)}</div></div>`
 }
 
-export function gradeSummary(results) {
+export function gradeSummary({ results, help }) {
   const count = (value) => results.filter((r) => r === value).length
-  return `${count(true)} correct, ${count(false)} wrong, ${count(null)} left. Keys: C and X.`
+  return `${count(true)} correct, ${count(false)} wrong, ${count(null)} left: ${scoreText(totalPoints(results, help), results.length)}. Keys: C and X.`
 }
 
 /**
@@ -64,7 +71,7 @@ export function gradeSummary(results) {
  * @param {object} view.puzzle - from convertExercisePuzzle()
  * @param {number} view.index
  * @param {Array} view.results - one entry per puzzle
- * @param {object} [view.student] - { id, name, results }: who is being graded
+ * @param {object} [view.student] - { id, name, results, help }: who is being graded
  * @param {object[]} [view.students] - everyone being graded
  * @param {Array<{ label: string, icon: string }>} [view.extraActions]
  */

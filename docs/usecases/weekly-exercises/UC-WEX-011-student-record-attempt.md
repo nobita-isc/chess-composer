@@ -3,22 +3,22 @@
 **Module:** weekly-exercises | **Actor:** Student | **Priority:** P0
 
 ## Description
-Student submits their puzzle attempt with score, puzzleResults, and optional puzzleHints.
+What a student does is saved after every puzzle and every use of help.
 
 ## Preconditions
 - Student authenticated
 - `student_exercise` assigned to student
 
 ## Main Flow
-1. Student completes puzzles, clicks "Submit Attempt"
-2. System PUTs `/api/student-exercises/:id/attempt` with `{ score, puzzleResults, puzzleHints }`
-3. Validates score ≥ 0; puzzleResults/puzzleHints match `/^[01,]*$/`
-4. Service saves attempt
+1. Student solves a puzzle, uses help, or leaves a puzzle after a wrong move
+2. System PUTs `/api/student-exercises/:id/attempt` with `{ puzzleResults, puzzleHints }`, empty for puzzles that did not change
+3. Validates: puzzleResults `/^[01,]*$/`, puzzleHints `/^[012,]*$/`
+4. Service keeps settled puzzles, adds the new ones and works out the score; a sent score is ignored
 5. Returns 200 with updated assignment data
 
 ## Alternate Flows
-- 3a. `score` missing → 400 "Score is required"
-- 3b. `score` negative → 400
+- 4a. Exercise graded or closed → 400
+- 2a. No connection → kept on the device and sent later
 - 3c. `puzzleResults` invalid chars → 400 "Invalid puzzleResults format"
 - 3d. `puzzleHints` invalid chars → 400 "Invalid puzzleHints format"
 

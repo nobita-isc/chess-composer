@@ -5,25 +5,25 @@
 **Last Updated:** 2026-05-03
 
 ## Description
-Student requests a hint; the correct move is highlighted on the board and the hint counter increments.
+Student asks for a hint: the app names the piece to move and records that this puzzle had help.
 
 ## Preconditions
 - Puzzle is open and interactive
 - Student has not yet solved current move
 
 ## Main Flow
-1. Student clicks "Hint" button
-2. System highlights the correct source and target squares
-3. Hint counter increments by 1
-4. Student may then click/drag the highlighted move to proceed
+1. Student clicks "Hint"
+2. On the first hint of a puzzle that still counts, the app asks: 0.75 points instead of 1. Cancel costs nothing
+3. System saves the hint at once and says which piece to look at
+4. Student goes on solving
 
 ## Postconditions
-- Hint counter persisted to attempt record
-- Board shows highlight until student makes the move or resets
+- `puzzle_hints` of this puzzle is 1, also after a reload
 
 ## Business Rules
-- Hints are unlimited but each use is recorded
-- Hint count contributes negatively to scoring formula
+- More hints on the same puzzle cost nothing more
+- "Solution" asks too; it gives the puzzle 0 points and settles it (`puzzle_hints` 2, result 0)
+- On a settled puzzle help is free and not recorded
 - Hint does not auto-play the move; student must still execute it
 
 ## Related TCs
