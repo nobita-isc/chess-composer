@@ -1,7 +1,7 @@
 ---
 phase: 04
 title: "Backup of the files"
-status: pending
+status: in-progress
 size: S
 human_effort: 0.5-1h
 dependencies: [02]
@@ -36,15 +36,15 @@ Once a day (first some minutes after start, then every 24 h) the API compares th
 - `docs/conventions/deployment/production.md` (modify): restoring a file
 
 ## Implementation Steps
-- [ ] 1. Comparison with tests, then job and command.
+- [x] 1. Comparison with tests, then job and command.
 - [ ] 2. (P) `plan` shows the second bucket and its variables only; `apply`.
 
 ## Tests
 - `packages/server/tests/backup-files.test.js`: new, unchanged, deleted 29 and 31 days ago (clock passed in), missing without a mark, an object in `incoming/`, a second run that does nothing (R9)
-- `packages/server/tests/bucket/backup-files.bucket.test.js`: delete a file one minute after its upload and restore it; remove an object and restore it from the copy, same SHA-256
+- `packages/server/tests/bucket/backup-and-move.bucket.test.js`: delete a file one minute after its upload and restore it; remove an object and restore it from the copy, same SHA-256
 
 ## Success Criteria
-- [ ] The restore test passes. The job in production is checked in phase 05, when the bucket is in use.
+- [x] The restore test passes. The job in production is checked in phase 05, when the bucket is in use.
 
 ## Risk Assessment
 - Does not protect against losing the Railway project (see Decisions in `plan.md`).

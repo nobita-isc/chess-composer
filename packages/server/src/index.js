@@ -17,6 +17,7 @@ import { getDatabaseConfig, redactUrl } from './database/database-config.js';
 import { ensureAdmin } from './auth/first-admin.js';
 import { isProduction, productionProblems } from './config/production-checks.js';
 import { createUploadFolders } from './config/uploads-dir.js';
+import { startDailyBackup } from './files/backup-files.js';
 import { fileStore } from './files/file-store.js';
 import { recordUnknownFiles } from './files/stored-files.js';
 import { sweepUnfinishedUploads } from './files/uploads.js';
@@ -181,12 +182,15 @@ const server = serve({
 
 console.log(`Server running at http://localhost:${port}`);
 
+const stopDailyBackup = startDailyBackup();
+
 // Finish running requests, then close the database. A deploy sends SIGTERM and kills the process soon after.
 const SHUTDOWN_LIMIT_MS = 5000;
 let stopping = false;
 function stop() {
   if (stopping) return;
   stopping = true;
+  stopDailyBackup();
   setTimeout(() => server.closeAllConnections(), SHUTDOWN_LIMIT_MS).unref();
   server.close(async () => {
     await database.close();

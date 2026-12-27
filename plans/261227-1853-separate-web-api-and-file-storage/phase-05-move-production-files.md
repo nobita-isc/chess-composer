@@ -1,7 +1,7 @@
 ---
 phase: 05
 title: "Move production files"
-status: pending
+status: in-progress
 size: M
 human_effort: 1.5-2h
 dependencies: [03, 04]
@@ -44,7 +44,7 @@ Covers R8, and proves R4, R5 and R7 in production.
 - [ ] 8. The next day: the backup bucket holds the same number of files.
 
 ## Tests
-- `packages/server/tests/bucket/copy-uploads.bucket.test.js`: both directions, a repeated run copies nothing, a cut-off file is copied again, a differing file ends with an error (R8)
+- `packages/server/tests/bucket/backup-and-move.bucket.test.js`: both directions, a repeated run copies nothing, a cut-off file is copied again, a differing file ends with an error (R8)
 
 ## Success Criteria
 - [ ] Count and SHA-256 agree for every file.

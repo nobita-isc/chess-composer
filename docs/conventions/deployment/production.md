@@ -145,6 +145,19 @@ To look into a backup or to test one, without touching the running database:
 
 To bring data back for good, use **Restore**: everything written after the backup is then gone.
 
+### Uploaded files in the bucket
+
+Once `FILE_STORE=bucket` is set, buckets have no backups, so the server copies new files to the bucket `files-backup` once a day: ten minutes after its start, then every 24 hours. The log says `Daily round of uploaded files: ...`; a line with `is missing` needs somebody. A deleted file is kept for 30 days in both buckets, then removed. This does not protect against losing the Railway project.
+
+Bring files back; without `--yes` the command only says what it would do:
+
+```bash
+railway ssh --service web -- node packages/server/src/cli/restore-file.js videos/<name>   # a deleted or lost one
+railway ssh --service web -- node packages/server/src/cli/restore-file.js --missing       # all lost ones
+```
+
+A deleted video comes back with its file name as title. Asked to erase somebody's files for good? They stay up to 30 days after they are deleted.
+
 ## Logs and monitoring
 
 `railway logs --service web`. The log holds no tokens.
@@ -152,5 +165,5 @@ To bring data back for good, use **Restore**: everything written after the backu
 ## Guardrails
 
 - One instance of `web`: a second one would not see the uploads.
-- Never remove `postgres` or `uploads` from `railway.ts`: the next apply deletes their data.
+- Never remove `postgres`, `uploads`, `files` or `files-backup` from `railway.ts`: the next apply deletes their data.
 - `postgres` needs no Public Access, also not for the copy. Never switch it on.
