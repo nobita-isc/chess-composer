@@ -27,7 +27,7 @@ The owner of the Railway project, signed in with `railway login`.
 
 ### Before the address is shared with students
 
-Open points that matter on a public address: issues [#7](https://github.com/nobita-isc/chess-composer/issues/7) and [#8](https://github.com/nobita-isc/chess-composer/issues/8), and a limit on login attempts.
+Open points that matter on a public address: issues [#7](https://github.com/nobita-isc/chess-composer/issues/7) and [#8](https://github.com/nobita-isc/chess-composer/issues/8).
 
 ### First setup
 
@@ -101,6 +101,15 @@ At server start. A failed migration stops the start and the health check fails. 
 ## Verify
 
 - `https://<address>/health` answers `{"status":"ok"}`.
+- Once after the first deploy: that nobody can choose the address their login attempts are counted for. This must end with 429; if it does not, Railway passes on a made-up `X-Real-IP`.
+
+  ```bash
+  for i in $(seq 1 11); do curl -s -o /dev/null -w '%{http_code}\n' https://<address>/api/auth/login \
+    -H 'Content-Type: application/json' -H "X-Real-IP: 192.0.2.$i" -d '{"username":"nobody-check","password":"x"}'; done
+  ```
+
+  Right after it, log in as `nobody-check` from another network, for example a phone without Wi-Fi: "Invalid username or password" is right. "Too many attempts" means that all visitors count as one address.
+
 - Log in, generate puzzles for a theme, open a course PDF, play a video.
 
 ## Rollback

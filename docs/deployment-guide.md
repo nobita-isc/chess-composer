@@ -94,14 +94,14 @@ docker run -d --name chess-composer --restart unless-stopped \
 
 `/etc/chess-composer.env` (mode 600) sets `PORT=3001`, `UPLOADS_DIR=/data`, `DATABASE_URL`, `JWT_SECRET` and, for the first start, `ADMIN_PASSWORD`; see `.env.example`. The server refuses to start in production with SQLite or with a missing or public secret, and says what is wrong.
 
-Let the proxy send everything to `127.0.0.1:3001` and allow bodies of 510 MB (nginx: `client_max_body_size 510m`), the size of a video upload.
+Let the proxy send everything to `127.0.0.1:3001` and allow bodies of 510 MB (nginx: `client_max_body_size 510m`), the size of a video upload. It must also set the visitor's address itself, because login attempts are counted by it (nginx: `proxy_set_header X-Real-IP $remote_addr;`).
 
 ### Checklist
 
 - [ ] HTTPS in front, port 3001 closed to the outside
 - [ ] `curl https://<address>/health` answers `{"status":"ok"}`
 - [ ] Backups of Postgres (`pg_dump`) and of the uploads volume, and one tried restore
-- [ ] A limit on login attempts in the proxy
+- [ ] The proxy overwrites `X-Real-IP` ([check](conventions/deployment/production.md#verify))
 
 ## Monitoring & Maintenance
 
