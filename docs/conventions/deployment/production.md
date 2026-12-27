@@ -56,16 +56,16 @@ All steps run from the project folder. `npm run railway` lists the commands; the
 
    Interrupted: `npm run railway -- copy-data --allow-non-empty`. It also lists upload files that are missing on this computer.
 
-4. Set the admin password. It replaces the public default of the copied admin, and only that: later, change it in the app.
-
-   ```bash
-   npm run railway -- admin-password
-   ```
-
-5. Deploy. Uploaded files are in the buckets; a new installation starts without any.
+4. Deploy. Uploaded files are in the buckets; a new installation starts without any.
 
    ```bash
    npm run railway -- deploy
+   ```
+
+5. Set the admin password. Until then no admin can log in when the database is new or the copied admin has the public default one.
+
+   ```bash
+   npm run railway -- admin-password
    ```
 
 6. Give the app an address, then go through [Verify](#verify). Log in and set new passwords for student accounts that still have the default one; those cannot log in.
@@ -93,7 +93,7 @@ It deploys `api`, then `web`; `deploy web` or `deploy api` only one. It runs all
 
 A change of the setup itself (memory, variables, a new service): edit `.railway/railway.ts`, merge it, then `plan` and `apply`.
 
-The old version answers until the new one is ready, and `web` waits up to 10 seconds for `api`. When data was copied into a running service, restart `api`: the admin password is checked at start.
+The old version answers until the new one is ready, and `web` waits up to 10 seconds for `api`.
 
 ## Config and secrets
 
@@ -104,10 +104,11 @@ The old version answers until the new one is ready, and `web` waits up to 10 sec
 | `API_UPSTREAM` | `railway.ts`: the private address of `api` for `web` |
 | `FILE_STORE` (`bucket`), `S3_*`, `S3_BACKUP_*` | `railway.ts`, from the buckets `files` and `files-backup` |
 | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `railway.ts`: time to finish running requests |
-| `ADMIN_PASSWORD` | `npm run railway -- admin-password` |
 | `PORT` | `railway.ts` |
 
 All belong to `api`, except `API_UPSTREAM` and `PORT` of `web`. Neither starts with a missing value; the log says which one.
+
+**The admin password is no variable**, because everybody with access to the Railway project can read those. Change it in the app under User Management. Forgotten: `npm run railway -- admin-password` (another account: `admin-password <name>`) asks for a new one and sends it through ssh to `api`, which stores only its hash. It needs the SSH key from the first setup. Run it again after `copy-data` into a running installation: the copy replaces the first admin. A new password does not end sessions that are already open; generate a new `JWT_SECRET` for `api` when somebody else may have signed in (everybody signs in again). Never set `ADMIN_PASSWORD`; the server ignores it and says so in the log.
 
 ## Database and migrations
 

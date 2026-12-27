@@ -2,7 +2,7 @@
 import Database from 'better-sqlite3'
 import bcrypt from 'bcrypt'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ensureAdmin, FIRST_ADMIN_ID } from '../src/auth/first-admin.js'
+import { ensureAdmin, FIRST_ADMIN_ID, setAdminPassword } from '../src/auth/first-admin.js'
 import { authService } from '../src/auth/AuthService.js'
 import { PUBLIC_JWT_SECRET, PUBLIC_PASSWORD } from '../src/auth/public-defaults.js'
 import { productionProblems } from '../src/config/production-checks.js'
@@ -10,7 +10,7 @@ import { getDatabaseConfig } from '../src/database/database-config.js'
 import { userRepository } from '../src/users/UserRepository.js'
 import { startServer } from '../test-utils/server-process.js'
 
-const GOOD = { NODE_ENV: 'production', DATABASE_DRIVER: '', DATABASE_URL: 'postgres://u:p@db/x', JWT_SECRET: 'x'.repeat(32), ADMIN_PASSWORD: '' }
+const GOOD = { NODE_ENV: 'production', DATABASE_DRIVER: '', DATABASE_URL: 'postgres://u:p@db/x', JWT_SECRET: 'x'.repeat(32) }
 const withEnv = (extra = {}) => Object.entries({ ...GOOD, ...extra }).forEach(([k, v]) => vi.stubEnv(k, v))
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks() })
 
@@ -20,15 +20,13 @@ describe('settings', () => {
     ['no secret', { JWT_SECRET: '' }, ['JWT_SECRET']],
     ['a short secret', { JWT_SECRET: 'x'.repeat(31) }, ['JWT_SECRET']],
     ['the public secret', { JWT_SECRET: PUBLIC_JWT_SECRET }, ['JWT_SECRET']],
-    ['a short password', { ADMIN_PASSWORD: 'Short-1' }, ['ADMIN_PASSWORD']],
-    ['the public password', { ADMIN_PASSWORD: PUBLIC_PASSWORD }, ['ADMIN_PASSWORD']],
     ['no database', { DATABASE_URL: '' }, ['DATABASE_URL']],
     ['SQLite', { DATABASE_DRIVER: 'sqlite' }, ['DATABASE_URL']]
   ])('%s', (_name, env, expected) => {
     withEnv(env)
     const problems = productionProblems()
     expect(problems.map((p) => p.split(' ')[0])).toEqual(expected)
-    for (const secret of [env.JWT_SECRET, env.ADMIN_PASSWORD].filter(Boolean)) expect(problems.join()).not.toContain(secret)
+    if (env.JWT_SECRET) expect(problems.join()).not.toContain(env.JWT_SECRET)
   })
 
   it('stop the real server before it opens a database', async () => {
@@ -57,31 +55,62 @@ describe('the first admin', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     raw = new Database(':memory:')
     raw.exec('CREATE TABLE users (id TEXT, username TEXT, password_hash TEXT, role TEXT, student_id TEXT, created_at TEXT, updated_at TEXT)')
-    db = { query: async (sql, p = []) => raw.prepare(sql).all(...p), run: async (sql, p = []) => raw.prepare(sql).run(...p) }
+    db = { query: async (sql, p = []) => raw.prepare(sql).all(...p), queryOne: async (sql, p = []) => raw.prepare(sql).get(...p), run: async (sql, p = []) => raw.prepare(sql).run(...p) }
   })
 
-  it('is created with the given password; production does not invent one', async () => {
-    await expect(ensureAdmin(db, { production: true })).rejects.toThrow('ADMIN_PASSWORD')
+  it('is not made up in production, and a password in the settings is not used', async () => {
+    vi.stubEnv('ADMIN_PASSWORD', NEW)
+    expect(await ensureAdmin(db, { production: true })).toMatch(/no admin account/)
     expect(admin()).toBeUndefined()
-    await ensureAdmin(db, { production: true, password: NEW })
-    expect(admin().id).toBe(FIRST_ADMIN_ID)
-    expect(bcrypt.compareSync(NEW, admin().password_hash)).toBe(true)
-  })
-
-  it('loses the public default password in production only', async () => {
     add(PUBLIC_PASSWORD)
-    await ensureAdmin(db, { production: false })
-    expect(bcrypt.compareSync(PUBLIC_PASSWORD, admin().password_hash)).toBe(true)
-    await expect(ensureAdmin(db, { production: true })).rejects.toThrow('ADMIN_PASSWORD')
-    await ensureAdmin(db, { production: true, password: NEW })
-    expect(bcrypt.compareSync(NEW, admin().password_hash)).toBe(true)
+    const before = admin()
+    expect(await ensureAdmin(db, { production: true })).toMatch(/public default password/)
+    expect(admin()).toEqual(before)
   })
 
-  it('keeps a password somebody chose', async () => {
-    add('Chosen-by-the-teacher-1')
-    const before = admin()
-    await ensureAdmin(db, { production: true, password: NEW })
-    expect(admin()).toEqual(before)
+  it('gets the public default password in development', async () => {
+    expect(await ensureAdmin(db, { production: false })).toBeNull()
+    expect(bcrypt.compareSync(PUBLIC_PASSWORD, admin().password_hash)).toBe(true)
+  })
+
+  it('is made once by hand, and its password can be replaced', async () => {
+    expect(await setAdminPassword(db, { password: NEW })).toBe('created')
+    expect(admin()).toMatchObject({ id: FIRST_ADMIN_ID, username: 'admin' })
+    expect(await setAdminPassword(db, { password: `${NEW}-again` })).toBe('changed')
+    expect(bcrypt.compareSync(`${NEW}-again`, admin().password_hash)).toBe(true)
+    expect(await ensureAdmin(db, { production: true })).toBeNull()
+  })
+
+  it('keeps its password when the new one is weak or the name is wrong', async () => {
+    add(NEW)
+    raw.prepare("INSERT INTO users VALUES ('s', 'mai', 'hash', 'student', 's1', '', '')").run()
+    const before = raw.prepare('SELECT * FROM users').all()
+    for (const password of ['', 'Short-1', 'no-capital-letter-1', PUBLIC_PASSWORD]) await expect(setAdminPassword(db, { password })).rejects.toThrow()
+    await expect(setAdminPassword(db, { username: 'mai', password: NEW })).rejects.toThrow('not an admin')
+    await expect(setAdminPassword(db, { username: 'amdin', password: NEW })).rejects.toThrow('Admins: admin')
+    expect(raw.prepare('SELECT * FROM users').all()).toEqual(before)
+  })
+})
+
+describe('an installation that lost its last admin', () => {
+  const PASSWORD = 'A-long-new-password-1'
+  let raw, db
+  beforeEach(() => {
+    raw = new Database(':memory:')
+    raw.exec('CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT UNIQUE, password_hash TEXT, role TEXT, student_id TEXT, created_at TEXT, updated_at TEXT)')
+    db = { query: async (sql, p = []) => raw.prepare(sql).all(...p), queryOne: async (sql, p = []) => raw.prepare(sql).get(...p), run: async (sql, p = []) => raw.prepare(sql).run(...p) }
+  })
+  const admins = () => raw.prepare("SELECT username, student_id FROM users WHERE role = 'admin'").all()
+
+  it.each(['admin', 'renamed'])('gets "admin" back when the first account is now the student "%s"', async (name) => {
+    raw.prepare("INSERT INTO users VALUES (?, ?, 'hash', 'student', 's1', '', '')").run(FIRST_ADMIN_ID, name)
+    await setAdminPassword(db, { password: PASSWORD })
+    expect(admins()).toEqual([{ username: 'admin', student_id: null }])
+  })
+
+  it('makes no account with a mistyped name', async () => {
+    await expect(setAdminPassword(db, { username: 'amdin', password: PASSWORD })).rejects.toThrow('called "admin"')
+    expect(admins()).toEqual([])
   })
 })
 
