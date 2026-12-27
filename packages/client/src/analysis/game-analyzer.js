@@ -53,14 +53,17 @@ export async function analyzeGame(pgn, engine, opts = {}) {
     if (onProgress) onProgress(i + 1, total)
   }
 
-  const moveRecords = moves.map((mv, idx) => buildMoveRecord(mv, idx + 1, positions, evals))
+  const moveRecords = moves.map((move, i) => recordMove({
+    move, ply: i + 1, fenBefore: positions[i], fenAfter: positions[i + 1], before: evals[i], after: evals[i + 1]
+  }))
   const summary = buildSummary(moveRecords)
-  const startWinWhite = round1(cpToWinPercent(topCp(evals[0]))) // white moves first from startpos
+  const startWin = cpToWinPercent(topCp(evals[0]))
 
   return {
     engine: 'stockfish.js',
     depth,
-    startWinWhite,
+    startWinWhite: round1(positions[0].split(' ')[1] === 'w' ? startWin : 100 - startWin),
+    startEvalWhite: whiteView(evals[0], positions[0]),
     accuracyWhite: summary.accuracyWhite,
     accuracyBlack: summary.accuracyBlack,
     counts: summary.counts,
@@ -96,50 +99,59 @@ export function parsePgn(pgn) {
   return { positions, moves }
 }
 
-/** Build one classified move record. */
-function buildMoveRecord(mv, ply, positions, evals) {
-  const beforeEval = evals[ply - 1] // mover to move
-  const afterEval = evals[ply] // opponent to move
+/** An evaluation as White sees it: { cp } or { mate }, or { result } after checkmate. */
+function whiteView(ev, fen) {
+  const { cp, mate } = ev?.lines?.[0] || { cp: ev?.evalCp, mate: ev?.mate }
+  const whiteToMove = fen.split(' ')[1] === 'w'
+  const flip = (n) => (whiteToMove ? n : 0 - n)
+  if (mate === 0) return { result: whiteToMove ? '0-1' : '1-0' }
+  return mate == null ? { cp: flip(cp || 0) } : { mate: flip(mate) }
+}
 
-  const winBefore = cpToWinPercent(topCp(beforeEval))
-  const winAfter = cpToWinPercent(-topCp(afterEval)) // flip back to mover
+const isMove = (uci) => /^[a-h][1-8][a-h][1-8]/.test(uci || '') // a finished game has the best move "(none)"
+const bestUciOf = (ev) => [ev?.bestMove, ev?.lines?.[0]?.bestMove].find(isMove) || null
+const lineOf = (ev, fen, length) => {
+  const best = bestUciOf(ev)
+  const pv = ev?.lines?.[0]?.pv?.length ? ev.lines[0].pv : best ? [best] : []
+  return uciMovesToSan(fen, pv.slice(0, length))
+}
 
-  const bestUci = beforeEval.bestMove || (beforeEval.lines && beforeEval.lines[0] && beforeEval.lines[0].bestMove)
-  const second = beforeEval.lines && beforeEval.lines[1]
-  const secondBestWin = second ? cpToWinPercent(lineToCp(second)) : null
+/**
+ * Build one classified move record, for a move of the game or of a line the user plays.
+ * @param {{ move: object, ply: number, fenBefore: string, fenAfter: string, before: object, after: object, own?: boolean }} input
+ *   before and after are engine results; own: played by the user, so never a "book" move
+ */
+export function recordMove({ move, ply, fenBefore, fenAfter, before, after, own = false }) {
+  const winBefore = cpToWinPercent(topCp(before)) // mover to move
+  const winAfter = cpToWinPercent(-topCp(after)) // opponent to move: flip back to the mover
+  const bestUci = bestUciOf(before)
+  const second = before.lines && before.lines[1]
 
-  // Best line (principal variation) as SAN, for the "best move + continuation" commentary.
-  const bestPvUci = (beforeEval.lines && beforeEval.lines[0] && beforeEval.lines[0].pv) || (bestUci ? [bestUci] : [])
-  const bestLineSan = bestPvUci.length ? uciMovesToSan(positions[ply - 1], bestPvUci.slice(0, 5)) : []
-
-  const sacrifice = detectSacrifice(positions[ply - 1], mv)
   const classification = classify({
     winBefore,
     winAfter,
-    playedIsBest: bestUci === mv.uci,
-    secondBestWin,
-    sacrifice,
-    ply
+    playedIsBest: bestUci === move.uci,
+    secondBestWin: second ? cpToWinPercent(lineToCp(second)) : null,
+    sacrifice: detectSacrifice(fenBefore, move),
+    ply: own ? 0 : ply
   })
-
-  const whiteToMoveAfter = positions[ply].split(' ')[1] === 'w'
-  const winWhiteAfter = whiteToMoveAfter
-    ? cpToWinPercent(topCp(afterEval))
-    : cpToWinPercent(-topCp(afterEval))
 
   return {
     ply,
-    color: mv.color,
-    san: mv.san,
-    uci: mv.uci,
-    fenBefore: positions[ply - 1],
-    fenAfter: positions[ply],
-    bestUci: bestUci || null,
-    bestSan: bestUci ? uciMovesToSan(positions[ply - 1], [bestUci])[0] || bestUci : null,
-    bestLineSan,
+    color: move.color,
+    san: move.san,
+    uci: move.uci,
+    fenBefore,
+    fenAfter,
+    bestUci,
+    bestSan: bestUci ? uciMovesToSan(fenBefore, [bestUci])[0] || bestUci : null,
+    bestLineSan: lineOf(before, fenBefore, 5), // the best move and what follows, for the comment
+    replyUci: bestUciOf(after),
+    replySan: lineOf(after, fenAfter, 8), // the opponent's best answer and what follows
     winBefore: round1(winBefore),
     winAfter: round1(winAfter),
-    winWhiteAfter: round1(winWhiteAfter),
+    winWhiteAfter: round1(move.color === 'w' ? winAfter : 100 - winAfter),
+    evalWhite: whiteView(after, fenAfter),
     swing: round1(Math.abs(winAfter - winBefore)),
     accuracyPct: round1(accuracyFromWinDelta(winBefore, winAfter)),
     classification
@@ -147,7 +159,7 @@ function buildMoveRecord(mv, ply, positions, evals) {
 }
 
 /** Aggregate per-side accuracy and category counts. */
-function buildSummary(records) {
+export function buildSummary(records) {
   const acc = { w: [], b: [] }
   const counts = { w: {}, b: {} }
   for (const r of records) {
@@ -163,7 +175,7 @@ function buildSummary(records) {
 }
 
 /** Key moments = all notable categories ∪ top win% swings, sorted by ply. */
-function buildKeyMoments(records) {
+export function buildKeyMoments(records) {
   const notable = new Set(['blunder', 'mistake', 'miss', 'brilliant', 'great'])
   const picks = new Map()
   for (const r of records) if (notable.has(r.classification)) picks.set(r.ply, r)

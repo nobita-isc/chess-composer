@@ -10,6 +10,8 @@ import { renderGameList } from './analysis-list.js'
 import { gameTitle, renderReview } from './analysis-review.js'
 import { StockfishEngine } from './stockfish-engine.js'
 import { analyzeGame } from './game-analyzer.js'
+import { createPositionEvaluator } from './position-evaluator.js'
+import { updateSavedAnalysis } from './saved-analysis.js'
 import { showAppConfirm } from '../shared/app-dialogs.js'
 import { showToast } from '../shared/toast.js'
 import { button, errorState, loadingState, pageHead, progressBar } from '../shared/ui-parts.js'
@@ -21,7 +23,8 @@ let enginePromise = null
 
 /** Lazily create + init a single shared engine (browser-only). */
 async function getEngine() {
-  if (sharedEngine) return sharedEngine
+  if (sharedEngine?.isReady) return sharedEngine
+  if (sharedEngine) sharedEngine = enginePromise = null // it stopped answering: start a new one
   if (!enginePromise) {
     enginePromise = (async () => {
       const e = new StockfishEngine()
@@ -134,7 +137,7 @@ export function renderAnalysisPage(container, apiClient) {
     if (left) return
     dropCleanup()
     root.dataset.view = 'game'
-    cleanup = renderReview(root, { analysis, game, onBack: showList, onReanalyze: () => reanalyze(game) })
+    cleanup = renderReview(root, { analysis, game, evaluator: createPositionEvaluator({ getEngine, depth: DEPTH }), onBack: showList, onReanalyze: () => reanalyze(game) })
   }
 
   /** Force a fresh engine analysis (e.g. to refresh a result cached by an older classifier). */
@@ -157,7 +160,11 @@ export function renderAnalysisPage(container, apiClient) {
 
     let analysis = null
     if (game.status === 'done' && game.analysis_json) {
-      try { analysis = JSON.parse(game.analysis_json) } catch { /* fall through to re-analyze */ }
+      try {
+        const saved = updateSavedAnalysis(JSON.parse(game.analysis_json))
+        analysis = saved.analysis
+        if (saved.repaired) persist(game, analysis)
+      } catch { /* fall through to re-analyze */ }
     }
     if (!analysis) {
       analysis = await analyzeWithOverlay(game)

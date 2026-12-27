@@ -1,19 +1,20 @@
 /**
  * analysis-review.js
- * One analyzed game. currentPly is the single source of truth; the board, verdict, move list and
- * graph all follow it. Arrow keys, Home and End step through the game.
+ * One analyzed game, and the lines the user plays next to it. review-lines.js knows where the user
+ * is; the board, bar, comment, move list and graph all follow it. Arrow keys, Home and End step
+ * through the game or the line.
  */
 
 import { createAnalysisBoard } from './analysis-board.js'
 import { renderMoveList } from './analysis-movelist.js'
 import { keyMomentsHtml, summaryHtml } from './analysis-summary.js'
-import { buildCommentaryVi } from './commentary-vi.js'
+import { START_VERDICT, verdictHtml, waitingVerdictHtml } from './analysis-verdict.js'
+import { createEvalBar } from './eval-bar.js'
 import { renderEvalGraph } from './eval-graph.js'
-import { CATEGORIES } from './move-classifier.js'
-import { ratingIcon } from './rating-icon.js'
-import { button, escapeHtml, pageHead } from '../shared/ui-parts.js'
-
-const START_VERDICT = `<div class="ct-verdict-title">Vị trí ban đầu</div><div class="ct-verdict-why">Bấm nút mũi tên phải để xem phân tích từng nước đi.</div>`
+import { recordMove } from './game-analyzer.js'
+import { isWorse } from './move-explanation-vi.js'
+import { createReviewLines } from './review-lines.js'
+import { button, pageHead } from '../shared/ui-parts.js'
 
 const CONTROLS = [
   ['first', 'First move'], ['left', 'Previous move'], ['right', 'Next move'], ['last', 'Last move']
@@ -24,37 +25,23 @@ export function gameTitle(game) {
   return `${game.white || '?'} vs ${game.black || '?'}${result && result !== '*' ? `, ${result}` : ''}`
 }
 
-function verdictHtml(move) {
-  const c = buildCommentaryVi(move)
-  const color = CATEGORIES[move.classification]?.color
-  const number = `${Math.ceil(move.ply / 2)}${move.color === 'w' ? '.' : '…'}`
-  // The first sentence, the best move itself, stands out from the line that follows it.
-  const [best, ...line] = c.best.split('. ')
-  return `
-    <div class="ct-verdict-head">${ratingIcon(move.classification, 32)}<div class="ct-verdict-title">${number} ${escapeHtml(move.san)} <span style="color: ${color}">${escapeHtml(c.name)}</span></div></div>
-    <div class="ct-verdict-why">${escapeHtml(c.why)}</div>
-    <div class="ct-verdict-win">${escapeHtml(c.winText)}</div>
-    ${c.best ? `<div class="ct-verdict-best">${line.length ? `<strong>${escapeHtml(best)}.</strong> ${escapeHtml(line.join('. '))}` : escapeHtml(best)}</div>` : ''}
-    ${c.isError ? `<div class="ct-verdict-win">${escapeHtml(c.strategy)}</div>` : ''}`
-}
-
 /**
  * @param {HTMLElement} container
- * @param {{ analysis: object, game: object, onBack: ()=>void, onReanalyze: ()=>void }} opts
+ * @param {{ analysis: object, game: object, evaluator: object, onBack: ()=>void, onReanalyze: ()=>void }} opts
+ *   evaluator: see position-evaluator.js; the review closes it
  * @returns {() => void} cleanup
  */
-export function renderReview(container, { analysis, game, onBack, onReanalyze }) {
+export function renderReview(container, { analysis, game, evaluator, onBack, onReanalyze }) {
   const moves = analysis.moves || []
-  const total = moves.length
   const startFen = moves[0]?.fenBefore || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
-  let currentPly = 0
+  const place = createReviewLines(moves, startFen)
 
   container.innerHTML = `
     ${pageHead(gameTitle(game), 'Game analysis',
       button('All games', { icon: 'left', attrs: { 'data-action': 'back' } }) + button('Analyze again', { icon: 'refresh', attrs: { 'data-action': 'reanalyze' } }))}
     <div class="ct-review">
       <div class="ct-review-col">
-        <div data-board></div>
+        <div class="ct-review-board"><div data-board></div></div>
         <div class="ct-controls">${CONTROLS.map(([name, label]) => button('', { icon: name, size: 44, name: label, attrs: { 'data-nav': name } })).join('')}${button('Flip', { icon: 'flip', size: 44, attrs: { 'data-action': 'flip' } })}</div>
         <div class="ct-graph" data-graph></div>
       </div>
@@ -66,30 +53,76 @@ export function renderReview(container, { analysis, game, onBack, onReanalyze })
       </div>
     </div>`
 
-  const board = createAnalysisBoard(container.querySelector('[data-board]'))
-  const movelist = renderMoveList(moves, { onSelect: setPly })
+  const bar = createEvalBar()
+  container.querySelector('.ct-review-board').prepend(bar.el)
+  const board = createAnalysisBoard(container.querySelector('[data-board]'), { onMove: (uci) => { place.play(uci); movelist.setLines(place.lines); show() } })
+  const setPly = (ply) => { place.go(ply); show() }
+  const movelist = renderMoveList(moves, {
+    onSelect: setPly,
+    onSelectLine: (id, index) => { place.goLine(id, index); show() },
+    onRemoveLine: (id) => { place.remove(id); movelist.setLines(place.lines); show() }
+  })
   const graph = renderEvalGraph(analysis, { onSelect: setPly })
   container.querySelector('[data-moves]').replaceWith(movelist.el)
   container.querySelector('[data-graph]').append(graph.el)
   const verdict = container.querySelector('.ct-verdict')
 
-  function setPly(ply) {
-    currentPly = Math.max(0, Math.min(total, ply))
-    const played = moves[currentPly - 1]
-    board.setPosition(played ? played.fenAfter : startFen, {
-      lastMoveUci: played?.uci,
-      bestUci: moves[currentPly]?.bestUci, // the best continuation from here
-      classification: played?.classification
+  /** Ask the engine for what the shown move lacks. The answer belongs to the move, wherever the user is by then. */
+  async function complete({ move, line }) {
+    const lastWithoutReply = !line && move && isWorse(move) && !move.replySan
+    if (move && ((line && !move.record) || lastWithoutReply) && !move.asked) {
+      move.asked = true
+      move.failed = false
+      try {
+        const [before, after] = await Promise.all([evaluator.evaluate(move.fenBefore), evaluator.evaluate(move.fenAfter)])
+        const record = recordMove({ move, ply: move.ply, fenBefore: move.fenBefore, fenAfter: move.fenAfter, before, after, own: true })
+        if (line) move.record = record
+        else Object.assign(move, { replySan: record.replySan, replyUci: record.replyUci })
+      } catch {
+        move.failed = true
+      }
+      move.asked = false
+      if (closed) return
+      if (line) movelist.setLines(place.lines)
+      if (place.current().move === move) paint({ scroll: false })
+      else movelist.setCurrent(place.current(), { scroll: false })
+    }
+  }
+
+  function paint(options) {
+    const at = place.current()
+    const { ply, line, index, move } = at
+    const previous = line && index > 1 ? line.moves[index - 2] : moves[line ? ply - 1 : ply - 2]
+    const rated = line ? move.record : move
+    board.setPosition(at.fen, {
+      lastMoveUci: move?.uci,
+      bestUci: line ? rated?.replyUci : moves[ply]?.bestUci || move?.replyUci, // the best continuation from here
+      classification: rated?.classification
     })
-    movelist.setCurrent(currentPly)
-    graph.setCurrent(currentPly)
-    verdict.innerHTML = played ? verdictHtml(played) : START_VERDICT
+    if (rated) bar.set({ evalWhite: rated.evalWhite, winWhite: rated.winWhiteAfter })
+    else if (!move) bar.set({ evalWhite: analysis.startEvalWhite, winWhite: analysis.startWinWhite })
+    else bar.setUnknown(move.failed ? 'No evaluation' : 'Evaluating the position')
+    movelist.setCurrent(at, options)
+    graph.setCurrent(ply)
+    verdict.innerHTML = rated ? verdictHtml(rated, previous) : move ? waitingVerdictHtml(move, move.failed) : START_VERDICT
     container.querySelectorAll('[data-nav]').forEach((btn) => {
-      btn.setAttribute('aria-disabled', String(/first|left/.test(btn.dataset.nav) ? currentPly === 0 : currentPly === total))
+      btn.setAttribute('aria-disabled', String(/first|left/.test(btn.dataset.nav) ? !move : place.atEnd()))
     })
   }
 
-  const go = { first: () => setPly(0), left: () => setPly(currentPly - 1), right: () => setPly(currentPly + 1), last: () => setPly(total) }
+  function show() {
+    const at = place.current()
+    if (at.move?.failed) at.move.failed = false
+    paint()
+    complete(at)
+  }
+
+  const go = {
+    first: () => setPly(0),
+    left: () => { place.step(-1); show() },
+    right: () => { place.step(1); show() },
+    last: () => { place.toEnd(); show() }
+  }
   const KEYS = { Home: 'first', ArrowLeft: 'left', ArrowRight: 'right', End: 'last' }
   const onKey = (e) => {
     if (!KEYS[e.key] || e.altKey || e.ctrlKey || e.metaKey || document.querySelector('.ct-overlay, .ct-menu')) return
@@ -98,17 +131,20 @@ export function renderReview(container, { analysis, game, onBack, onReanalyze })
   }
   document.addEventListener('keydown', onKey)
 
+  let closed = false
   const cleanup = () => {
+    closed = true
+    evaluator.close()
     document.removeEventListener('keydown', onKey)
     board.destroy()
   }
 
   container.querySelectorAll('[data-nav]').forEach((btn) => btn.addEventListener('click', go[btn.dataset.nav]))
   container.querySelectorAll('.ct-moment').forEach((btn) => btn.addEventListener('click', () => setPly(Number(btn.dataset.ply))))
-  container.querySelector('[data-action="flip"]').addEventListener('click', () => board.flip())
+  container.querySelector('[data-action="flip"]').addEventListener('click', () => bar.setFlipped(board.flip() === 'black'))
   container.querySelector('[data-action="back"]').addEventListener('click', () => { cleanup(); onBack() })
   container.querySelector('[data-action="reanalyze"]').addEventListener('click', () => { cleanup(); onReanalyze() })
 
-  setPly(0)
+  show()
   return cleanup
 }

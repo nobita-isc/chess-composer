@@ -30,6 +30,7 @@ const CDN_ENGINE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0
 
 const HANDSHAKE_TIMEOUT_MS = 20000 // asm.js compile of the ~1.5MB engine can be slow on first load
 const ANALYZE_TIMEOUT_MS = 60000
+const STOP_TIMEOUT_MS = 5000
 
 /**
  * The stockfish.js build is "worker-style": the file self-registers a message handler and is run
@@ -54,6 +55,7 @@ export class StockfishEngine {
     this.isReady = false
     this._onLine = null // active analyze line handler
     this._timer = null
+    this._turn = Promise.resolve() // ends when the engine is free for the next search
   }
 
   /** Initialize engine: pick the best vendored local build (HEAD-probed), else CDN fallback. */
@@ -118,7 +120,7 @@ export class StockfishEngine {
         .then((worker) => {
           if (settled) { try { worker.terminate() } catch { /* ignore */ } return }
           this.worker = worker
-          worker.onerror = (e) => fail(e.message || 'worker error')
+          worker.onerror = (e) => (settled ? this._crash(e.message) : fail(e.message || 'worker error'))
           worker.onmessage = (e) => {
             const line = typeof e.data === 'string' ? e.data : e.data && e.data.data
             if (typeof line !== 'string') return
@@ -139,11 +141,19 @@ export class StockfishEngine {
 
   /**
    * Analyze a FEN to fixed depth. Resolves once `bestmove` is emitted.
+   * Searches run one after another, in the order they were asked for.
    * @returns {Promise<{bestMove:string, evalCp:number|null, mate:number|null, pv:string[], lines:Array, depth:number}>}
    */
-  analyze(fen, { depth = 15, multipv = 1 } = {}) {
+  analyze(fen, options) {
+    let free
+    const result = this._turn.then(() => this._search(fen, options, (idle) => { free = idle }))
+    this._turn = result.catch(() => free)
+    return result
+  }
+
+  /** @param {(idle: Promise<void>) => void} onStuck - told when a stopped search has really ended */
+  _search(fen, { depth = 15, multipv = 1 } = {}, onStuck) {
     if (!this.worker) return Promise.reject(new Error('engine not initialized'))
-    if (this._onLine) return Promise.reject(new Error('engine busy — one analysis at a time'))
     return new Promise((resolve, reject) => {
       const byRank = {} // multipv index -> { cp, mate, pv }
       let lastDepth = 0
@@ -152,9 +162,11 @@ export class StockfishEngine {
         clearTimeout(this._timer)
         this._timer = null
         this._onLine = null
+        this._abort = null
         fn(arg)
       }
 
+      this._abort = (error) => finish(reject, error)
       this._onLine = (line) => {
         if (line.startsWith('info')) {
           const d = line.match(/ depth (\d+)/)
@@ -192,13 +204,34 @@ export class StockfishEngine {
       this._send(`go depth ${depth}`)
 
       this._timer = setTimeout(() => {
-        this._send('stop')
         finish(reject, new Error('analyze timeout'))
+        onStuck(this._stopSearch())
       }, ANALYZE_TIMEOUT_MS)
     })
   }
 
   stop() { this._send('stop') }
+
+  /** The worker died: tell the running search now instead of after its time limit. */
+  _crash(message) {
+    const abort = this._abort
+    this._teardown()
+    abort?.(new Error(message || 'the engine stopped'))
+  }
+
+  /** The stopped search still sends its best move: the next search must not take it for its own answer. */
+  _stopSearch() {
+    return new Promise((resolve) => {
+      const giveUp = setTimeout(() => { this._teardown(); resolve() }, STOP_TIMEOUT_MS)
+      this._onLine = (line) => {
+        if (!line.startsWith('bestmove')) return
+        clearTimeout(giveUp)
+        this._onLine = null
+        resolve()
+      }
+      this.stop()
+    })
+  }
 
   quit() {
     this._send('quit')

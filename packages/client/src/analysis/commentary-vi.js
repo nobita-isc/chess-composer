@@ -1,9 +1,12 @@
 /**
  * commentary-vi.js
  * Vietnamese move commentary for the review screen: what the classification means, why the move
- * was good/bad, the engine's best move + expected continuation, and a strategy tip.
+ * was good/bad, the engine's best move + expected continuation, and a strategy tip. A move that
+ * made things worse is explained with the opponent's answer (move-explanation-vi.js).
  * Pure function over a move record (from game-analyzer) — no DOM.
  */
+
+import { explainWorse } from './move-explanation-vi.js'
 
 // Per-category Vietnamese name + short explanation of WHY.
 const VI = {
@@ -37,14 +40,16 @@ const ERROR_CATS = new Set(['inaccuracy', 'mistake', 'miss', 'blunder'])
 
 /**
  * @param {object} move - a move record from analyzeGame()
- * @returns {{ name, why, winText, best, strategy, isError }}
+ * @param {object} [previous] - the move before it
+ * @returns {{ name, why, winText, best, strategy, isError, worse }} worse: see explainWorse(); null for other moves
  */
-export function buildCommentaryVi(move) {
+export function buildCommentaryVi(move, previous) {
   const info = VI[move.classification] || { name: move.classification, why: '' }
   const playedBest = move.bestUci && move.bestUci === move.uci
 
   const winText = `Cơ hội thắng của bạn: ${move.winBefore}% → ${move.winAfter}%`
 
+  const worse = explainWorse(move, previous)
   let best = ''
   const line = Array.isArray(move.bestLineSan) ? move.bestLineSan : []
   if (!playedBest && move.bestSan) {
@@ -56,8 +61,9 @@ export function buildCommentaryVi(move) {
 
   return {
     name: info.name,
-    why: info.why,
-    winText,
+    why: worse ? worse.why : info.why,
+    winText: worse ? '' : winText, // already part of the reason
+    worse,
     best,
     strategy: STRATEGY[move.classification] || '',
     isError: ERROR_CATS.has(move.classification)
