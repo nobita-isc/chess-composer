@@ -4,6 +4,7 @@
  */
 
 import { CATEGORIES } from './move-classifier.js'
+import { numberedMove } from './move-number.js'
 import { ratingIcon } from './rating-icon.js'
 import { escapeHtml } from '../shared/ui-parts.js'
 
@@ -24,6 +25,6 @@ export function keyMomentsHtml(analysis) {
   return `<div class="ct-card ct-card--12"><div class="ct-moves-head"><h2 class="ct-h2">Key moments</h2></div><div class="ct-moments">${moments
     .map((k) => {
       const ply = Number(k.ply) || 0
-      return `<button type="button" class="ct-moment" data-ply="${ply}">${ratingIcon(k.classification)}<span>${Math.ceil(ply / 2)}${ply % 2 ? '.' : '…'} ${escapeHtml(k.san)}</span><span class="ct-muted">${CATEGORIES[k.classification]?.label || ''}</span></button>`
+      return `<button type="button" class="ct-moment" data-ply="${ply}">${ratingIcon(k.classification)}<span>${escapeHtml(numberedMove(analysis.moves?.[ply - 1] || k))}</span><span class="ct-muted">${CATEGORIES[k.classification]?.label || ''}</span></button>`
     }).join('')}</div></div>`
 }

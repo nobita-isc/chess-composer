@@ -87,7 +87,7 @@ const moves = PLAYED.map((san, i) => {
   return {
     ply: i + 1, san, color, uci: from + to, fenBefore, fenAfter: replay.fen(), winWhiteAfter: WIN_WHITE[i],
     classification: san === 'Nxf7' ? 'brilliant' : 'book', winBefore: seventh ? 59.2 : 50, winAfter: seventh ? 43 : 50,
-    bestSan: seventh ? 'd4' : null, bestLineSan: seventh ? ['d4', 'exd4', 'e5', 'd5', 'Bb5'] : [], bestUci: i === 7 ? 'd2d4' : null
+    bestSan: seventh ? 'd4' : null, bestLineSan: seventh ? ['d4', 'exd4', 'e5', 'd5', 'Bb5'] : i === 7 ? ['d5', 'exd5', 'Na5', 'Bb5+', 'c6'] : [], bestUci: i === 7 ? 'd2d4' : null
   }
 })
 export const reviewedGame = {

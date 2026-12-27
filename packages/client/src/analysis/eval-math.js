@@ -15,7 +15,7 @@ const MATE_CP = 10000
  * @returns {number}
  */
 export function mateToCp(mate) {
-  const sign = mate >= 0 ? 1 : -1
+  const sign = mate > 0 ? 1 : -1 // "mate 0": the side to move is already checkmated
   return sign * (MATE_CP - Math.min(Math.abs(mate), 50) * 10)
 }
 
@@ -53,6 +53,11 @@ export function accuracyFromWinDelta(winBefore, winAfter) {
   const delta = Math.max(0, winBefore - winAfter)
   const acc = 103.1668 * Math.exp(-0.04354 * delta) - 3.1669
   return clamp(acc, 0, 100)
+}
+
+/** Reverse of cpToWinPercent, for analyses that kept only the win chance. */
+export function winPercentToCp(win) {
+  return -Math.log(100 / clamp(win, 0.1, 99.9) - 1) / 0.00368208
 }
 
 /** Clamp helper. */

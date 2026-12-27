@@ -1,12 +1,16 @@
 /**
  * analysis-board.js
- * View-only board of the review screen, with coordinates outside. Shows a position, marks the
- * played move, draws the engine's best move as a green arrow, and puts the rating on the piece
- * that moved. Book moves get no rating on the board: they are common and say little.
+ * Board of the review screen, with coordinates outside. Shows a position, marks the played move,
+ * draws the engine's best move as a green arrow, and puts the rating on the piece that moved.
+ * Book moves get no rating on the board: they are common and say little.
+ * The side to move can play any legal move; the caller decides what it means and sets the position.
  */
 
+import { Chess } from 'chess.js'
 import { Chessground } from 'chessground'
+import { choosePromotion } from './promotion-dialog.js'
 import { ratingIcon } from './rating-icon.js'
+import { getLegalMoves } from '../shared/chess-puzzle-utils.js'
 import { boardFrame, setFrameOrientation } from '../shared/position-board.js'
 
 function uciToSquares(uci) {
@@ -22,10 +26,14 @@ function squareFrac(square, orientation) {
   return { col, row }
 }
 
-/** @param {HTMLElement} container - receives the board and its coordinates */
-export function createAnalysisBoard(container, { orientation = 'white' } = {}) {
+/**
+ * @param {HTMLElement} container - receives the board and its coordinates
+ * @param {{ orientation?: string, onMove?: (uci: string) => void }} [opts]
+ */
+export function createAnalysisBoard(container, { orientation = 'white', onMove } = {}) {
   let orient = orientation
   let lastBadge = null // { square, classification }
+  let shown = null // arguments of the last setPosition
 
   container.innerHTML = boardFrame('<div class="ct-board-live"><div data-mount></div><div class="ct-board-rating" hidden></div></div>', orient === 'black')
   const mountEl = container.querySelector('[data-mount]')
@@ -33,12 +41,25 @@ export function createAnalysisBoard(container, { orientation = 'white' } = {}) {
 
   const board = Chessground(mountEl, {
     orientation: orient,
-    viewOnly: true,
+    movable: { free: false, color: undefined, dests: new Map(), events: { after: moved } },
+    premovable: { enabled: false },
     coordinates: false,
     animation: { enabled: true, duration: 180 },
     highlight: { lastMove: true, check: true },
     drawable: { enabled: false, autoShapes: [], brushes: { green: { key: 'g', color: '#15803d', opacity: 0.8, lineWidth: 12.8 } } }
   })
+
+  async function moved(from, to) {
+    const position = shown
+    const piece = new Chess(position[0]).get(from)
+    let promotion = ''
+    if (piece?.type === 'p' && /[18]$/.test(to)) {
+      promotion = await choosePromotion()
+      if (shown !== position) return // the review went on meanwhile
+      if (!promotion) { api.setPosition(...position); return }
+    }
+    onMove?.(from + to + promotion)
+  }
 
   function paintBadge() {
     badgeEl.hidden = !lastBadge
@@ -49,16 +70,20 @@ export function createAnalysisBoard(container, { orientation = 'white' } = {}) {
     badgeEl.innerHTML = ratingIcon(lastBadge.classification, 24)
   }
 
-  return {
+  const api = {
     /** Render a FEN with played-move highlight, best-move arrow, and classification badge. */
     setPosition(fen, { lastMoveUci = null, bestUci = null, showBest = true, classification = null } = {}) {
+      shown = [fen, { lastMoveUci, bestUci, showBest, classification }]
       const lm = uciToSquares(lastMoveUci)
+      const turn = fen.split(' ')[1] === 'w' ? 'white' : 'black'
       board.set({
         fen,
         lastMove: lm || undefined,
-        turnColor: fen.split(' ')[1] === 'w' ? 'white' : 'black',
-        check: false
+        turnColor: turn,
+        check: false,
+        movable: { color: turn, dests: getLegalMoves(new Chess(fen)) }
       })
+      board.state.dom.bounds.clear() // the page above may have changed its height
       const shapes = []
       if (showBest && bestUci) {
         const s = uciToSquares(bestUci)
@@ -83,4 +108,5 @@ export function createAnalysisBoard(container, { orientation = 'white' } = {}) {
       try { board.destroy() } catch { /* ignore */ }
     }
   }
+  return api
 }
