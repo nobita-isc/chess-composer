@@ -19,6 +19,7 @@ import { isProduction, productionProblems } from './config/production-checks.js'
 import { createUploadFolders } from './config/uploads-dir.js';
 import { fileStore } from './files/file-store.js';
 import { recordUnknownFiles } from './files/stored-files.js';
+import { sweepUnfinishedUploads } from './files/uploads.js';
 import { serveClient } from './client-files.js';
 
 import { authRequired } from './middleware/authMiddleware.js';
@@ -35,6 +36,7 @@ import coursesRoute from './routes/courses.js';
 import lessonFilesRoute from './routes/lesson-files.js';
 import { hideKeys } from './lessons/file-links.js';
 import lessonContentRoute from './routes/lesson-content.js';
+import fileUploadsRoute, { uploadContent } from './routes/file-uploads.js';
 import videosRoute from './routes/videos.js';
 import gameAnalysesRoute from './routes/game-analyses.js';
 
@@ -61,6 +63,10 @@ app.use('*', async (c, next) => {
 if (!isProduction()) { // in production the client comes from this server
   app.use('*', cors({ origin: ['http://localhost:3000', 'http://localhost:5173'], credentials: true }));
 }
+
+// Its address holds the permission. Before the limits, which may read a body before the key is checked; it counts itself.
+app.put('/api/file-uploads/content', uploadContent);
+
 const limits = BODY_LIMITS.map(([pattern, maxSize]) => [pattern, bodyLimit({
   maxSize,
   onError: (c) => c.json({ success: false, error: 'The request is too large' }, 413)
@@ -94,10 +100,11 @@ async function initializeServices() {
   await ensureAdmin(database, { production: isProduction(), password: process.env.ADMIN_PASSWORD });
 
   // The app works without this; only links to files the table does not know yet would be missing.
-  const recorded = recordUnknownFiles()
+  const filesReady = recordUnknownFiles()
     .then(({ added, gone }) => console.log(`Uploaded files: ${fileStore.kind}, ${added} new in the table, ${gone} gone`))
-    .catch((error) => console.error('Could not list the uploaded files:', error.message));
-  if (fileStore.kind === 'disk') await recorded; // a slow bucket must not keep the server from starting
+    .catch((error) => console.error('Could not list the uploaded files:', error.message))
+    .then(sweepUnfinishedUploads);
+  if (fileStore.kind === 'disk') await filesReady; // a slow bucket must not keep the server from starting
 
   console.log('Initializing report manager...');
   await reportManager.initialize();
@@ -134,6 +141,7 @@ app.route('/api/exercises', exercises);
 app.route('/api/student-exercises', studentExercises);
 app.route('/api/courses', coursesRoute);
 app.route('/api', lessonContentRoute);
+app.route('/api/file-uploads', fileUploadsRoute);
 app.route('/api/videos', videosRoute);
 app.route('/api/game-analyses', gameAnalysesRoute);
 

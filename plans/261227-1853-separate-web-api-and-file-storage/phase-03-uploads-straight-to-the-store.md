@@ -1,7 +1,7 @@
 ---
 phase: 03
 title: "Uploads straight to the store"
-status: pending
+status: completed
 size: M
 human_effort: 1h
 dependencies: [02]
@@ -33,9 +33,9 @@ Admin only, three steps:
 2. The browser sends the file with `PUT` to `url` and shows progress.
 3. `POST /api/videos` with `{ id, title, folder }`, or `POST /api/content/files` with `{ id }`. The server reads the size from the store, refuses anything but the announced size, checks type and limits again, moves the object to `videos/` or `courses/`, adds the row and answers as the old upload did, `file_name` included. Asked twice with one `id`, it answers with the file of the first time and adds nothing.
 
-With the folder store, `url` is `PUT /api/file-uploads/content?key=<signed>`, which writes the stream to disk, so the client has one way only. The route is mounted before `authRequired()`: the key is the permission, as with a bucket link, and `hideKeys` already keeps `key` out of the log. It gets its own entry in `BODY_LIMITS` (510 MB); all other API paths stop at 12 MB.
+With the folder store, `url` is `PUT /api/file-uploads/content?key=<signed>`, which writes the stream to disk, so the client has one way only. The route is mounted before `authRequired()`: the key is the permission, as with a bucket link, and `hideKeys` already keeps `key` out of the log. It is mounted before the general body limits, checks the key first and stops at the announced size; all other API paths stop at 12 MB.
 
-Production uses this folder route between this phase and phase 05. Railway's limit of 5 minutes for a request body still holds until then. Rows are created in step 3 only. The expiry rule of `incoming/` in the bucket (phase 02) and a sweep at start for the folder remove what was never finished.
+Production uses this folder route between this phase and phase 05. Railway's limit of 5 minutes for a request body still holds until then. Rows are created in step 3 only. The expiry rule of `incoming/` in the bucket (phase 02) and an hourly sweep for the folder remove what was never finished.
 
 Answer PDFs stay a normal upload through the API: at most 10 MB, checked by content.
 
@@ -47,10 +47,10 @@ Answer PDFs stay a normal upload through the API: at most 10 MB, checked by cont
 - `packages/client/src/api/ApiClient.js`, `lessons/video-upload-dialog.js`, `lessons/lesson-content-upload-dialog.js` (modify)
 
 ## Implementation Steps
-- [ ] 1. Server: start and finish, with tests for every refusal.
-- [ ] 2. Folder route for the PUT; it stops at the announced size.
-- [ ] 3. Client module, then both dialogs. Errors keep the wording of today; a failed PUT can be tried again.
-- [ ] 4. Browser test: upload a small video and a lesson PDF, open both.
+- [x] 1. Server: start and finish, with tests for every refusal.
+- [x] 2. Folder route for the PUT; it stops at the announced size.
+- [x] 3. Client module, then both dialogs. Errors keep the wording of today; a failed PUT can be tried again.
+- [x] 4. Browser test: upload a small video and a lesson PDF, open both.
 
 ## Tests
 - `packages/server/tests/file-uploads.test.js`: students refused; wrong type; too large; larger or smaller than announced; a made-up id; a lesson `id` used for a video; finishing twice; an ended link. One body above 12 MB goes through the whole server (R7)
@@ -59,8 +59,8 @@ Answer PDFs stay a normal upload through the API: at most 10 MB, checked by cont
 - `e2e/lesson-uploads.spec.js`: the two dialogs
 
 ## Success Criteria
-- [ ] Memory of the API stays flat during a 500 MB upload to the folder (measure once, note it in the pull request).
-- [ ] Both dialogs work with the folder and with the S3 test server.
+- [x] Memory of the API stays flat during a 500 MB upload to the folder (measure once, note it in the pull request).
+- [x] Both dialogs work with the folder and with the S3 test server.
 
 ## Risk Assessment
 - A presigned PUT does not limit the size by itself: the check in step 3 decides, and an object that is too large is removed at once.

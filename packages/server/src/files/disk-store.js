@@ -1,5 +1,6 @@
 /** Uploaded files in a folder of this machine. */
 
+import { randomUUID } from 'crypto'
 import fs from 'fs'
 import path from 'path'
 import { Readable } from 'stream'
@@ -21,9 +22,10 @@ export function diskStore(root) {
     async put(key, body) {
       const file = fileOf(key)
       await fs.promises.mkdir(path.dirname(file), { recursive: true })
-      const part = path.join(path.dirname(file), `.part-${path.basename(file)}`) // a cut-off upload never looks complete
+      const part = path.join(path.dirname(file), `.part-${randomUUID()}-${path.basename(file)}`) // a cut-off upload never looks complete
+      const handle = await fs.promises.open(part, 'w') // open before anything can fail, so that removing it is the last step
       try {
-        await pipeline(body instanceof Readable ? body : Readable.from([body]), fs.createWriteStream(part))
+        await pipeline(Buffer.isBuffer(body) ? Readable.from([body]) : body, handle.createWriteStream())
         await fs.promises.rename(part, file)
       } catch (error) {
         await fs.promises.rm(part, { force: true })
@@ -41,7 +43,25 @@ export function diskStore(root) {
       return file.createReadStream()
     },
 
+    /** Replaces a file with the name `to`. */
+    async move(from, to) {
+      await fs.promises.mkdir(path.dirname(fileOf(to)), { recursive: true })
+      await fs.promises.rename(fileOf(from), fileOf(to))
+    },
+
     remove: (key) => fs.promises.rm(fileOf(key), { force: true }),
+
+    /** Uploads that nobody finished. */
+    async removeUnfinished(before) {
+      for (const folder of [...FOLDERS, 'incoming']) {
+        for (const name of await fs.promises.readdir(dirOf(folder)).catch(() => [])) {
+          if (folder !== 'incoming' && !name.startsWith('.part-')) continue
+          const file = path.join(dirOf(folder), name)
+          const stat = await fs.promises.stat(file).catch(() => null) // finished in the meantime
+          if (stat?.mtime < before) await fs.promises.rm(file, { force: true })
+        }
+      }
+    },
 
     async list() {
       const found = []

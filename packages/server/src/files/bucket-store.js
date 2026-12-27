@@ -52,7 +52,20 @@ export function bucketStore({ endpoint, region = 'auto', bucket, accessKey, secr
 
     read: (key) => s3().getObject(bucket, checkedKey(key)),
 
+    /** Replaces a file with the name `to`. */
+    async move(from, to) {
+      await s3().copyObject(bucket, checkedKey(to), `/${bucket}/${checkedKey(from)}`)
+      await store.remove(from)
+    },
+
     remove: (key) => s3().removeObject(bucket, checkedKey(key)),
+
+    /** Uploads that nobody finished. */
+    async removeUnfinished(before) {
+      for await (const { name, lastModified } of s3().listObjectsV2(bucket, 'incoming/', true)) {
+        if (splitKey(name) && lastModified < before) await store.remove(name)
+      }
+    },
 
     async list() {
       const found = []

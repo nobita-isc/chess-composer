@@ -34,6 +34,8 @@ export async function saveFile(key, body) {
   }
 }
 
+export const isFileDeleted = async (key) => Boolean(await database.queryOne('SELECT key FROM stored_files WHERE key = ? AND deleted_at IS NOT NULL', [key]))
+
 /** Also for a file the table does not know: the next start would add it as one that exists. */
 export async function markFileDeleted(key) {
   const { size = 0 } = await fileStore.stat(key).catch(() => null) ?? {}
