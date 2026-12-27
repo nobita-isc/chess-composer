@@ -29,7 +29,7 @@ export function describeEval({ evalWhite, winWhite = 50 }) {
   return { share: cpToWinPercent(cp), text, label }
 }
 
-/** @returns {{ el: HTMLElement, set: (position: object) => void, setFlipped: (flipped: boolean) => void }} */
+/** @returns {{ el: HTMLElement, set: (position: object) => void, setUnknown: (label: string) => void, setFlipped: (flipped: boolean) => void }} */
 export function createEvalBar() {
   const el = document.createElement('div')
   el.className = 'ct-eval'
@@ -38,10 +38,18 @@ export function createEvalBar() {
   return {
     el,
     set(position) {
+      el.removeAttribute('data-unknown')
       const { share, text, label } = describeEval(position)
       el.style.setProperty('--white', `${share.toFixed(1)}%`)
       el.toggleAttribute('data-black-ahead', share < 50)
       el.querySelector('.ct-eval-text').textContent = text
+      el.setAttribute('aria-label', label)
+      el.title = label
+    },
+    /** No evaluation for the shown position (yet): the bar must not show the last one as if it were current. */
+    setUnknown(label) {
+      el.setAttribute('data-unknown', '')
+      el.querySelector('.ct-eval-text').textContent = ''
       el.setAttribute('aria-label', label)
       el.title = label
     },

@@ -1,6 +1,6 @@
 ---
 title: "Game review: evaluation bar, own lines, fuller comments"
-status: in-progress
+status: completed
 size: M
 human_effort: 1-2h
 created: 2026-12-27
@@ -25,6 +25,10 @@ created: 2026-12-27
 - Chosen: kept while the review is open. Alternatives: store them with the game. Why: not asked; saving needs a storage format and rules for who may change it. Review later: yes
 ### Facts only in the comment
 - Chosen: sentences built from the engine line with chess.js. Alternatives: a language model. Why: no cost, no made-up claims. Review later: no
+### Strong moves are never "worse"
+- Chosen: R4 does not apply to the engine's own choice or a move rated best, great or brilliant. Why: chances before and after come from two searches and can differ a few points for the same line. Review later: no
+### No result when the line does not prove one
+- Chosen: unfinished exchanges, promotions and unknown recaptures get no material sentence. Review later: no
 ### Reply line of old analyses
 - Chosen: the best line stored with the next move is the opponent's best reply; new analyses store `replySan` themselves. Review later: no
 ### Ratings in a line
@@ -61,6 +65,9 @@ created: 2026-12-27
 - Chessground needs its cached bounds cleared after layout changes (see `shared/interactive-puzzle-board.js`).
 - While the engine loads the comment says so; when it fails the move stays playable and a later visit tries again. The last move of a saved game has no reply line: it is asked for when shown.
 - Engine answers may arrive after the user moved on or closed the review: results are attached to the move, never to the screen.
+
+## Known limit
+- Lines are played by mouse or touch, not by keyboard.
 
 ## Out of scope
 - Saving lines, changing how game moves are classified, translating the screen.

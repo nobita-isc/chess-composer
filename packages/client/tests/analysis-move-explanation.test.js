@@ -30,11 +30,35 @@ describe('a move that made things worse', () => {
     expect(w.reply).toBe('Đối thủ đáp lại mạnh nhất bằng Nc2+: tấn công cùng lúc Vua và Xe.')
     expect(w.line).toBe('Diễn biến: 20…Nc2+ 21.Kd2 Nxa1 22.Kc1 Kd7')
     expect(w.result).toBe('Kết quả: bạn mất Xe (thiệt 5 điểm quân).')
+    expect(explainWorse(record('4k3/8/8/8/3n4/8/P7/R3K3 w Q - 0 20', 'a3', ['Nc2+', 'Kd2'])).result).toBe('Trong diễn biến này chưa bên nào mất quân.')
   })
 
   it('counts what the move itself took', () => {
     const fen = after('e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6')
-    expect(explainWorse(record(fen, 'Bxc6', ['dxc6', 'O-O', 'Bd6'])).result).toBe('Hai bên đổi quân ngang điểm; thiệt hại là về thế trận.')
+    const before = record(after('e4', 'e5', 'Nf3', 'Nc6', 'Bb5'), 'a6', [])
+    expect(explainWorse(record(fen, 'Bxc6', ['dxc6', 'O-O', 'Bd6']), before).result).toBe('Trong diễn biến này hai bên đổi quân ngang điểm.')
+  })
+
+  it('does not call a recapture a gain', () => {
+    const taken = record(after('e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6'), 'Bxc6', [])
+    const back = record(taken.fenAfter, 'bxc6', ['d4', 'd6', 'Nc3', 'Be7'])
+    expect(explainWorse(back, taken).result).toBe('Trong diễn biến này hai bên đổi quân ngang điểm.')
+    expect(explainWorse(back).result).toBe('') // what was taken before is unknown
+  })
+
+  it('gives no result when the line goes on taking after its last quiet point', () => {
+    const fen = after('e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Be7')
+    const before = record(after('e4', 'e5', 'Nf3', 'Nc6', 'Bc4'), 'Be7', [])
+    expect(explainWorse(record(fen, 'Nxe5', ['Nxe5', 'd4', 'Bd6', 'dxe5', 'Bxe5']), before).result).toBe('')
+  })
+
+  it('does not take a check in the middle of an exchange for its end', () => {
+    expect(explainWorse(record(after('e4', 'd5'), 'exd5', ['Qxd5', 'Nc3', 'Qe5+']), record(after('e4'), 'd5', [])).result).toContain('ngang điểm')
+    expect(explainWorse(record(after('e4', 'd5'), 'exd5', ['Qxd5', 'Bb5+']), record(after('e4'), 'd5', [])).result).toBe('')
+  })
+
+  it('names en passant', () => {
+    expect(explainWorse(record('4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1', 'e4', ['dxe3', 'Ke2'])).reply).toContain('bắt Tốt qua đường')
   })
 
   it('does not count an exchange that the stored line leaves open', () => {
@@ -43,13 +67,15 @@ describe('a move that made things worse', () => {
   })
 
   it('says it when nothing is taken, and when the game is drawn at once', () => {
-    expect(explainWorse(record(after('e4', 'e5'), 'a3', ['Nf6', 'Nc3'])).result).toContain('Chưa bên nào mất quân')
+    expect(explainWorse(record(after('e4', 'e5'), 'a3', ['Nf6', 'Nc3'])).result).toContain('chưa bên nào mất quân')
     const w = explainWorse(record('7k/8/6K1/8/8/8/5Q2/8 w - - 0 1', 'Qf7', undefined, { winBefore: 100, winAfter: 50 }))
     expect(w.reply).toBe('Đối thủ hết nước đi: ván cờ hòa.')
   })
 
-  it('leaves out the best move when it was played', () => {
-    expect(explainWorse(record(after('e4', 'e5'), 'a3', ['Nf6'], { bestSan: 'a3' })).kept).toBe('')
+  it("never says it about the engine's own choice or a move rated as strong", () => {
+    const fen = after('e4', 'e5')
+    expect(explainWorse(record(fen, 'a3', ['Nf6'], { bestUci: 'a2a3' }))).toBeNull()
+    expect(explainWorse(record(fen, 'a3', ['Nf6'], { classification: 'brilliant' }))).toBeNull()
   })
 
   it('replaces the general text, also for a move called good or book', () => {

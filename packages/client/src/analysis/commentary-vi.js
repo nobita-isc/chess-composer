@@ -40,15 +40,16 @@ const ERROR_CATS = new Set(['inaccuracy', 'mistake', 'miss', 'blunder'])
 
 /**
  * @param {object} move - a move record from analyzeGame()
+ * @param {object} [previous] - the move before it
  * @returns {{ name, why, winText, best, strategy, isError, worse }} worse: see explainWorse(); null for other moves
  */
-export function buildCommentaryVi(move) {
+export function buildCommentaryVi(move, previous) {
   const info = VI[move.classification] || { name: move.classification, why: '' }
   const playedBest = move.bestUci && move.bestUci === move.uci
 
   const winText = `Cơ hội thắng của bạn: ${move.winBefore}% → ${move.winAfter}%`
 
-  const worse = explainWorse(move)
+  const worse = explainWorse(move, previous)
   let best = ''
   const line = Array.isArray(move.bestLineSan) ? move.bestLineSan : []
   if (!playedBest && move.bestSan) {

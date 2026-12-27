@@ -175,6 +175,9 @@ Client-side Stockfish WASM engine + analysis pipeline for game PGN analysis.
 - Stockfish vendored to `packages/client/public/stockfish/` (lite, single-threaded, ~7MB WASM)
 - Web Worker spawned by stockfish-engine.js (no UI blocking)
 - One shared engine instance for batch analysis (sequential queue)
+- Review screen (`analysis-review.js`): evaluation bar (`eval-bar.js`), the user's own lines (`review-lines.js`, kept in memory only), engine ratings for them (`position-evaluator.js`)
+- `move-explanation-vi.js` explains a move that lost 5 points or more of the win chance, with the opponent's reply; it states only what the stored line shows
+- `saved-analysis.js` brings analyses saved by earlier versions up to date when they are opened
 - Configurable depth (14-16), configurable MultiPV for top-N moves
 
 ### Reports Module: `src/reports/` (3 files)

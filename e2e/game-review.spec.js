@@ -75,6 +75,7 @@ test('another move than the game starts a rated line; the game stays as it was',
 test('a pawn on the last rank becomes the chosen piece, or goes back', async ({ page }) => {
   await openReview(page, '[SetUp "1"]\n[FEN "8/P6k/8/8/8/8/8/K7 w - - 0 1"]\n\n1. Kb1 Kg6 *')
   await play(page, 'a7', 'a8')
+  await expect(page.getByRole('dialog', { name: 'Promote to' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.locator('.ct-line')).toHaveCount(0)
   await play(page, 'a7', 'a8')

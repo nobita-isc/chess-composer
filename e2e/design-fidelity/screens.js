@@ -70,7 +70,7 @@ export const SCREENS = [
   {
     board: 'GameReview', tag: '@review', view: DESKTOP, role: 'admin', hash: '/analysis', ready: '[data-row]', boardAsOne: true,
     api: admin({ 'GET /game-analyses': [reviewedGame], 'GET /game-analyses/g1': reviewedGame }),
-    prepare: async (page) => { await page.click('[data-action="open"]'); await page.click('[data-ply="7"]') }
+    prepare: async (page) => { await page.click('[data-action="open"]'); await page.click('[data-ply="7"]'); await page.waitForFunction(() => !document.querySelector('.ct-eval-white').getAnimations().length) }
   },
   { board: 'StudentExercises', tag: '@student', view: DESKTOP, role: 'student', hash: '/my-exercises', ready: '.ct-current', api: student({}) },
   { board: 'MobileExercises', tag: '@student', view: PHONE, role: 'student', hash: '/my-exercises', ready: '.ct-current', api: student({ 'GET /students/s1/exercises': studentExercises.slice(0, 3) }) },

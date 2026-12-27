@@ -33,7 +33,7 @@ function lineHtml(line) {
 /**
  * @param {Array} moves - move records from analyzeGame()
  * @param {{ onSelect?: (ply: number) => void, onSelectLine?: (id: number, index: number) => void, onRemoveLine?: (id: number) => void }} [opts]
- * @returns {{ el: HTMLElement, setLines: (lines: Array) => void, setCurrent: (at: { ply: number, line?: object, index?: number }) => void }}
+ * @returns {{ el: HTMLElement, setLines: (lines: Array) => void, setCurrent: (at: { ply: number, line?: object, index?: number }, opts?: { scroll?: boolean }) => void }}
  */
 export function renderMoveList(moves, { onSelect, onSelectLine, onRemoveLine } = {}) {
   const el = document.createElement('div')
@@ -51,24 +51,30 @@ export function renderMoveList(moves, { onSelect, onSelectLine, onRemoveLine } =
     else onSelect?.(Number(btn.dataset.ply))
   })
 
+  let lastPly = 0
   const lineMove = (line, index) => el.querySelector(`[data-line="${line}"][data-index="${index}"]`)
 
   return {
     el,
     setLines(lines) {
-      const { line, index } = el.contains(document.activeElement) ? document.activeElement.dataset : {}
+      const { line, index, removeLine } = el.contains(document.activeElement) ? document.activeElement.dataset : {}
       el.querySelectorAll('.ct-line').forEach((x) => x.remove())
       const rowEls = [...el.querySelectorAll('.ct-move-row')]
       const rowAfter = (l) => el.querySelector(`[data-ply="${l.basePly + 1}"]`)?.closest('.ct-move-row') || rowEls.at(-1)
       // Newest first: each goes right under the row, so they end up oldest first.
       for (const l of [...lines].reverse()) rowAfter(l).insertAdjacentHTML('afterend', lineHtml(l))
-      if (line) lineMove(line, index)?.focus({ preventScroll: true })
+      const again = line ? lineMove(line, index) : removeLine && el.querySelector(`[data-remove-line="${removeLine}"]`)
+      if (again) again.focus({ preventScroll: true })
+      else if (removeLine) el.querySelector(`[data-ply="${lastPly}"], .ct-move`)?.focus({ preventScroll: true })
     },
-    setCurrent({ ply, line, index }) {
+    /** scroll: false when the user did not move, so the list stays where they put it */
+    setCurrent({ ply, line, index }, { scroll = true } = {}) {
+      lastPly = ply
       el.querySelector('[aria-current]')?.removeAttribute('aria-current')
       const move = line ? lineMove(line.id, index) : el.querySelector(`[data-ply="${ply}"]`)
+      move?.setAttribute('aria-current', 'true')
+      if (!scroll) return
       if (!move) { scroller.scrollTop = 0; return } // the start of the game
-      move.setAttribute('aria-current', 'true')
       // Scroll the list only, never the page: the board must stay in view.
       const top = move.offsetTop // measured from the list, which is a positioned element
       if (top < scroller.scrollTop) scroller.scrollTop = top

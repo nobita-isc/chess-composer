@@ -6,13 +6,14 @@
 /* Evaluation bar: as high as the squares, so above the 20px of file letters */
 .ct-review-board { display: flex; gap: 8px; }
 .ct-review-board > [data-board] { flex: 1; min-width: 0; }
-.ct-eval { position: relative; width: 24px; flex: none; margin-bottom: 20px; border-radius: var(--radius-4); background: #334155; overflow: hidden; }
+.ct-eval { position: relative; width: 24px; flex: none; margin-bottom: 20px; border-radius: var(--radius-4); background: #334155; box-shadow: 0 0 0 1px var(--line-control); overflow: hidden; }
 .ct-eval-white { position: absolute; inset: auto 0 0; height: var(--white, 50%); background: #f1f5f9; transition: height 0.25s ease; }
 .ct-eval-text { position: absolute; inset: auto 0 4px; font-size: 11px; line-height: 16px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; color: #1e293b; }
 .ct-eval[data-flipped] .ct-eval-white, .ct-eval[data-flipped] .ct-eval-text { inset-block: 0 auto; }
 .ct-eval[data-flipped] .ct-eval-text { top: 4px; }
 .ct-eval[data-black-ahead] .ct-eval-text { inset-block: 4px auto; color: #ffffff; }
 .ct-eval[data-black-ahead][data-flipped] .ct-eval-text { inset-block: auto 4px; }
+.ct-eval[data-unknown] { opacity: 0.45; }
 .ct-promotion { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .ct-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
 .ct-btn[aria-disabled="true"] { color: var(--text-3); cursor: default; }

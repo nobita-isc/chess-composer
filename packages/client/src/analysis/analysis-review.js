@@ -84,14 +84,15 @@ export function renderReview(container, { analysis, game, evaluator, onBack, onR
       move.asked = false
       if (closed) return
       if (line) movelist.setLines(place.lines)
-      if (place.current().move === move) paint()
-      else movelist.setCurrent(place.current())
+      if (place.current().move === move) paint({ scroll: false })
+      else movelist.setCurrent(place.current(), { scroll: false })
     }
   }
 
-  function paint() {
+  function paint(options) {
     const at = place.current()
-    const { ply, line, move } = at
+    const { ply, line, index, move } = at
+    const previous = line && index > 1 ? line.moves[index - 2] : moves[line ? ply - 1 : ply - 2]
     const rated = line ? move.record : move
     board.setPosition(at.fen, {
       lastMoveUci: move?.uci,
@@ -100,9 +101,10 @@ export function renderReview(container, { analysis, game, evaluator, onBack, onR
     })
     if (rated) bar.set({ evalWhite: rated.evalWhite, winWhite: rated.winWhiteAfter })
     else if (!move) bar.set({ evalWhite: analysis.startEvalWhite, winWhite: analysis.startWinWhite })
-    movelist.setCurrent(at)
+    else bar.setUnknown(move.failed ? 'No evaluation' : 'Evaluating the position')
+    movelist.setCurrent(at, options)
     graph.setCurrent(ply)
-    verdict.innerHTML = rated ? verdictHtml(rated) : move ? waitingVerdictHtml(move, move.failed) : START_VERDICT
+    verdict.innerHTML = rated ? verdictHtml(rated, previous) : move ? waitingVerdictHtml(move, move.failed) : START_VERDICT
     container.querySelectorAll('[data-nav]').forEach((btn) => {
       btn.setAttribute('aria-disabled', String(/first|left/.test(btn.dataset.nav) ? !move : place.atEnd()))
     })

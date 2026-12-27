@@ -42,6 +42,27 @@ describe('the engine', () => {
   })
 })
 
+describe('an engine that stops answering', () => {
+  it('is given up a while after it was told to stop, so nothing waits forever', async () => {
+    vi.useFakeTimers()
+    const { engine } = fakeEngine()
+    engine.isReady = true
+    const all = [engine.analyze(FEN), engine.analyze(FEN)].map((p) => p.catch((e) => e.message))
+    await vi.advanceTimersByTimeAsync(65000)
+    expect(await Promise.all(all)).toEqual(['analyze timeout', 'engine not initialized'])
+    expect(engine.isReady).toBe(false)
+  })
+
+  it('fails at once when it crashes', async () => {
+    const { engine } = fakeEngine()
+    const search = engine.analyze(FEN).catch((e) => e.message)
+    await Promise.resolve()
+    await Promise.resolve()
+    engine._crash('out of memory')
+    expect([await search, engine.isReady]).toEqual(['out of memory', false])
+  })
+})
+
 describe('the evaluator of a review', () => {
   it('searches a position once, tries again after a failure, and drops waiting requests on close', async () => {
     const analyze = vi.fn(async (fen) => fen)

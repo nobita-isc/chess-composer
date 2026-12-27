@@ -39,7 +39,8 @@ function targets(fen, square, color) {
 
 function replyText(reply) {
   const does = []
-  if (reply.captured) does.push(`ăn ${NAME[reply.captured]} ở ${reply.to}`)
+  if (reply.isEnPassant()) does.push('bắt Tốt qua đường')
+  else if (reply.captured) does.push(`ăn ${NAME[reply.captured]} ở ${reply.to}`)
   if (reply.promotion) does.push(`phong cấp thành ${NAME[reply.promotion]}`)
   if (reply.san.endsWith('#')) does.push('chiếu hết')
   else {
@@ -55,8 +56,12 @@ function numberedLine(replies) {
   return replies.map((m, i) => (m.color === 'w' || i === 0 ? `${moveNumber({ fenBefore: m.before })}${m.color === 'w' ? '.' : '…'}${m.san}` : m.san)).join(' ')
 }
 
-/** What the line costs. Captures count only up to a point where the line goes on quietly: an exchange may be half done at its end. */
-function resultText(move, own, replies) {
+/**
+ * What the line costs, or nothing when it does not show that. An exchange that began with the
+ * opponent's capture on the same square counts from there. Captures count up to the last point where
+ * the line goes on quietly; when more follow, the exchange is not over and no result is given.
+ */
+function resultText(move, own, replies, previous) {
   const mates = replies.at(-1)?.san.endsWith('#') && replies.at(-1).color !== move.color
   const mate = move.evalWhite?.mate
   const forced = mate && (mate > 0) !== (move.color === 'w') ? Math.abs(mate) : null
@@ -64,25 +69,37 @@ function resultText(move, own, replies) {
 
   const all = [own, ...replies]
   if (all.some((m) => m.promotion)) return ''
-  if (!all.some((m) => m.captured)) return 'Chưa bên nào mất quân; thiệt hại là về thế trận.'
+  if (!all.some((m) => m.captured)) return 'Trong diễn biến này chưa bên nào mất quân.'
+  if (own.captured) {
+    const [before] = previous ? replay(new Chess(previous.fenBefore), [previous.san]) : []
+    if (!before) return '' // this may be a recapture
+    if (before.captured && before.to === own.to) all.unshift(before)
+  }
   let settled = 0
   all.forEach((m, i) => { const next = all[i + 1]; if (next && !next.captured && !next.san.endsWith('+')) settled = i + 1 })
-  const taken = (mine) => all.slice(0, settled).filter((m) => m.captured && (m.color === move.color) === mine).map((m) => m.captured)
+  if (all.slice(settled).some((m) => m.captured)) return ''
+  const taken = (mine) => all.filter((m) => m.captured && (m.color === move.color) === mine).map((m) => m.captured)
   const [won, lost] = [taken(true), taken(false)]
   const net = points(lost) - points(won)
-  if (!won.length && !lost.length) return ''
   if (net > 0) return `Kết quả: bạn mất ${listPieces(lost)}${won.length ? ` và chỉ ăn được ${listPieces(won)}` : ''} (thiệt ${net} điểm quân).`
-  return net === 0 ? 'Hai bên đổi quân ngang điểm; thiệt hại là về thế trận.' : 'Bạn được lợi về quân, nhưng thế trận kém hơn.'
+  if (net === 0) return 'Trong diễn biến này hai bên đổi quân ngang điểm.'
+  return `Trong diễn biến này bạn được lợi ${-net} điểm quân, nhưng cơ hội thắng vẫn giảm.`
 }
 
-/** @returns {boolean} whether the move cost the mover enough to be explained */
-export const isWorse = (move) => move.winBefore - move.winAfter >= WORSE_BY
+const STRONG = new Set(['brilliant', 'great', 'best'])
+
+/**
+ * Whether the move cost the mover enough to be explained. Never for the engine's own choice: the
+ * chances before and after come from two searches, which can differ a little for the same line.
+ */
+export const isWorse = (move) => move.winBefore - move.winAfter >= WORSE_BY && move.bestUci !== move.uci && !STRONG.has(move.classification)
 
 /**
  * @param {object} move - a record of game-analyzer.js
+ * @param {{ san: string, fenBefore: string }} [previous] - the opponent's move before it
  * @returns {{ why: string, reply: string, line: string, result: string, kept: string }|null} null when the move did not make things worse
  */
-export function explainWorse(move) {
+export function explainWorse(move, previous) {
   if (!isWorse(move)) return null
   const why = `Nước này làm thế cờ của bạn xấu đi: cơ hội thắng giảm từ ${move.winBefore}% xuống ${move.winAfter}%.`
   const kept = move.bestSan && move.bestSan !== move.san ? `Khi đó bạn giữ được khoảng ${move.winBefore}% cơ hội thắng.` : ''
@@ -96,7 +113,7 @@ export function explainWorse(move) {
     why,
     reply: replyText(replies[0]),
     line: replies.length > 1 ? `Diễn biến: ${numberedLine(replies)}` : '',
-    result: resultText(move, own, replies),
+    result: resultText(move, own, replies, previous),
     kept
   }
 }

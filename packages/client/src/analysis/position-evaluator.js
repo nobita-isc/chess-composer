@@ -14,9 +14,11 @@ export function createPositionEvaluator({ getEngine, depth }) {
     /** @returns {Promise<object>} the engine result; rejects when it failed or the review was closed */
     evaluate(fen) {
       if (results.has(fen)) return results.get(fen)
+      const stopIfClosed = () => { if (closed) throw new Error('closed') }
       const result = last.then(async () => {
+        stopIfClosed()
         const engine = await getEngine()
-        if (closed) throw new Error('closed')
+        stopIfClosed()
         return engine.analyze(fen, { depth, multipv: 2 })
       })
       last = result.catch(() => { results.delete(fen) }) // a later visit tries again

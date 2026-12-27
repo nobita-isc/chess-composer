@@ -120,7 +120,7 @@ export class StockfishEngine {
         .then((worker) => {
           if (settled) { try { worker.terminate() } catch { /* ignore */ } return }
           this.worker = worker
-          worker.onerror = (e) => fail(e.message || 'worker error')
+          worker.onerror = (e) => (settled ? this._crash(e.message) : fail(e.message || 'worker error'))
           worker.onmessage = (e) => {
             const line = typeof e.data === 'string' ? e.data : e.data && e.data.data
             if (typeof line !== 'string') return
@@ -162,9 +162,11 @@ export class StockfishEngine {
         clearTimeout(this._timer)
         this._timer = null
         this._onLine = null
+        this._abort = null
         fn(arg)
       }
 
+      this._abort = (error) => finish(reject, error)
       this._onLine = (line) => {
         if (line.startsWith('info')) {
           const d = line.match(/ depth (\d+)/)
@@ -209,6 +211,13 @@ export class StockfishEngine {
   }
 
   stop() { this._send('stop') }
+
+  /** The worker died: tell the running search now instead of after its time limit. */
+  _crash(message) {
+    const abort = this._abort
+    this._teardown()
+    abort?.(new Error(message || 'the engine stopped'))
+  }
 
   /** The stopped search still sends its best move: the next search must not take it for its own answer. */
   _stopSearch() {

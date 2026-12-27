@@ -34,6 +34,8 @@ export function createAnalysisBoard(container, { orientation = 'white', onMove }
   let orient = orientation
   let lastBadge = null // { square, classification }
   let shown = null // arguments of the last setPosition
+  let question = null // open promotion dialog
+  let destroyed = false
 
   container.innerHTML = boardFrame('<div class="ct-board-live"><div data-mount></div><div class="ct-board-rating" hidden></div></div>', orient === 'black')
   const mountEl = container.querySelector('[data-mount]')
@@ -50,13 +52,15 @@ export function createAnalysisBoard(container, { orientation = 'white', onMove }
   })
 
   async function moved(from, to) {
-    const position = shown
-    const piece = new Chess(position[0]).get(from)
+    const [fen] = shown
+    const piece = new Chess(fen).get(from)
     let promotion = ''
     if (piece?.type === 'p' && /[18]$/.test(to)) {
-      promotion = await choosePromotion()
-      if (shown !== position) return // the review went on meanwhile
-      if (!promotion) { api.setPosition(...position); return }
+      question = choosePromotion()
+      promotion = await question.choice
+      question = null
+      if (destroyed || shown[0] !== fen) return // another position is on the board now
+      if (!promotion) { api.setPosition(...shown); return }
     }
     onMove?.(from + to + promotion)
   }
@@ -105,6 +109,8 @@ export function createAnalysisBoard(container, { orientation = 'white', onMove }
       return orient
     },
     destroy() {
+      destroyed = true
+      question?.close()
       try { board.destroy() } catch { /* ignore */ }
     }
   }

@@ -15,8 +15,8 @@ export function waitingVerdictHtml(move, failed) {
 
 const row = (className, text) => (text ? `<div class="${className}">${escapeHtml(text)}</div>` : '')
 
-export function verdictHtml(move) {
-  const c = buildCommentaryVi(move)
+export function verdictHtml(move, previous) {
+  const c = buildCommentaryVi(move, previous)
   const color = CATEGORIES[move.classification]?.color
   // The first sentence, the best move itself, stands out from the line that follows it.
   const [best, ...line] = c.best.split('. ')

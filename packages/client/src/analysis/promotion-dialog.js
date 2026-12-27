@@ -5,21 +5,23 @@ import { button } from '../shared/ui-parts.js'
 
 const PIECES = [['q', 'Queen'], ['r', 'Rook'], ['b', 'Bishop'], ['n', 'Knight']]
 
-/** @returns {Promise<'q'|'r'|'b'|'n'|null>} null when the user closes the dialog */
+/** @returns {{ choice: Promise<'q'|'r'|'b'|'n'|null>, close: () => void }} choice: null when the dialog is closed without one */
 export function choosePromotion() {
-  return new Promise((resolve) => {
-    let choice = null
-    const dialog = openDialog({
+  let dialog
+  const choice = new Promise((resolve) => {
+    let piece = null
+    dialog = openDialog({
       title: 'Promote to',
       width: 320,
-      bodyHtml: `<div class="ct-promotion">${PIECES.map(([piece, name]) => button(name, { size: 44, block: true, attrs: { 'data-piece': piece } })).join('')}</div>`,
-      onClose: () => resolve(choice)
+      bodyHtml: `<div class="ct-promotion">${PIECES.map(([letter, name]) => button(name, { size: 44, block: true, attrs: { 'data-piece': letter } })).join('')}</div>`,
+      onClose: () => resolve(piece)
     })
     dialog.body.addEventListener('click', (e) => {
       const picked = e.target.closest('[data-piece]')
       if (!picked) return
-      choice = picked.dataset.piece
+      piece = picked.dataset.piece
       dialog.close()
     })
   })
+  return { choice, close: dialog.close }
 }
