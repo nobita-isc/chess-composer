@@ -35,8 +35,8 @@ Covers R8, and proves R4, R5 and R7 in production.
 
 ## Implementation Steps
 - [x] 1. The command with tests; merge and let it deploy. Nothing changes yet.
-- [ ] 2. (P) Make a backup of `uploads` by hand.
-- [ ] 3. (P) Copy to the bucket. Expected: about 246 MB, 0 different. Note count and bytes.
+- [x] 2. (P) Make a backup of `uploads` by hand.
+- [x] 3. (P) Copy to the bucket. Done 2026-12-27: 3 files, 97,074,526 bytes, 0 different (the 246 MB of Railway include the file system). No file named in the database is missing. The first try failed: the S3 client cannot read how Railway confirms a file sent in parts, so files now go in one piece.
 - [ ] 4. (P) Merge the `FILE_STORE` change, `plan` (one variable), `apply`.
 - [ ] 5. (P) Copy once more: this catches files uploaded between steps 3 and 4. Expected: none or few copied, 0 different.
 - [ ] 6. Compare database and bucket: every file named in `videos`, `lesson_content` and `student_exercises` exists. Files that were already missing before the move are listed, not counted as errors.

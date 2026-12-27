@@ -33,7 +33,8 @@ export default defineRailway(() => {
     volumeMounts: { [UPLOADS]: uploads },
     env: {
       DATABASE_URL: db.env.DATABASE_URL, // private network
-      UPLOADS_DIR: UPLOADS,
+      FILE_STORE: "bucket",
+      UPLOADS_DIR: UPLOADS, // the files as they were before they moved to the bucket
       S3_ENDPOINT: ref(files, "ENDPOINT"),
       S3_REGION: ref(files, "REGION"),
       S3_BUCKET: ref(files, "BUCKET"),

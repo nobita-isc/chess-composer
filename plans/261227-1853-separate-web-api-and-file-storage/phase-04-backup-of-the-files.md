@@ -1,7 +1,7 @@
 ---
 phase: 04
 title: "Backup of the files"
-status: in-progress
+status: completed
 size: S
 human_effort: 0.5-1h
 dependencies: [02]
@@ -37,7 +37,7 @@ Once a day (first some minutes after start, then every 24 h) the API compares th
 
 ## Implementation Steps
 - [x] 1. Comparison with tests, then job and command.
-- [ ] 2. (P) `plan` shows the second bucket and its variables only; `apply`.
+- [x] 2. (P) `plan` shows the second bucket and its variables only; `apply`.
 
 ## Tests
 - `packages/server/tests/backup-files.test.js`: new, unchanged, deleted 29 and 31 days ago (clock passed in), missing without a mark, an object in `incoming/`, a second run that does nothing (R9)
