@@ -96,13 +96,11 @@ async function initializeServices() {
   await ensureAdmin(database, { production: isProduction(), password: process.env.ADMIN_PASSWORD });
 
   // The app works without this; only links to files the table does not know yet would be missing.
-  const recorded = recordUnknownFiles()
+  const filesReady = recordUnknownFiles()
     .then(({ added, gone }) => console.log(`Uploaded files: ${fileStore.kind}, ${added} new in the table, ${gone} gone`))
-    .catch((error) => console.error('Could not list the uploaded files:', error.message));
-  if (fileStore.kind === 'disk') await recorded; // a slow bucket must not keep the server from starting
-
-  await fileStore.removeUnfinished(new Date(Date.now() - 24 * 3600 * 1000))
-    .catch((error) => console.error('Could not remove unfinished uploads:', error.message));
+    .then(() => fileStore.removeUnfinished(new Date(Date.now() - 24 * 3600 * 1000)))
+    .catch((error) => console.error('Could not look through the uploaded files:', error.message));
+  if (fileStore.kind === 'disk') await filesReady; // a slow bucket must not keep the server from starting
 
   console.log('Initializing report manager...');
   await reportManager.initialize();
