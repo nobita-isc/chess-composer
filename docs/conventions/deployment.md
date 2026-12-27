@@ -12,7 +12,7 @@ Read this file, then only the target environment's file. A server of your own in
 | Environment | File | URL | Trigger | Deploys via | Approves |
 |---|---|---|---|---|---|
 | local | [local.md](deployment/local.md) | http://localhost:3000 | manual | `npm run dev` | nobody |
-| production | [production.md](deployment/production.md) | none yet | manual | `npm run railway -- deploy` | project owner |
+| production | [production.md](deployment/production.md) | https://chess.sotatek.app | manual | `npm run railway -- deploy` | project owner |
 
 There is no staging.
 

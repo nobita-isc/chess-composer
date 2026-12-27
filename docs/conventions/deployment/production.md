@@ -1,13 +1,13 @@
 ---
 description: How production runs on Railway - first setup, deploy, rollback and limits; read before any production action
 environment: production
-url: "none yet"
-last_verified: "never"
+url: "https://chess.sotatek.app"
+last_verified: "2026-12-27"
 ---
 
 # Production
 
-Railway, described in `.railway/railway.ts`. The image, the copy to Postgres 16 and the tests on Postgres 18 (Railway's version) were run locally. **Of the steps below only `plan` has run against Railway**, on 2026-12-27; the others follow its documentation and were tested with a stand-in for its command line.
+Railway, described in `.railway/railway.ts`. The image, the copy to Postgres 16 and the tests on Postgres 18 (Railway's version) were run locally. The first setup below ran against Railway on 2026-12-27. Not tried there yet: a rollback, and restoring a backup.
 
 ## Purpose and data
 
