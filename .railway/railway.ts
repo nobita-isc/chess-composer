@@ -10,7 +10,7 @@ const UPLOADS = "/data";
 
 export default defineRailway(() => {
   const db = postgres("postgres");
-  const uploads = volume("uploads", { sizeMB: 5000 }); // Hobby plan limit
+  const uploads = volume("uploads", { sizeMB: 5000, region: "asia-southeast1-eqsg3a" }); // 5000: Hobby plan limit
 
   const web = service("web", {
     build: { builder: "DOCKERFILE", dockerfilePath: "Dockerfile" },
