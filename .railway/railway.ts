@@ -4,7 +4,7 @@
  *   npm run railway -- apply   makes them; what is not named here is deleted
  * A merge into main that changes the app deploys by itself, after the tests on GitHub (checkSuites: "Wait for CI").
  */
-import { bucket, defineRailway, github, postgres, preserve, project, ref, service, volume } from "railway/iac";
+import { bucket, defineRailway, github, postgres, project, ref, service, volume } from "railway/iac";
 
 const UPLOADS = "/data";
 
@@ -53,7 +53,6 @@ export default defineRailway(() => {
       ...storage,
       ...draining,
       JWT_SECRET: { generator: "${{secret(64)}}", isSealed: true },
-      ADMIN_PASSWORD: preserve(), // set by hand, never in this file; needed only for a new database
     },
   });
 
@@ -77,7 +76,6 @@ export default defineRailway(() => {
       ...storage,
       ...draining,
       JWT_SECRET: { generator: "${{secret(64)}}", isSealed: true },
-      ADMIN_PASSWORD: preserve(), // set by hand, never in this file
     },
   });
 

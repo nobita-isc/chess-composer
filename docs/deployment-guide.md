@@ -66,7 +66,7 @@ Migrations run at every server start. A failed migration stops the server.
 
 ### 6. Admin User
 
-A database without an admin gets the account `admin`. Its password is `ADMIN_PASSWORD`, or the development default in `packages/server/src/auth/public-defaults.js`. Change it in the app under User Management.
+A database without an admin gets the account `admin`. Its password is the development default in `packages/server/src/auth/public-defaults.js`. Change it in the app under User Management. In production no account is made; see below.
 
 ### 7. Test Local Setup
 
@@ -92,7 +92,13 @@ docker run -d --name chess-composer --restart unless-stopped \
   -p 127.0.0.1:3001:3001 -v chess-uploads:/data --env-file /etc/chess-composer.env chess-composer
 ```
 
-`/etc/chess-composer.env` (mode 600) sets `PORT=3001`, `UPLOADS_DIR=/data`, `DATABASE_URL`, `JWT_SECRET` and, for the first start, `ADMIN_PASSWORD`; see `.env.example`. The server refuses to start in production with SQLite or with a missing or public secret, and says what is wrong.
+`/etc/chess-composer.env` (mode 600) sets `PORT=3001`, `UPLOADS_DIR=/data`, `DATABASE_URL` and `JWT_SECRET`; see `.env.example`. The server refuses to start in production with SQLite or with a missing or public secret, and says what is wrong.
+
+Then set the admin password on the running server. It is typed unseen, goes to standard input and is stored only as a hash:
+
+```bash
+read -rs PASSWORD; printf %s "$PASSWORD" | docker exec -i chess-composer node packages/server/src/cli/set-admin-password.js; unset PASSWORD
+```
 
 Let the proxy send everything to `127.0.0.1:3001` and allow bodies of 510 MB (nginx: `client_max_body_size 510m`), the size of a video upload. It must also set the visitor's address itself, because login attempts are counted by it (nginx: `proxy_set_header X-Real-IP $remote_addr;`). Its access log should leave out the query (nginx: `$request_method $uri` instead of `$request` in `log_format`): it holds keys to lesson files and downloads.
 

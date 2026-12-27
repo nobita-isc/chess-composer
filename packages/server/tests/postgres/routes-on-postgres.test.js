@@ -1,4 +1,6 @@
 /** Every route family against the real server on an empty Postgres, as in production. */
+import { execFileSync } from 'child_process'
+import { fileURLToPath } from 'url'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import path from 'path'
@@ -43,10 +45,13 @@ beforeAll(async () => {
   uploads = mkdtempSync(path.join(tmpdir(), 'chess-uploads-'))
   mkdirSync(path.join(uploads, 'videos'))
   writeFileSync(path.join(uploads, 'videos/1_old.mp4'), 'from before')
-  server = await startServer({
-    NODE_ENV: 'production', DATABASE_URL: temporary.url, UPLOADS_DIR: uploads, ADMIN_PASSWORD,
+  const settings = {
+    NODE_ENV: 'production', DATABASE_URL: temporary.url, UPLOADS_DIR: uploads,
     JWT_SECRET: 'only-for-this-test-0123456789-0123456789'
-  })
+  }
+  server = await startServer(settings)
+  const command = fileURLToPath(new URL('../../src/cli/set-admin-password.js', import.meta.url))
+  execFileSync(process.execPath, [command], { input: `${ADMIN_PASSWORD}\n`, env: { PATH: process.env.PATH, ...settings }, stdio: ['pipe', 'pipe', 'inherit'] })
   await login('admin', 'admin', ADMIN_PASSWORD)
 })
 afterAll(async () => {
@@ -257,6 +262,7 @@ describe('the app on an empty Postgres', () => {
     expect(headers.get('strict-transport-security')).toBeTruthy()
     expect(server.output()).not.toContain(token.admin)
     expect(server.output()).not.toContain(ADMIN_PASSWORD)
+    expect(server.output()).toContain('no admin account yet')
   })
 
   it('deletes with everything that hangs on it', async () => {

@@ -28,7 +28,7 @@ const succeeds = (...args) => { try { docker(...args); return true } catch { ret
 /** Reached by the front end as "api", like the service on Railway. */
 export async function startApi(name) {
   start(name, ['--network-alias', 'api', ...env({
-    PORT: 3001, DATABASE_URL: `postgres://postgres:${secret}@db:5432/postgres`, JWT_SECRET: secret, ADMIN_PASSWORD,
+    PORT: 3001, DATABASE_URL: `postgres://postgres:${secret}@db:5432/postgres`, JWT_SECRET: secret,
     FILE_STORE: 'bucket', S3_ENDPOINT: 'http://s3:8333', S3_REGION: 'us-east-1', S3_BUCKET: 'files', S3_ACCESS_KEY: 'check', S3_SECRET_KEY: secret
   })], `${RUN}-api`)
   await until(name, () => succeeds('exec', `${RUN}-${name}`, 'wget', '-qO-', 'http://127.0.0.1:3001/health'))
@@ -73,6 +73,8 @@ async function startAll() {
   const makeBucket = `import('minio').then(async ({ Client }) => { const c = new Client({ endPoint: 's3', port: 8333, useSSL: false, region: 'us-east-1', accessKey: 'check', secretKey: '${secret}' }); if (!await c.bucketExists('files')) await c.makeBucket('files'); await c.putObject('files', 'ready', 'x') })`
   await until('the S3 server', () => succeeds('run', '--rm', '--network', RUN, `${RUN}-api`, 'node', '-e', makeBucket))
   await startApi('api-1')
+  // As scripts/railway.sh does it on Railway.
+  execFileSync('docker', ['exec', '-i', `${RUN}-api-1`, 'node', 'packages/server/src/cli/set-admin-password.js', 'admin'], { input: ADMIN_PASSWORD, stdio: ['pipe', 'ignore', 'inherit'] })
   start('web', ['--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '-p', `127.0.0.1:${PORT}:8080`, ...env({ PORT: 8080, API_UPSTREAM: 'api:3001' })], `${RUN}-web`)
   await until('the front end', () => fetch(`${BASE}/health`).then((r) => r.ok, () => false))
 }

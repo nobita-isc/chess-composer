@@ -30,7 +30,7 @@ beforeEach(() => {
   command('railway', `if [ "$1" = status ]; then echo "Project:         renamed"; echo "Project ID:      \${LINKED-980faaad-86a7-43fa-ae9d-0e2a2ba56ebb}"; echo; echo "Environment:     \${LINKED_ENV-production}"; [ -n "\${LINKED-x}" ]; exit; fi
 echo "railway $*" >> "${log}"
 case "$*" in
-  *--stdin*) cat > "${dir}/stdin" ;;
+  *set-admin-password*) cat > "${dir}/stdin"; exit \${SSH:-0} ;;
   "config plan"*) exit \${PLAN:-0} ;;
   connect*) sleep 300 & echo $! > "${dir}/child"
     exec node -e 'require("net").createServer().listen(+process.argv[1], "127.0.0.1")' "$5" ;;
@@ -91,12 +91,22 @@ describe('deploy', () => {
 })
 
 describe('admin-password', () => {
-  it('sends the password without showing it', () => {
+  it('sends the password to the server without showing or storing it', () => {
     const { status, output, calls } = run(['admin-password'], { input: ' long enough 1\\\n long enough 1\\\n' })
     expect(status).toBe(0)
     expect(readFileSync(path.join(dir, 'stdin'), 'utf-8')).toBe(' long enough 1\\')
     expect(output + calls).not.toContain('long enough')
-    expect(calls).toEqual(['railway variable set ADMIN_PASSWORD --stdin --service api --skip-deploys'])
+    expect(calls).toEqual(['railway ssh --service api -- node packages/server/src/cli/set-admin-password.js admin'])
+  })
+
+  it('takes another account name, and says when the server refused', () => {
+    const input = 'long enough 1\nlong enough 1\n'
+    expect(run(['admin-password', 'teacher'], { input }).calls[0]).toMatch(/ teacher$/)
+    expect(run(['admin-password'], { input, env: { SSH: '1' } })).toMatchObject({ status: 1, output: expect.stringContaining('was not changed') })
+  })
+
+  it('refuses a name that a shell would read as a command', () => {
+    expect(run(['admin-password', 'a;id'], { input: 'long enough 1\nlong enough 1\n' })).toMatchObject({ status: 1, calls: [] })
   })
 
   it.each(['short\nshort\n', 'long enough 1\nlong enough 2\n'])('changes nothing for %j', (input) => {

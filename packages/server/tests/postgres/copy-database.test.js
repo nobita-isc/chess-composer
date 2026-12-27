@@ -4,7 +4,7 @@ import { tmpdir } from 'os'
 import path from 'path'
 import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ensureAdmin, FIRST_ADMIN_ID } from '../../src/auth/first-admin.js'
+import { FIRST_ADMIN_ID, setAdminPassword } from '../../src/auth/first-admin.js'
 import { copyDatabase, TargetNotEmptyError } from '../../src/cli/copy-database.js'
 import { missingUploadFiles } from '../../src/cli/missing-upload-files.js'
 import { createDriver } from '../../src/database/DatabaseDriver.js'
@@ -70,9 +70,9 @@ describe('copying the SQLite data', () => {
     expect(await target.queryScalar('SELECT name FROM students')).toBe('Changed')
   })
 
-  it('replaces the account the server made on its first start, and nothing else', async () => {
+  it('replaces the first admin account of a new installation, and nothing else', async () => {
     await runMigrations(target)
-    await ensureAdmin(target, { production: true, password: 'Started-before-copy-1' })
+    await setAdminPassword(target, { password: 'Started-before-copy-1' })
     expect(await target.queryScalar('SELECT id FROM users')).toBe(FIRST_ADMIN_ID)
     await copyDatabase({ source, target })
     expect(await target.query('SELECT id, password_hash FROM users')).toEqual([{ id: 'u1', password_hash: 'copied-hash' }])

@@ -98,7 +98,9 @@ async function initializeServices() {
 
   console.log('Running database migrations...');
   await runMigrations(database);
-  await ensureAdmin(database, { production: isProduction(), password: process.env.ADMIN_PASSWORD });
+  const adminTask = await ensureAdmin(database, { production: isProduction() });
+  if (adminTask) console.warn(adminTask);
+  if (process.env.ADMIN_PASSWORD) console.warn('ADMIN_PASSWORD is not used any more. Remove it from the settings.');
 
   // The app works without this; only links to files the table does not know yet would be missing.
   const filesReady = recordUnknownFiles()

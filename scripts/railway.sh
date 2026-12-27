@@ -19,7 +19,8 @@ npm run railway -- <command>
   apply            make these changes; Railway asks first
   copy-data        copy the local database to Railway through a private tunnel
                    (interrupted: copy-data --allow-non-empty; compare only: copy-data --verify-only)
-  admin-password   first setup: replace the public default password of the admin account
+  admin-password   set the password of the account "admin" (another one: admin-password <name>);
+                   the first time it makes the account
   deploy           test, then deploy the current main branch; only one service: deploy web, or deploy api
 
 Once, before the first command: railway login, then railway link
@@ -81,13 +82,15 @@ copy_data() {
 }
 
 admin_password() {
-  local first second
-  IFS= read -rsp "New admin password (12 characters or more): " first; echo
+  local first second username=${1:-admin}
+  [[ $username =~ ^[A-Za-z0-9._@-]+$ ]] || fail "This name cannot be used here: $username"
+  IFS= read -rsp "New password for $username (12 characters or more): " first; echo
   [ "${#first}" -ge 12 ] || fail "Too short. Nothing was changed."
   IFS= read -rsp "Again: " second; echo
   [ "$first" = "$second" ] || fail "The two are different. Nothing was changed."
-  printf %s "$first" | railway variable set ADMIN_PASSWORD --stdin --service api --skip-deploys >/dev/null
-  echo "Set for the next deploy. It replaces the public default password only; change any other password in the app."
+  # Through ssh to the running server, never into a variable: those can be read by everybody in the project.
+  printf %s "$first" | railway ssh --service api -- node packages/server/src/cli/set-admin-password.js "$username" ||
+    fail "The password was not changed. The service api must run: railway service status --all"
 }
 
 need_current_main() {
@@ -132,7 +135,7 @@ case "$command" in
   plan) need_project; railway config plan "$@" ;;
   apply) need_project; railway config apply "$@" ;;
   copy-data) need_project; copy_data "$@" ;;
-  admin-password) need_project; admin_password ;;
+  admin-password) need_project; admin_password "$@" ;;
   deploy) need_project; deploy "$@" ;;
   help|--help|-h) usage ;;
   *) usage; exit 1 ;;
