@@ -36,6 +36,8 @@ TEST_S3_ENDPOINT=http://127.0.0.1:8333 TEST_S3_ACCESS_KEY=check TEST_S3_SECRET_K
 
 The built app with its service worker, as in production: `npm run test:e2e:built`.
 
+Both production images together, with Postgres and an S3 server in Docker: `npm run test:e2e:images` (about half a minute; removes its containers).
+
 ## Test Layers
 
 ### Layer 1: Unit Tests (Vitest)

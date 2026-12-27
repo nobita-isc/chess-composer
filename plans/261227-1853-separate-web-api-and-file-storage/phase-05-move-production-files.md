@@ -37,9 +37,9 @@ Covers R8, and proves R4, R5 and R7 in production.
 - [x] 1. The command with tests; merge and let it deploy. Nothing changes yet.
 - [x] 2. (P) Make a backup of `uploads` by hand.
 - [x] 3. (P) Copy to the bucket. Done 2026-12-27: 3 files, 97,074,526 bytes, 0 different (the 246 MB of Railway include the file system). No file named in the database is missing. The first try failed: the S3 client cannot read how Railway confirms a file sent in parts, so files now go in one piece.
-- [ ] 4. (P) Merge the `FILE_STORE` change, `plan` (one variable), `apply`.
-- [ ] 5. (P) Copy once more: this catches files uploaded between steps 3 and 4. Expected: none or few copied, 0 different.
-- [ ] 6. Compare database and bucket: every file named in `videos`, `lesson_content` and `student_exercises` exists. Files that were already missing before the move are listed, not counted as errors.
+- [x] 4. (P) Merge the `FILE_STORE` change, `plan` (one variable), `apply`.
+- [x] 5. (P) Copy once more: this catches files uploaded between steps 3 and 4. Expected: none or few copied, 0 different.
+- [x] 6. Compare database and bucket: every file named in `videos`, `lesson_content` and `student_exercises` exists. Files that were already missing before the move are listed, not counted as errors.
 - [ ] 7. A lesson PDF opened twice within the hour is downloaded once (network panel). The user checks, signed in: play a video and jump to the middle, open a lesson PDF inside the lesson on a computer and a phone, download an answer PDF, upload a video and a PDF, delete a test video.
 - [ ] 8. The next day: the backup bucket holds the same number of files.
 
@@ -47,7 +47,7 @@ Covers R8, and proves R4, R5 and R7 in production.
 - `packages/server/tests/bucket/backup-and-move.bucket.test.js`: both directions, a repeated run copies nothing, a cut-off file is copied again, a differing file ends with an error (R8)
 
 ## Success Criteria
-- [ ] Count and SHA-256 agree for every file.
+- [x] Count and SHA-256 agree for every file.
 - [ ] All checks of step 7 pass.
 - [ ] The volume is still mounted and unchanged.
 
