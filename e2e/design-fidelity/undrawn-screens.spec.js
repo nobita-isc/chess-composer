@@ -117,7 +117,7 @@ const coveredTitles = (page) => page.evaluate(() => [...document.querySelectorAl
 for (const [name, board, api, prepare, more = {}] of [...OPEN, ...ON_PHONES]) {
   test(`${name} opens @undrawn`, async ({ browser }, info) => {
     const screen = { ...drawn(board), ...more }
-    const context = await browser.newContext({ viewport: screen.view || DESKTOP, hasTouch: name.endsWith('admin-phone'), baseURL: info.project.use.baseURL })
+    const context = await browser.newContext({ viewport: screen.view || DESKTOP, hasTouch: name.endsWith('admin-phone'), isMobile: name.endsWith('admin-phone'), baseURL: info.project.use.baseURL })
     const page = await context.newPage()
     page.setDefaultTimeout(6000)
     await page.route(/youtube/, (route) => route.fulfill({ contentType: 'text/html', body: '' }))
@@ -134,6 +134,7 @@ for (const [name, board, api, prepare, more = {}] of [...OPEN, ...ON_PHONES]) {
         expect.soft(await page.evaluate(() => document.scrollingElement.scrollWidth), 'width of the page').toBeLessThanOrEqual(PHONE.width)
       }
       if (name.endsWith('admin-phone')) {
+        expect(await page.evaluate(() => matchMedia('(hover: none)').matches), 'a screen without a mouse').toBe(true)
         expect.soft(await smallFields(page), 'fields an iPhone zooms into').toEqual([])
         expect.soft(await coveredTitles(page), 'titles under a row menu').toEqual([])
       }
