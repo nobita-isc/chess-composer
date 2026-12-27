@@ -37,7 +37,7 @@ export function renderVideoLibrary(container, { onPick } = {}) {
       if (action === 'pick') return onPick(video)
       if (action === 'copy') {
         await navigator.clipboard.writeText(window.location.origin + videoPath(video))
-        return showToast('Link copied')
+        return showToast('Link copied. It plays only inside lessons.')
       }
       if (action === 'rename') {
         const title = await showAppPrompt({ title: 'Rename video', defaultValue: videoTitle(video), placeholder: 'Video title' })

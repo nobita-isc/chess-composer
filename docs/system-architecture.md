@@ -440,6 +440,14 @@ await runMigrations()
 5. Logout: Client clears localStorage
 ```
 
+### Uploaded Lesson Files
+
+`/uploads/videos/*` and `/uploads/courses/*` are sent only with `?key=`: end time and signature over folder, name and end time (`lessons/file-links.js`). `<video>` and `<iframe>` cannot send the access token.
+
+- The student's course (assigned only) and the teacher's preview return signed links, valid for 5 to 6 hours.
+- The editor and the video library work with plain addresses; a key copied into a field is removed on save. "Copy link" gives an address for lessons, not one that opens by itself.
+- A field that holds a file address needs no extra work when it is a text field of `lesson_content` (for students also named in `student-course-view.js`); any other place must call `signFileLinks`.
+
 ### PDF Generation
 
 ```javascript

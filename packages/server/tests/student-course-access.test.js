@@ -1,12 +1,20 @@
 /** Which course content a student account gets: only courses assigned to the student, and only the fields the screens read. */
 import Database from 'better-sqlite3'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import path from 'path'
 import { Hono } from 'hono'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runMigrations } from '../src/database/migration-runner.js'
 import { SqliteDriver } from '../src/database/drivers/sqlite-driver.js'
 
 const holder = vi.hoisted(() => ({ db: null }))
 vi.mock('../src/database/SqliteDatabase.js', () => ({ database: new Proxy({}, { get: (_t, key) => (typeof holder.db[key] === 'function' ? holder.db[key].bind(holder.db) : holder.db[key]) }) }))
+const uploads = mkdtempSync(path.join(tmpdir(), 'chess-course-files-'))
+mkdirSync(path.join(uploads, 'courses'))
+writeFileSync(path.join(uploads, 'courses/real.pdf'), 'pdf')
+vi.stubEnv('UPLOADS_DIR', uploads)
+afterAll(() => { vi.unstubAllEnvs(); rmSync(uploads, { recursive: true }) })
 const { default: courses } = await import('../src/routes/courses.js')
 const { default: lessonContent } = await import('../src/routes/lesson-content.js')
 
@@ -104,6 +112,24 @@ it('gets the content of an item as the teacher saved it', async () => {
   const { id } = (await call(admin, 'POST', '/lessons/l1/content', { ...saved, quiz_data: JSON.parse(saved.quiz_data) })).data
   const item = (await call(mai, 'GET', '/my/courses/mine')).data.lessons[0].content.find((i) => i.id === id)
   expect(item).toEqual({ id, ...saved, completed: 0 })
+})
+
+it('files have a key for the student and in the preview, and none in the editor', async () => {
+  const file = '/uploads/courses/real.pdf'
+  const fields = { video_url: `https://app.example${file}`, file_path: file, puzzle_video_url: file, description: `[Sheet](${file})`, puzzle_challenges: JSON.stringify([{ puzzle_video_url: file }]) }
+  const { id } = (await call(admin, 'POST', '/lessons/l1/content', { content_type: 'pdf', title: 'Sheet', ...fields })).data
+  const itemOf = (course) => course.lessons[0].content.find((i) => i.id === id)
+  const key = expect.stringMatching(/\/uploads\/courses\/real\.pdf\?key=\d+\.[\w-]{43}/)
+  const withKeys = Object.fromEntries(Object.keys(fields).map((name) => [name, key]))
+  expect(itemOf((await call(mai, 'GET', '/my/courses/mine')).data)).toMatchObject(withKeys)
+  expect(itemOf((await call(admin, 'GET', '/courses/mine/preview')).data)).toMatchObject(withKeys)
+  const inEditor = async (item = id) => (await call(admin, 'GET', '/lessons/l1/content')).data.find((i) => i.id === item)
+  expect(await inEditor()).toMatchObject(fields)
+  const copied = itemOf((await call(mai, 'GET', '/my/courses/mine')).data).video_url
+  expect((await call(admin, 'PUT', `/content/${id}`, { video_url: copied })).status).toBe(200)
+  expect((await inEditor()).video_url).toBe(file)
+  const copy = (await call(admin, 'POST', '/lessons/l1/content', { content_type: 'pdf', title: 'Copy', file_path: copied })).data
+  expect((await inEditor(copy.id)).file_path).toBe(file)
 })
 
 it('an account without a student record gets nothing', async () => {

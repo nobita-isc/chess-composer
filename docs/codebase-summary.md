@@ -235,11 +235,12 @@ Client-side Stockfish WASM engine + analysis pipeline for game PGN analysis.
 - 012: Add videos table (video library)
 - 013: Add game_analyses table (game analysis with cached engine results)
 
-### Auth Module: `src/auth/` (6 files)
+### Auth Module: `src/auth/` (7 files)
 - **AuthService.js** - JWT generation/verification, bcrypt hashing
   - Access token: 15min, refresh token: 7d
   - Password: 10-round bcrypt
 - **login-attempts.js**, **client-address.js**, **known-browser.js** - limits on failed logins
+- **auth-secret.js** - the secret behind login tokens and file links
 
 ### Analysis Module: `src/analysis/` (2 files, ~150 LOC)
 
@@ -248,7 +249,7 @@ Server-side support for game analysis (dumb storage, client does engine work).
 - **game-analysis-repository.js** (~100 LOC) - CRUD for game_analyses table, ownership scoping
 - **pgn-header-parser.js** (~50 LOC) - Split multi-game PGN, extract headers (white, black, result, ECO) via chess.js
 
-### Routes Module: `src/routes/` (12 files, ~1,500+ LOC)
+### Routes Module: `src/routes/` (13 files, ~1,500+ LOC)
 Each route module registers endpoints for a domain.
 
 **auth.js** - POST /api/auth/login, /refresh, /me
@@ -259,6 +260,7 @@ Each route module registers endpoints for a domain.
 **students.js** - CRUD students
 **reports.js** - POST /submit, GET /list, PATCH /dismiss, /stats
 **users.js** - User management (admin only)
+**lesson-files.js** - GET /uploads/videos/*, /uploads/courses/*, only with a signed link (`lessons/file-links.js`)
 **lichess.js** - Proxy Lichess API (reference puzzles)
 **courses.js** - CRUD courses, lessons; GET /api/courses, /api/courses/:id, assignments (admin only)
 **lesson-content.js** - CRUD lesson_content items; file upload (video/PDF 100MB max); /api/my/* for students: assigned courses only, fields in `lessons/student-course-view.js`

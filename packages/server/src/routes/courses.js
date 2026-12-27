@@ -4,6 +4,7 @@
 
 import { Hono } from 'hono'
 import { courseRepository } from '../lessons/CourseRepository.js'
+import { withFileLinks } from '../lessons/student-course-view.js'
 import { requireRole } from '../middleware/roleMiddleware.js'
 import { emptyNumbersAsNull, wholeNumberProblem } from '../shared/whole-numbers.js'
 
@@ -120,7 +121,7 @@ courses.get('/:id/preview', requireRole('admin'), async (c) => {
     const lessons = await courseRepository.findLessonsByCourse(course.id)
     const lessonsWithContent = await Promise.all(lessons.map(async lesson => ({
       ...lesson,
-      content: await courseRepository.findContentByLesson(lesson.id)
+      content: (await courseRepository.findContentByLesson(lesson.id)).map(withFileLinks)
     })))
     return c.json({ success: true, data: { ...course, lessons: lessonsWithContent } })
   } catch (error) {
