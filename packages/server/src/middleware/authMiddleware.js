@@ -23,7 +23,7 @@ export function authRequired() {
     }
     const decoded = authService.verifyToken(token);
 
-    if (!decoded) {
+    if (!decoded || decoded.type) { // only access tokens have no type
       return c.json({ success: false, error: 'Invalid or expired token' }, 401);
     }
 

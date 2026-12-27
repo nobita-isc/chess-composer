@@ -54,6 +54,18 @@ describe('authRequired middleware', () => {
     expect(ctx._store.user.role).toBe('admin')
   })
 
+  it('refuses the refresh token and the token of a known browser, which live much longer', async () => {
+    const user = { id: 'u1', username: 'admin', role: 'admin', student_id: null }
+    const others = [service.generateRefreshToken(user), service.generateBrowserToken(user, '1d')]
+    for (const request of others.flatMap((token) => [{ authHeader: `Bearer ${token}` }, { queryToken: token }])) {
+      const ctx = createMockContext(request)
+      const next = vi.fn()
+      await middleware(ctx, next)
+      expect(ctx.json).toHaveBeenCalledWith(expect.anything(), 401)
+      expect(next).not.toHaveBeenCalled()
+    }
+  })
+
   it('extracts token from query parameter', async () => {
     const ctx = createMockContext({ queryToken: validToken })
     const next = vi.fn()
