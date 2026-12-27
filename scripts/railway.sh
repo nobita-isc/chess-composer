@@ -7,7 +7,8 @@ cd "$(dirname "$0")/.."
 SERVICE=web
 VOLUME=uploads
 TUNNEL_PORT=${TUNNEL_PORT:-55433}
-PROJECT=caring-charm
+PROJECT=chess-composer
+PROJECT_ID=980faaad-86a7-43fa-ae9d-0e2a2ba56ebb # names change, this does not
 ENVIRONMENT=production
 CODE=(packages .railway Dockerfile .dockerignore package.json package-lock.json)
 
@@ -33,7 +34,7 @@ need_project() {
   command -v railway >/dev/null || fail "Install the Railway command line first: https://docs.railway.com/cli"
   local status
   status=$(railway status 2>/dev/null) || fail "Run 'railway login' and 'railway link' in this folder first."
-  grep -Eq "^Project: +$PROJECT\$" <<<"$status" && grep -Eq "^Environment: +$ENVIRONMENT\$" <<<"$status" ||
+  grep -Eq "^Project ID: +$PROJECT_ID\$" <<<"$status" && grep -Eq "^Environment: +$ENVIRONMENT\$" <<<"$status" ||
     fail "This folder is linked to something else than $PROJECT / $ENVIRONMENT. Run 'railway link'."
 }
 

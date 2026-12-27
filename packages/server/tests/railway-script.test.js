@@ -27,7 +27,7 @@ beforeEach(() => {
   mkdirSync(path.join(project, 'packages/server/uploads/courses'), { recursive: true })
   for (const file of ['scripts/railway.sh', 'scripts/copy-uploads-to-railway.mjs', 'packages/server/src/config/uploads-dir.js']) cpSync(path.join(ROOT, file), path.join(project, file))
   writeFileSync(path.join(project, 'package.json'), '{"type":"module"}')
-  command('railway', `if [ "$1" = status ]; then echo "Project:         \${LINKED-caring-charm}"; echo; echo "Environment:     \${LINKED_ENV-production}"; [ -n "\${LINKED-x}" ]; exit; fi
+  command('railway', `if [ "$1" = status ]; then echo "Project:         renamed"; echo "Project ID:      \${LINKED-980faaad-86a7-43fa-ae9d-0e2a2ba56ebb}"; echo; echo "Environment:     \${LINKED_ENV-production}"; [ -n "\${LINKED-x}" ]; exit; fi
 echo "railway $*" >> "${log}"
 case "$*" in
   *--stdin*) cat > "${dir}/stdin" ;;
@@ -48,7 +48,7 @@ esac`)
 })
 afterEach(() => rmSync(dir, { recursive: true }))
 
-it.each([['no project', { LINKED: '' }], ['another project', { LINKED: 'nippo' }], ['another environment', { LINKED_ENV: 'staging' }]])('stops when the folder is linked to %s', (_name, env) => {
+it.each([['no project', { LINKED: '' }], ['another project', { LINKED: '00000000-86a7-43fa-ae9d-0e2a2ba56ebb' }], ['another environment', { LINKED_ENV: 'staging' }]])('stops when the folder is linked to %s', (_name, env) => {
   expect(run(['admin-password'], { env, input: 'long enough 1\nlong enough 1\n' })).toMatchObject({ status: 1, calls: [], output: expect.stringContaining('railway link') })
 })
 

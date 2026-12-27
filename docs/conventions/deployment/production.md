@@ -33,7 +33,7 @@ Open point that matters on a public address: issue [#8](https://github.com/nobit
 
 ### First setup
 
-1. Connect the folder to the Railway project `caring-charm`, environment `production`. When it asks for a service, skip it (Esc).
+1. Connect the folder to the Railway project `chess-composer`, environment `production`. When it asks for a service, skip it (Esc).
 
    ```bash
    railway login
