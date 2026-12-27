@@ -1,0 +1,22 @@
+/* Sign in */
+.ct-login { min-height: 100vh; background: var(--surface); display: flex; flex-wrap: wrap; font-size: 14px; line-height: 1.5; color: var(--ink); }
+.ct-login-brand { flex: 1 1 420px; box-sizing: border-box; background: var(--admin-nav); color: #ffffff; padding: clamp(24px, 5vw, 64px); display: flex; flex-direction: column; justify-content: center; gap: 40px; }
+.ct-login-name { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 700; }
+.ct-login-name--phone { display: none; }
+.ct-login-measure { max-width: 440px; }
+.ct-login-lead { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.ct-login-text { font-size: 16px; color: var(--admin-line); margin-top: 4px; }
+.ct-login-main { flex: 1 1 420px; box-sizing: border-box; padding: clamp(32px, 5vw, 64px) 24px; display: flex; align-items: center; justify-content: center; }
+.ct-login-form { width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 20px; }
+.ct-login-form h1 { margin: 0; font-size: 30px; line-height: 1.25; font-weight: 700; letter-spacing: -0.02em; }
+.ct-password { position: relative; }
+.ct-password .ct-input { padding-right: 48px; }
+.ct-password button { position: absolute; right: 0; top: 0; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: var(--radius-8); background: transparent; color: var(--text-2); cursor: pointer; }
+
+@media (max-width: 767px) {
+  .ct-login { flex-direction: column; flex-wrap: nowrap; }
+  .ct-login-brand { display: none; }
+  .ct-login-main { flex: 1; padding: 64px 24px 24px; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 40px; }
+  .ct-login-name--phone { display: flex; }
+  .ct-login-form { max-width: 400px; }
+}

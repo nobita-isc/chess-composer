@@ -5,6 +5,9 @@
 
 import { Chess } from 'chess.js';
 import { Chessground } from 'chessground';
+import { openDialog } from '../shared/dialog.js';
+import { showToast } from '../shared/toast.js';
+import { button, tabs, setActiveTab } from '../shared/ui-parts.js';
 import { validateFEN, validateMoves, parseMoves, checkMateStatus, getTurnFromFEN } from './validation/PuzzleValidator.js';
 
 // Input method tabs
@@ -36,26 +39,19 @@ export function showCreatePuzzleDialog(apiClient) {
   // Using object wrapper for recorded moves to allow immutable updates
   const movesState = { moves: [] };
 
-  const overlay = document.createElement('div');
-  overlay.className = 'admin-overlay';
-  overlay.setAttribute('role', 'dialog');
-  overlay.setAttribute('aria-modal', 'true');
-
-  overlay.innerHTML = `
-    <div class="admin-content create-puzzle-dialog">
-      <button class="admin-close" aria-label="Close">&times;</button>
-
-      <header class="admin-header">
-        <h2>Create Custom Puzzle</h2>
-      </header>
-
-      <!-- Tab Navigation -->
-      <div class="create-puzzle-tabs">
-        <button class="tab-btn active" data-method="${INPUT_METHODS.MANUAL}">Manual Entry</button>
-        <button class="tab-btn" data-method="${INPUT_METHODS.LICHESS}">Import from Lichess</button>
-        <button class="tab-btn" data-method="${INPUT_METHODS.INTERACTIVE}">Interactive Board</button>
-        <button class="tab-btn" data-method="${INPUT_METHODS.PGN}">PGN Import</button>
-      </div>
+  const { el: overlay, close: closeDialog } = openDialog({
+    title: 'Create puzzle',
+    width: 760,
+    className: 'ct-create-puzzle',
+    onClose: () => interactiveBoard?.destroy?.(),
+    footerHtml: button('Cancel', { attrs: { 'data-dialog-close': true } }) + button('Create puzzle', { kind: 'primary', attrs: { id: 'create-puzzle-submit', disabled: true } }),
+    bodyHtml: `
+      ${tabs([
+        { id: INPUT_METHODS.MANUAL, label: 'Enter moves' },
+        { id: INPUT_METHODS.LICHESS, label: 'From Lichess' },
+        { id: INPUT_METHODS.INTERACTIVE, label: 'On a board' },
+        { id: INPUT_METHODS.PGN, label: 'From a PGN' }
+      ], INPUT_METHODS.MANUAL, 'Ways to create a puzzle')}
 
       <!-- Tab Content -->
       <div class="tab-content">
@@ -74,15 +70,15 @@ export function showCreatePuzzleDialog(apiClient) {
           </div>
 
           <div class="form-group">
-            <label for="manual-fen">Starting Position (FEN) *</label>
+            <label for="manual-fen">Starting position (FEN) *</label>
             <textarea id="manual-fen" rows="2" placeholder="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"></textarea>
             <div id="manual-fen-validation" class="validation-msg"></div>
           </div>
 
           <div class="form-group">
-            <label for="manual-moves">Solution Moves (SAN) *</label>
+            <label for="manual-moves">Solution moves *</label>
             <textarea id="manual-moves" rows="3" placeholder="e4 e5 Nf3 Nc6 Bb5"></textarea>
-            <small>Space-separated moves in Standard Algebraic Notation</small>
+            <small>Moves with spaces between them, for example e4 e5 Nf3</small>
             <div id="manual-moves-validation" class="validation-msg"></div>
           </div>
 
@@ -98,18 +94,18 @@ export function showCreatePuzzleDialog(apiClient) {
         <!-- Lichess Import Form -->
         <div class="tab-panel" id="panel-lichess_import">
           <div class="form-group">
-            <label for="lichess-id">Lichess Puzzle ID or URL</label>
+            <label for="lichess-id">Lichess puzzle ID or link</label>
             <div class="input-with-button">
               <input type="text" id="lichess-id" placeholder="e.g., abc123 or https://lichess.org/training/abc123" />
-              <button id="lichess-fetch-btn" class="btn-secondary">Fetch</button>
+              <button id="lichess-fetch-btn" type="button" class="ct-btn">Fetch</button>
             </div>
             <div id="lichess-status" class="validation-msg"></div>
           </div>
 
           <div id="lichess-preview" class="puzzle-preview" style="display: none;">
-            <h4>Fetched Puzzle</h4>
+            <h4>Puzzle found</h4>
             <div class="preview-grid">
-              <div class="preview-board" id="lichess-preview-board"></div>
+              <div class="preview-board ct-board-live" id="lichess-preview-board"></div>
               <div class="preview-info">
                 <p><strong>Rating:</strong> <span id="lichess-rating">-</span></p>
                 <p><strong>Themes:</strong> <span id="lichess-themes">-</span></p>
@@ -132,21 +128,21 @@ export function showCreatePuzzleDialog(apiClient) {
         <!-- Interactive Board Form -->
         <div class="tab-panel" id="panel-interactive">
           <div class="interactive-controls">
-            <button id="interactive-reset" class="btn-secondary">Reset Board</button>
-            <button id="interactive-clear" class="btn-secondary">Clear Moves</button>
-            <button id="interactive-undo" class="btn-secondary">Undo Last</button>
+            <button id="interactive-reset" type="button" class="ct-btn">Reset board</button>
+            <button id="interactive-clear" type="button" class="ct-btn">Clear moves</button>
+            <button id="interactive-undo" type="button" class="ct-btn">Undo</button>
           </div>
 
           <div class="form-group">
             <label for="interactive-start-fen">Starting FEN (optional)</label>
             <div class="input-with-button">
               <input type="text" id="interactive-start-fen" placeholder="Paste FEN to set up position" />
-              <button id="interactive-load-fen" class="btn-secondary">Load</button>
+              <button id="interactive-load-fen" type="button" class="ct-btn">Load</button>
             </div>
           </div>
 
           <div class="interactive-board-container">
-            <div id="interactive-board" style="width: 400px; height: 400px;"></div>
+            <div class="ct-board-live interactive-frame"><div id="interactive-board"></div></div>
             <div class="interactive-info">
               <p><strong>Turn:</strong> <span id="interactive-turn">White</span></p>
               <p><strong>Moves recorded:</strong></p>
@@ -182,15 +178,15 @@ export function showCreatePuzzleDialog(apiClient) {
 ...
 
 1. e4 e5 2. Nf3 Nc6 ..."></textarea>
-            <button id="pgn-parse-btn" class="btn-secondary" style="margin-top: 10px;">Parse PGN</button>
+            <button id="pgn-parse-btn" type="button" class="ct-btn" style="margin-top: 10px;">Read PGN</button>
             <div id="pgn-status" class="validation-msg"></div>
           </div>
 
           <div id="pgn-selector" style="display: none;">
-            <h4>Select Puzzle Position</h4>
+            <h4>Choose the position</h4>
             <div class="form-row">
               <div class="form-group">
-                <label for="pgn-start-move">Start at move #</label>
+                <label for="pgn-start-move">Start at move</label>
                 <input type="number" id="pgn-start-move" min="1" value="1" />
               </div>
               <div class="form-group">
@@ -198,11 +194,11 @@ export function showCreatePuzzleDialog(apiClient) {
                 <input type="number" id="pgn-solution-length" min="1" max="20" value="4" />
               </div>
             </div>
-            <button id="pgn-extract-btn" class="btn-secondary">Extract Position</button>
+            <button id="pgn-extract-btn" type="button" class="ct-btn">Use this position</button>
 
             <div id="pgn-preview" class="puzzle-preview" style="display: none; margin-top: 15px;">
               <div class="preview-grid">
-                <div class="preview-board" id="pgn-preview-board"></div>
+                <div class="preview-board ct-board-live" id="pgn-preview-board"></div>
                 <div class="preview-info">
                   <p><strong>FEN:</strong> <code id="pgn-extracted-fen">-</code></p>
                   <p><strong>Solution:</strong> <span id="pgn-extracted-moves">-</span></p>
@@ -222,17 +218,8 @@ export function showCreatePuzzleDialog(apiClient) {
             </div>
           </div>
         </div>
-      </div>
-
-      <!-- Actions -->
-      <div class="dialog-actions">
-        <button class="cancel-btn">Cancel</button>
-        <button class="save-btn" id="create-puzzle-submit" disabled>Create Puzzle</button>
-      </div>
-    </div>
-  `;
-
-  document.body.appendChild(overlay);
+      </div>`
+  });
 
   // State for each method
   const state = {
@@ -240,26 +227,6 @@ export function showCreatePuzzleDialog(apiClient) {
     lichess_import: { data: null, customId: '', fenOverride: '' },
     interactive: { startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', moves: [], id: '', rating: 1500, themes: [] },
     pgn: { game: null, fen: '', moves: [], id: '', rating: 1500 }
-  };
-
-  // Helper: show toast
-  const showToast = (message, type = 'success') => {
-    const toast = document.createElement('div');
-    toast.className = `toast toast-${type}`;
-    toast.textContent = message;
-    toast.style.cssText = `
-      position: fixed;
-      bottom: 20px;
-      right: 20px;
-      background: ${type === 'error' ? '#dc3545' : '#28a745'};
-      color: white;
-      padding: 12px 20px;
-      border-radius: 6px;
-      z-index: 20000;
-      font-weight: 600;
-    `;
-    document.body.appendChild(toast);
-    setTimeout(() => toast.remove(), 4000);
   };
 
   // Helper: update submit button state
@@ -291,9 +258,7 @@ export function showCreatePuzzleDialog(apiClient) {
   const switchTab = (method) => {
     currentMethod = method;
 
-    overlay.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.method === method);
-    });
+    setActiveTab(overlay.querySelector('.ct-tabs'), method);
 
     overlay.querySelectorAll('.tab-panel').forEach(panel => {
       panel.classList.toggle('active', panel.id === `panel-${method}`);
@@ -406,7 +371,7 @@ export function showCreatePuzzleDialog(apiClient) {
         return;
       }
 
-      statusDiv.innerHTML = '<span class="loading">Fetching...</span>';
+      statusDiv.innerHTML = '<span class="loading">Fetching…</span>';
       fetchBtn.disabled = true;
 
       try {
@@ -666,7 +631,7 @@ export function showCreatePuzzleDialog(apiClient) {
   const handleSubmit = async () => {
     const submitBtn = overlay.querySelector('#create-puzzle-submit');
     submitBtn.disabled = true;
-    submitBtn.textContent = 'Creating...';
+    submitBtn.textContent = 'Creating…';
 
     let puzzleData = {};
 
@@ -719,32 +684,18 @@ export function showCreatePuzzleDialog(apiClient) {
       }
 
       const result = await apiClient.createPuzzle(puzzleData);
-      showToast(`Puzzle created! ID: ${result.id}`);
+      showToast(`Puzzle ${result.id} created`);
       closeDialog();
     } catch (error) {
-      showToast(`Error: ${error.message}`, 'error');
+      showToast(error.message, 'error');
       submitBtn.disabled = false;
-      submitBtn.textContent = 'Create Puzzle';
+      submitBtn.textContent = 'Create puzzle';
     }
-  };
-
-  // Close handler
-  const closeDialog = () => {
-    if (interactiveBoard && typeof interactiveBoard.destroy === 'function') {
-      interactiveBoard.destroy();
-    }
-    overlay.remove();
   };
 
   // Event bindings
-  overlay.querySelectorAll('.tab-btn').forEach(btn => {
-    btn.addEventListener('click', () => switchTab(btn.dataset.method));
-  });
-
-  overlay.querySelector('.admin-close').addEventListener('click', closeDialog);
-  overlay.querySelector('.cancel-btn').addEventListener('click', closeDialog);
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) closeDialog();
+  overlay.querySelectorAll('.ct-tab').forEach(btn => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
   overlay.querySelector('#create-puzzle-submit').addEventListener('click', handleSubmit);
 

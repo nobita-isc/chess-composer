@@ -22,6 +22,7 @@ import { parseUciMove, getLegalMoves } from './chess-puzzle-utils.js'
  * @property {number} [opponentMoveDelay=500] - ms delay before opponent auto-play
  * @property {number} [initialDelay=600] - ms delay before first opponent move
  * @property {number} [animationDuration=200] - ms for move animation
+ * @property {boolean} [coordinates=true] - draw square names on the board
  * @property {Function} [onCorrectMove] - (moveSan, moveIndex) => void
  * @property {Function} [onWrongMove] - (attemptedSan, expectedUci) => void
  * @property {Function} [onOpponentMove] - (moveSan, moveIndex) => void
@@ -127,7 +128,7 @@ export class InteractivePuzzleBoard {
     this._board = Chessground(this._boardEl, {
       fen: this._chess.fen(),
       orientation: this._orientation,
-      coordinates: true,
+      coordinates: this._config.coordinates ?? true,
       turnColor: this._chess.turn() === 'w' ? 'white' : 'black',
       check: this._chess.inCheck(),
       movable: {

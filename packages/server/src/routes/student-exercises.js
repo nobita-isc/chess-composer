@@ -19,6 +19,20 @@ const uploadsDir = path.join(__dirname, '../../uploads');
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 const PDF_MAGIC_BYTES = Buffer.from([0x25, 0x50, 0x44, 0x46]); // %PDF
 
+/** A student reaches only their own assignments; admins reach all. */
+const ownAssignmentOnly = async (c, next) => {
+  const user = c.get('user');
+  if (user?.role !== 'admin') {
+    const assignment = await exerciseRepository.findStudentExerciseById(c.req.param('id'));
+    if (!assignment) return c.json({ success: false, error: 'Assignment not found' }, 404);
+    if (!user?.student_id || assignment.student_id !== user.student_id) {
+      return c.json({ success: false, error: 'This exercise is not assigned to you' }, 403);
+    }
+  }
+  await next();
+};
+studentExercises.use('/:id/*', ownAssignmentOnly); // also matches '/:id' itself
+
 studentExercises.get('/:id', async (c) => {
   try {
     const id = c.req.param('id');
@@ -116,7 +130,7 @@ studentExercises.post('/:id/upload', async (c) => {
 
     fs.writeFileSync(filepath, buffer);
 
-    const result = await exerciseService.uploadAnswerPdf(id, filename);
+    const result = await exerciseService.uploadAnswerPdf(id, filename, { byStudent: c.get('user').role !== 'admin' });
 
     if (!result.success) {
       if (fs.existsSync(filepath)) fs.unlinkSync(filepath);
@@ -167,7 +181,7 @@ studentExercises.put('/:id/notes', async (c) => {
     const body = await c.req.json();
     const { notes } = body;
 
-    const result = await exerciseRepository.updateStudentExercise(id, { notes });
+    const result = await exerciseRepository.updateStudentExercise(id, { notes }, { onlyOpen: c.get('user').role !== 'admin' });
 
     if (!result.success) return c.json({ success: false, error: result.error }, 400);
     return c.json({ success: true, data: result.data });

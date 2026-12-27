@@ -10,6 +10,8 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
+/** A file of the video library or of a course, as the picker returns it. */
+const LIBRARY_FILE = /^\/uploads\/(videos|courses)\/[\w-][\w.-]*$/
 const courseUploadsDir = path.join(__dirname, '../../uploads/courses')
 if (!fs.existsSync(courseUploadsDir)) fs.mkdirSync(courseUploadsDir, { recursive: true })
 
@@ -72,7 +74,7 @@ lessonContent.put('/content/:id', requireRole('admin'), async (c) => {
     if (data.description && typeof data.description === 'string' && data.description.length > 10000) {
       return c.json({ success: false, error: 'Description too long (max 10,000 characters)' }, 400)
     }
-    if (data.video_url !== undefined && data.video_url !== null && data.video_url !== '') {
+    if (data.video_url && !LIBRARY_FILE.test(data.video_url)) {
       try {
         const u = new URL(data.video_url)
         if (!['http:', 'https:'].includes(u.protocol)) throw new Error('Protocol not allowed')
@@ -151,7 +153,7 @@ lessonContent.get('/my/courses', async (c) => {
       const total = progress.length
       const completed = progress.filter(p => p.completed).length
       const totalXP = progress.reduce((sum, p) => sum + (p.xp_earned || 0), 0)
-      return { ...a, total_items: total, completed_items: completed, progress_pct: total > 0 ? Math.round((completed / total) * 100) : 0, total_xp: totalXP }
+      return { ...a, total_items: total, completed_items: completed, progress_pct: total > 0 ? Math.round((completed / total) * 100) : 0, total_xp: totalXP, cover_fen: progress.find(p => p.puzzle_fen)?.puzzle_fen || null }
     }))
 
     return c.json({ success: true, data: coursesWithProgress })

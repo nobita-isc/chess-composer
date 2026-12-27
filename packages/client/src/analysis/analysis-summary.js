@@ -1,58 +1,29 @@
 /**
  * analysis-summary.js
- * Per-game accuracy, category counts, and the jump-to key-moments list.
+ * Accuracy and rating counts for both sides, and the key moments to jump to.
  */
 
 import { CATEGORIES } from './move-classifier.js'
-import { escapeHtml } from '../shared/chess-puzzle-utils.js'
+import { ratingIcon } from './rating-icon.js'
+import { escapeHtml } from '../shared/ui-parts.js'
 
-const ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder']
-const fmt = (v) => (v == null ? '—' : `${v}%`)
-
-function badges(counts = {}) {
-  return ORDER.filter((k) => counts[k])
-    .map((k) => {
-      const c = CATEGORIES[k]
-      return `<span class="ga-badge" style="--cat:${c.color}">${c.symbol || ''} ${c.label} ${counts[k]}</span>`
-    })
-    .join('')
+function side(label, accuracy, counts = {}) {
+  const ratings = Object.keys(CATEGORIES).filter((k) => counts[k])
+    .map((k) => `<span>${ratingIcon(k)}${CATEGORIES[k].label} ${Number(counts[k])}</span>`).join('')
+  return `<div><div class="ct-accuracy-label">${label}</div><div class="ct-accuracy">${accuracy == null ? 'None' : `${escapeHtml(accuracy)}%`}</div><div class="ct-rating-counts">${ratings}</div></div>`
 }
 
-/**
- * @param {object} analysis
- * @param {{ onJump?: (ply:number)=>void }} [opts]
- * @returns {{ el: HTMLElement }}
- */
-export function renderSummary(analysis, { onJump } = {}) {
-  const wrap = document.createElement('div')
-  wrap.className = 'ga-summary'
-  const cw = (analysis.counts && analysis.counts.white) || {}
-  const cb = (analysis.counts && analysis.counts.black) || {}
+export function summaryHtml(analysis) {
+  return `<div class="ct-card"><div class="ct-accuracy-sides">${side('White accuracy', analysis.accuracyWhite, analysis.counts?.white)}${side('Black accuracy', analysis.accuracyBlack, analysis.counts?.black)}</div></div>`
+}
+
+/** Moves worth a second look; nothing when the game has none. */
+export function keyMomentsHtml(analysis) {
   const moments = analysis.keyMoments || []
-
-  wrap.innerHTML = `
-    <div class="ga-acc">
-      <div class="ga-acc-side"><span class="ga-acc-label">White accuracy</span><span class="ga-acc-val">${fmt(analysis.accuracyWhite)}</span></div>
-      <div class="ga-acc-side"><span class="ga-acc-label">Black accuracy</span><span class="ga-acc-val">${fmt(analysis.accuracyBlack)}</span></div>
-    </div>
-    <div class="ga-counts">
-      <div class="ga-counts-row"><b>White</b> ${badges(cw) || '<span class="ga-muted">—</span>'}</div>
-      <div class="ga-counts-row"><b>Black</b> ${badges(cb) || '<span class="ga-muted">—</span>'}</div>
-    </div>
-    <div class="ga-key">
-      <div class="ga-key-title">Key moments</div>
-      ${moments
-        .map(
-          (k) =>
-            `<button class="ga-key-item" data-ply="${Number(k.ply) || 0}" style="--cat:${(CATEGORIES[k.classification] || {}).color || '#888'}">${escapeHtml(k.reason)}</button>`
-        )
-        .join('') || '<div class="ga-muted">No notable moments</div>'}
-    </div>`
-
-  wrap.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-ply]')
-    if (b && onJump) onJump(parseInt(b.dataset.ply, 10))
-  })
-
-  return { el: wrap }
+  if (!moments.length) return ''
+  return `<div class="ct-card ct-card--12"><div class="ct-moves-head"><h2 class="ct-h2">Key moments</h2></div><div class="ct-moments">${moments
+    .map((k) => {
+      const ply = Number(k.ply) || 0
+      return `<button type="button" class="ct-moment" data-ply="${ply}">${ratingIcon(k.classification)}<span>${Math.ceil(ply / 2)}${ply % 2 ? '.' : '…'} ${escapeHtml(k.san)}</span><span class="ct-muted">${CATEGORIES[k.classification]?.label || ''}</span></button>`
+    }).join('')}</div></div>`
 }

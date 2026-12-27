@@ -1,17 +1,16 @@
 /**
  * analysis-movelist.js
- * Renders the classified move list (paired by move number). Click a move to jump to it.
+ * Rated moves in pairs, by move number. Click a move to jump to it.
+ * Book moves carry no icon, only brown text and one key: there are too many of them.
  */
 
-import { CATEGORIES } from './move-classifier.js'
-import { escapeHtml } from '../shared/chess-puzzle-utils.js'
+import { ratingIcon } from './rating-icon.js'
+import { escapeHtml } from '../shared/ui-parts.js'
 
 function cell(m) {
-  if (!m) return '<span class="ga-ml-cell ga-ml-empty"></span>'
-  const c = CATEGORIES[m.classification] || {}
-  return `<button class="ga-ml-cell" data-ply="${Number(m.ply) || 0}" style="--cat:${c.color || '#888'}" title="${escapeHtml(c.label || '')}">
-    <span class="ga-ml-san">${escapeHtml(m.san)}</span><span class="ga-ml-sym">${c.symbol || ''}</span>
-  </button>`
+  if (!m) return '<span></span>'
+  const book = m.classification === 'book'
+  return `<button type="button" class="ct-move${book ? ' ct-move--book' : ''}" data-ply="${Number(m.ply) || 0}"${book ? ` aria-label="${escapeHtml(m.san)}, book move"` : ''}>${escapeHtml(m.san)}${book ? '' : ratingIcon(m.classification)}</button>`
 }
 
 /**
@@ -20,34 +19,32 @@ function cell(m) {
  * @returns {{ el: HTMLElement, setCurrent: (ply:number)=>void }}
  */
 export function renderMoveList(moves, { currentPly = 0, onSelect } = {}) {
-  const wrap = document.createElement('div')
-  wrap.className = 'ga-movelist'
+  const el = document.createElement('div')
+  el.className = 'ct-card ct-card--12'
 
-  let html = ''
+  let rows = ''
   for (let i = 0; i < moves.length; i += 2) {
-    const w = moves[i]
-    const b = moves[i + 1]
-    const no = Math.ceil(w.ply / 2)
-    html += `<div class="ga-ml-row"><span class="ga-ml-no">${no}.</span>${cell(w)}${cell(b)}</div>`
+    rows += `<div class="ct-move-row"><span class="ct-move-no">${Math.ceil(moves[i].ply / 2)}.</span>${cell(moves[i])}${cell(moves[i + 1])}</div>`
   }
-  wrap.innerHTML = html
+  const key = moves.some((m) => m.classification === 'book') ? '<span class="ct-book-key">Brown: book move</span>' : ''
+  el.innerHTML = `<div class="ct-moves-head"><h2 class="ct-h2">Moves</h2>${key}</div><div class="ct-moves">${rows}</div>`
+  const scroller = el.querySelector('.ct-moves')
 
-  wrap.addEventListener('click', (e) => {
+  el.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-ply]')
-    if (btn && onSelect) onSelect(parseInt(btn.dataset.ply, 10))
+    if (btn) onSelect?.(Number(btn.dataset.ply))
   })
 
-  const api = {
-    el: wrap,
-    setCurrent(ply) {
-      wrap.querySelectorAll('.ga-ml-cell.current').forEach((x) => x.classList.remove('current'))
-      const c = wrap.querySelector(`[data-ply="${ply}"]`)
-      if (c) {
-        c.classList.add('current')
-        c.scrollIntoView({ block: 'nearest' })
-      }
-    }
+  const setCurrent = (ply) => {
+    el.querySelector('[aria-current]')?.removeAttribute('aria-current')
+    const move = el.querySelector(`[data-ply="${ply}"]`)
+    if (!move) return
+    move.setAttribute('aria-current', 'true')
+    // Scroll the list only, never the page: the board must stay in view.
+    const top = move.offsetTop - scroller.offsetTop
+    if (top < scroller.scrollTop) scroller.scrollTop = top
+    else if (top + move.offsetHeight > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = top + move.offsetHeight - scroller.clientHeight
   }
-  api.setCurrent(currentPly)
-  return api
+  setCurrent(currentPly)
+  return { el, setCurrent }
 }

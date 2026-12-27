@@ -1,164 +1,67 @@
 /**
  * student-courses-page.js
- * Student view: browse assigned courses, see progress, open lesson player.
+ * The student's courses with their progress. A course opens in the lesson player.
  */
 
 import { openLessonPlayer } from './lesson-player.js'
+import { SKILL_LEVEL_LABELS } from '../exercises/skill-levels.js'
+import { positionBoard } from '../shared/position-board.js'
+import { showToast } from '../shared/toast.js'
+import { icon } from '../shared/ui-icons.js'
+import { button, emptyState, escapeHtml, pageHead, progressCount } from '../shared/ui-parts.js'
 
-function escapeHtml(str) {
-  if (!str) return ''
-  return str.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
+
+const pill = (iconName, text) => `<span class="ct-pill">${icon(iconName, 18)}${escapeHtml(text)}</span>`
+
+const head = (game) => pageHead('My courses', 'Continue your learning journey',
+  game ? `${game.current_streak > 0 ? pill('bolt', `${game.current_streak} day streak`) : ''}${pill('star', `${Number(game.total_xp) || 0} XP`)}` : '')
+
+function courseHtml(c) {
+  const done = Number(c.completed_items) || 0
+  const total = Number(c.total_items) || 0
+  const started = done > 0 && done < total
+  const label = started ? 'Continue learning' : total > 0 && done === total ? 'Review course' : 'Start course'
+  const fen = c.cover_fen || START_FEN
+  return `<div class="ct-card ct-card--12 ct-course" data-course-id="${escapeHtml(c.course_id)}">
+    <div class="ct-course-board">${positionBoard(fen, { flipped: fen.split(' ')[1] === 'b', label: c.cover_fen ? `Position from ${c.title}` : undefined })}</div>
+    <div class="ct-course-text">
+      <div><h2 class="ct-h2">${escapeHtml(c.title)}</h2><div class="ct-note">${Number(c.lesson_count) || 0} lesson${Number(c.lesson_count) === 1 ? '' : 's'}, ${escapeHtml(SKILL_LEVEL_LABELS[c.skill_level] || c.skill_level || '')}</div></div>
+      ${progressCount(done, total, 'items done')}
+      ${button(label, { size: 44, kind: started ? 'primary' : 'secondary', name: `${label}: ${c.title}` })}
+    </div>
+  </div>`
 }
 
-const SKILL_BADGE = { beginner: 'badge-beginner', intermediate: 'badge-intermediate', advanced: 'badge-advanced' }
-
-/**
- * Render student courses tab content.
- * @param {HTMLElement} contentEl - Content container
- * @param {ApiClient} apiClient
- */
-export async function renderStudentCourses(contentEl, apiClient) {
-  contentEl.innerHTML = '<div class="loading-cell">Loading courses...</div>'
-
+/** @param {HTMLElement} content */
+export async function renderStudentCourses(content, apiClient, context = {}) {
+  let courses
   try {
-    let courses = []
+    courses = await apiClient.getMyCourses()
+  } catch (error) {
+    if (!error.message?.includes('Student account required')) throw error
+    content.innerHTML = head() + emptyState('Your account is not linked to a student', 'Ask your teacher to link it under Users.')
+    return
+  }
+  const game = await apiClient.getMyGamification().catch(() => null)
+  if (game) context.setPhoneSubtitle?.(`${Number(game.total_xp) || 0} XP earned`)
+  content.innerHTML = head(game) + (courses?.length
+    ? `<div class="ct-grid ct-courses" style="--min: 280px; --gap: 20px">${courses.map(courseHtml).join('')}</div>`
+    : emptyState('No courses yet', 'Your teacher will assign courses for you to learn.'))
+
+  let opening = false
+  content.querySelectorAll('[data-course-id]').forEach((card) => card.addEventListener('click', async () => {
+    if (opening) return
+    opening = true
     try {
-      courses = await apiClient.getMyCourses()
-    } catch (err) {
-      if (err.message?.includes('Student account required')) {
-        contentEl.innerHTML = '<div class="empty-state"><p>Your user account is not linked to a student profile.</p><p class="empty-hint">Ask your teacher to link your account in User Management.</p></div>'
-        return
-      }
-      throw err
-    }
-    let gamification = null
-    try { gamification = await apiClient.getMyGamification() } catch {}
-
-    if (courses.length === 0) {
-      contentEl.innerHTML = '<div class="empty-state"><p>No courses assigned yet.</p><p class="empty-hint">Your teacher will assign courses for you to learn.</p></div>'
-      return
-    }
-
-    const gamHtml = gamification ? `
-      <div style="display:flex;gap:12px;align-items:center">
-        <span style="display:flex;align-items:center;gap:6px;padding:4px 14px;background:#eef2ff;border-radius:20px;font-size:12px;font-weight:600;color:#4f46e5">⚡ ${gamification.total_xp} XP</span>
-        <span style="display:flex;align-items:center;gap:6px;padding:4px 14px;background:#fef3c7;border-radius:20px;font-size:12px;font-weight:600;color:#92400e">🔥 ${gamification.current_streak} days</span>
-      </div>
-    ` : ''
-
-    contentEl.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
-        <div>
-          <h2 style="font-size:20px;font-weight:700;color:var(--color-gray-900);margin:0">My Courses</h2>
-          <p style="font-size:13px;color:var(--color-gray-400);margin:4px 0 0">Continue your learning journey</p>
-        </div>
-        ${gamHtml}
-      </div>
-      <div style="display:flex;gap:20px;flex-wrap:wrap">
-        ${courses.map(c => `
-          <div class="course-card" data-course-id="${escapeHtml(c.course_id)}" style="width:calc(33.33% - 14px);min-width:280px;border:1px solid var(--color-gray-200);border-radius:16px;overflow:hidden;cursor:pointer;transition:box-shadow 0.2s">
-            <div style="height:120px;background:linear-gradient(135deg,#4f46e5,#7c3aed);display:flex;flex-direction:column;justify-content:flex-end;padding:16px">
-              <div style="font-size:16px;font-weight:700;color:#fff">${escapeHtml(c.title)}</div>
-              <div style="font-size:11px;color:#c7d2fe">${c.lesson_count} Lessons · <span class="badge ${SKILL_BADGE[c.skill_level] || ''}" style="font-size:10px">${c.skill_level}</span></div>
-            </div>
-            <div style="padding:14px;display:flex;flex-direction:column;gap:10px">
-              <div style="display:flex;justify-content:space-between;font-size:11px">
-                <span style="color:var(--color-gray-500)">${c.completed_items}/${c.total_items} items</span>
-                <span style="font-weight:600;color:${c.progress_pct === 100 ? '#059669' : '#4f46e5'}">${c.progress_pct}%</span>
-              </div>
-              <div style="height:6px;background:var(--color-gray-200);border-radius:3px;overflow:hidden">
-                <div style="width:${c.progress_pct}%;height:100%;background:${c.progress_pct === 100 ? '#059669' : '#4f46e5'};border-radius:3px"></div>
-              </div>
-              <button class="generate-btn course-open-btn" data-cid="${escapeHtml(c.course_id)}" style="width:100%;padding:10px;font-size:13px">${c.progress_pct === 100 ? '✓ Completed' : c.progress_pct > 0 ? 'Continue Learning' : 'Start Course'}</button>
-            </div>
-          </div>
-        `).join('')}
-      </div>
-    `
-
-    // Click card or button → open lesson player directly
-    const openCourse = async (courseId) => {
-      try {
-        const course = await apiClient.getMyCourse(courseId)
-        openLessonPlayer(course, {
-          apiClient,
-          onClose: () => renderStudentCourses(contentEl, apiClient)
-        })
-      } catch (err) {
-        contentEl.innerHTML = `<div class="error-cell">Error: ${escapeHtml(err.message)}</div>`
-      }
-    }
-    contentEl.querySelectorAll('.course-card').forEach(card => {
-      card.addEventListener('click', () => { if (card.dataset.courseId) openCourse(card.dataset.courseId) })
-    })
-    contentEl.querySelectorAll('.course-open-btn').forEach(btn => {
-      btn.addEventListener('click', (e) => { e.stopPropagation(); if (btn.dataset.cid) openCourse(btn.dataset.cid) })
-    })
-  } catch (error) {
-    contentEl.innerHTML = `<div class="error-cell">Error: ${escapeHtml(error.message)}</div>`
-  }
-}
-
-async function showCourseDetail(contentEl, apiClient, courseId) {
-  contentEl.innerHTML = '<div class="loading-cell">Loading course...</div>'
-
-  try {
-    const course = await apiClient.getMyCourse(courseId)
-    if (!course) { contentEl.innerHTML = '<div class="error-cell">Course not found</div>'; return }
-    const lessons = course.lessons || []
-
-    contentEl.innerHTML = `
-      <div style="margin-bottom:20px">
-        <button id="back-to-courses" style="display:flex;align-items:center;gap:6px;background:none;border:none;cursor:pointer;color:#4f46e5;font-size:13px;margin-bottom:12px">← Back to My Courses</button>
-        <h2 style="font-size:20px;font-weight:700;color:var(--color-gray-900);margin:0">${escapeHtml(course.title)}</h2>
-        <p style="font-size:13px;color:var(--color-gray-400);margin:4px 0 0">${escapeHtml(course.description || '')}</p>
-      </div>
-      <div style="display:flex;flex-direction:column;gap:12px">
-        ${lessons.map((lesson, li) => {
-          const allDone = lesson.content?.every(c => c.completed) && lesson.content?.length > 0
-          const anyDone = lesson.content?.some(c => c.completed)
-          const borderColor = allDone ? '#bbf7d0' : anyDone ? '#c7d2fe' : '#e2e8f0'
-          const bg = allDone ? '#f0fdf4' : anyDone ? '#eef2ff' : '#f8fafc'
-          return `
-            <div style="padding:16px;border:1px solid ${borderColor};border-radius:12px;background:${bg}">
-              <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
-                <span style="width:28px;height:28px;border-radius:14px;background:${allDone ? '#059669' : anyDone ? '#4f46e5' : '#e2e8f0'};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:${allDone || anyDone ? '#fff' : '#94a3b8'}">${allDone ? '✓' : li + 1}</span>
-                <div style="flex:1">
-                  <div style="font-weight:600;font-size:15px;color:#1e293b">${escapeHtml(lesson.title)}</div>
-                  <div style="font-size:12px;color:#94a3b8">${lesson.completed_items}/${lesson.total_items} items completed</div>
-                </div>
-              </div>
-              <div style="display:flex;flex-direction:column;gap:6px;margin-left:40px">
-                ${(lesson.content || []).map(item => {
-                  const typeLabel = item.content_type === 'video' ? '▶ Video' : item.content_type === 'puzzle' ? '♟ Puzzle' : item.content_type === 'pdf' ? '📄 PDF' : '❓ Quiz'
-                  return `
-                    <div class="lesson-item" data-content-id="${item.id}" data-type="${item.content_type}" data-fen="${escapeHtml(item.puzzle_fen || '')}" data-moves="${escapeHtml(item.puzzle_moves || '')}" data-url="${escapeHtml(item.video_url || '')}" style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:8px;cursor:pointer;${item.completed ? 'opacity:0.6' : 'background:#fff;border:1px solid #e2e8f0'}">
-                      <span style="width:16px;height:16px;border-radius:8px;${item.completed ? 'background:#059669' : 'border:1.5px solid #d1d5db'};display:flex;align-items:center;justify-content:center;font-size:10px;color:#fff">${item.completed ? '✓' : ''}</span>
-                      <span style="font-size:12px;color:#64748b">${typeLabel}</span>
-                      <span style="font-size:13px;color:#1e293b;font-weight:500">${escapeHtml(item.title)}</span>
-                      <span style="margin-left:auto;font-size:11px;color:#94a3b8">+${item.xp_reward} XP</span>
-                    </div>
-                  `
-                }).join('')}
-              </div>
-            </div>
-          `
-        }).join('')}
-      </div>
-    `
-
-    contentEl.querySelector('#back-to-courses').addEventListener('click', () => renderStudentCourses(contentEl, apiClient))
-
-    // Click lesson item → open lesson player
-    contentEl.querySelectorAll('.lesson-item').forEach(item => {
-      item.addEventListener('click', () => {
-        openLessonPlayer(course, {
-          apiClient,
-          onClose: () => showCourseDetail(contentEl, apiClient, courseId)
-        })
+      openLessonPlayer(await apiClient.getMyCourse(card.dataset.courseId), {
+        apiClient,
+        onClose: () => { if (content.isConnected) renderStudentCourses(content, apiClient, context).catch((error) => showToast(error.message, 'error')) }
       })
-    })
-  } catch (error) {
-    contentEl.innerHTML = `<div class="error-cell">Error: ${escapeHtml(error.message)}</div>`
-  }
+    } catch (error) {
+      showToast(error.message, 'error')
+    } finally {
+      opening = false
+    }
+  }))
 }

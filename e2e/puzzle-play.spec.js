@@ -22,7 +22,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const AUTH_STATE_PATH = path.join(__dirname, '.auth/state.json');
 const BOARD_ACTIONS_PATH = path.join(__dirname, 'helpers/board-actions.js');
 const ACCESS_TOKEN_KEY = 'chess_access_token';
-const SERVER_BASE = 'http://localhost:3001/api';
+import { API_BASE as SERVER_BASE } from './helpers/ports.js';
 
 // ── seed state (once per worker) ─────────────────────────────────────────────
 

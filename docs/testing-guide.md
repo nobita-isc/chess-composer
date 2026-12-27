@@ -104,6 +104,13 @@ npm run test:e2e          # headless
 npm run test:e2e:headed   # see browser (good for debugging)
 ```
 
+The tests start their own servers on ports 3200 (client) and 3201 (API), so your dev servers can keep running. Set `E2E_CLIENT_PORT` and `E2E_API_PORT` to use others.
+
+**Design checks** compare the running client with the approved artboards, with canned API answers on port 3100:
+```bash
+npx playwright test --config e2e/design-fidelity/playwright.config.js
+```
+
 **Coverage target**: All critical user flows
 
 ## Database Isolation

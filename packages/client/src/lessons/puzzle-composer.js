@@ -8,11 +8,8 @@
 
 import { Chess } from 'chess.js'
 import { Chessground } from 'chessground'
-
-function escapeHtml(str) {
-  if (!str) return ''
-  return str.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
+import { icon } from '../shared/ui-icons.js'
+import { badge, button, escapeHtml } from '../shared/ui-parts.js'
 
 /**
  * Parse SAN moves string into move sequence with roles.
@@ -93,8 +90,10 @@ export function openPuzzleComposer({ apiClient, lessonId, lessonTitle, onSave, o
   let currentPuzzleIndex = 0
 
   const overlay = document.createElement('div')
-  overlay.className = 'pv-overlay'
-  overlay.style.cssText = 'z-index:50000;background:#f8fafc;align-items:stretch;justify-content:stretch'
+  overlay.className = 'pv-overlay ct-composer'
+  overlay.setAttribute('role', 'dialog')
+  overlay.setAttribute('aria-modal', 'true')
+  overlay.setAttribute('aria-label', 'Puzzle composer')
   document.body.appendChild(overlay)
   document.body.style.overflow = 'hidden'
 
@@ -139,11 +138,11 @@ export function openPuzzleComposer({ apiClient, lessonId, lessonTitle, onSave, o
       fen: chess.fen(),
       orientation: turn === 'b' ? 'black' : 'white',
       viewOnly: true,
-      coordinates: true,
+      coordinates: false,
       animation: { enabled: true, duration: 200 },
       highlight: { lastMove: true }
     })
-    overlay.querySelector('#pc-turn-badge').textContent = turn === 'w' ? 'White to Move' : 'Black to Move'
+    overlay.querySelector('#pc-turn-badge').textContent = turn === 'w' ? 'White to move' : 'Black to move'
   }
 
   function refreshBoard() {
@@ -152,7 +151,7 @@ export function openPuzzleComposer({ apiClient, lessonId, lessonTitle, onSave, o
     try {
       chess = new Chess(fen)
       boardInstance.set({ fen: chess.fen(), orientation: chess.turn() === 'b' ? 'black' : 'white' })
-      overlay.querySelector('#pc-turn-badge').textContent = chess.turn() === 'w' ? 'White to Move' : 'Black to Move'
+      overlay.querySelector('#pc-turn-badge').textContent = chess.turn() === 'w' ? 'White to move' : 'Black to move'
       overlay.querySelector('#pc-fen-error').textContent = ''
     } catch {
       overlay.querySelector('#pc-fen-error').textContent = 'Invalid FEN position'
@@ -218,13 +217,13 @@ export function openPuzzleComposer({ apiClient, lessonId, lessonTitle, onSave, o
         if (moveError) {
           currentPuzzleIndex = i
           render()
-          overlay.querySelector('#pc-save-error').textContent = `Challenge ${i + 1}: ${moveError}`
+          overlay.querySelector('#pc-save-error').textContent = `Puzzle ${i + 1}: ${moveError}`
           return
         }
       }
 
       const saveBtn = overlay.querySelector('#pc-save')
-      saveBtn.textContent = 'Saving...'
+      saveBtn.textContent = 'Saving…'
       saveBtn.disabled = true
 
       try {
@@ -261,7 +260,7 @@ export function openPuzzleComposer({ apiClient, lessonId, lessonTitle, onSave, o
         onSave?.()
         close()
       } catch (err) {
-        saveBtn.textContent = puzzles.length > 1 ? 'Save All Puzzles' : isEdit ? 'Update Puzzle' : 'Save Puzzle'
+        saveBtn.textContent = puzzles.length > 1 ? 'Save all puzzles' : isEdit ? 'Save changes' : 'Save puzzle'
         saveBtn.disabled = false
         overlay.querySelector('#pc-save-error').textContent = err.message
       }
@@ -343,7 +342,7 @@ export function openPuzzleComposer({ apiClient, lessonId, lessonTitle, onSave, o
     const puzzle = puzzles[currentPuzzleIndex]
     const error = validatePuzzleMoves(puzzle)
     if (error) {
-      overlay.querySelector('#pc-save-error').textContent = `Challenge ${currentPuzzleIndex + 1}: ${error}`
+      overlay.querySelector('#pc-save-error').textContent = `Puzzle ${currentPuzzleIndex + 1}: ${error}`
       return false
     }
     overlay.querySelector('#pc-save-error').textContent = ''
@@ -391,43 +390,19 @@ export function openPuzzleComposer({ apiClient, lessonId, lessonTitle, onSave, o
     const hints = getCurrentHints()
 
     if (hints.length === 0) {
-      container.innerHTML = '<div style="text-align:center;padding:20px;color:#94a3b8;font-size:13px">Enter solution moves above and click "Parse Moves" to generate the sequence</div>'
+      container.innerHTML = '<div class="ct-note">Enter the solution moves, then press Read moves.</div>'
       return
     }
 
     container.innerHTML = hints.map((m, i) => {
       const isStudent = m.role === 'student'
-      const bg = isStudent ? '#f0fdf4' : '#fff7ed'
-      const border = isStudent ? '#86efac' : '#fdba74'
-      const roleColor = isStudent ? '#059669' : '#ea580c'
-      const roleLabel = isStudent ? 'Student' : 'Computer'
-      const roleIcon = isStudent ? '♟' : '🤖'
-
+      const field = (name, label, placeholder = '') => `<input type="text" class="ct-input" value="${escapeHtml(m[name])}" aria-label="${label}, move ${i + 1}" placeholder="${escapeHtml(placeholder)}" data-field="${name}" data-index="${i}">`
       return `
-        <div style="display:flex;gap:8px;align-items:flex-start;padding:10px 12px;background:${bg};border:1px solid ${border};border-radius:8px">
-          <div style="min-width:28px;text-align:center">
-            <span style="font-size:11px;font-weight:700;color:${roleColor}">${roleIcon}</span>
-            <div style="font-size:9px;font-weight:600;color:${roleColor};text-transform:uppercase">${roleLabel}</div>
-          </div>
-          <div style="flex:1;display:flex;flex-direction:column;gap:6px">
-            <div style="display:flex;gap:8px;align-items:center">
-              <input type="text" value="${escapeHtml(m.move)}" placeholder="e.g. Nf6"
-                style="width:70px;padding:4px 8px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;font-family:monospace"
-                data-field="move" data-index="${i}">
-              <span style="font-size:11px;color:#94a3b8">Move ${i + 1}</span>
-            </div>
-            ${isStudent ? `
-              <input type="text" value="${escapeHtml(m.hint)}" placeholder="Hint: e.g. Block the attack on f7"
-                style="width:100%;padding:4px 8px;border:1px solid #d1d5db;border-radius:6px;font-size:12px"
-                data-field="hint" data-index="${i}">
-            ` : ''}
-            <input type="text" value="${escapeHtml(m.explanation)}" placeholder="${isStudent ? 'After correct: e.g. Great! Nf6 blocks the threat' : 'Explanation: e.g. White pushes for center control'}"
-              style="width:100%;padding:4px 8px;border:1px solid #d1d5db;border-radius:6px;font-size:12px"
-              data-field="explanation" data-index="${i}">
-          </div>
-          <button data-remove-move="${i}" style="background:none;border:none;cursor:pointer;color:#ef4444;font-size:16px;padding:4px" title="Remove move">&times;</button>
-        </div>
-      `
+        <div class="ct-composer-move">
+          <div class="ct-composer-move-head"><span>${i + 1}.</span>${badge(isStudent ? 'Student' : 'Computer', isStudent ? 'success' : 'neutral')}${field('move', 'Move', 'Nf6')}${button('', { icon: 'trash', size: 32, kind: 'danger-quiet', name: `Remove move ${i + 1}`, attrs: { 'data-remove-move': String(i) } })}</div>
+          ${isStudent ? field('hint', 'Hint', 'Hint, for example: block the attack on f7') : ''}
+          ${field('explanation', 'Explanation', isStudent ? 'Shown after the right move' : 'Why the computer plays this')}
+        </div>`
     }).join('')
 
     // Wire move field changes (immutable)
@@ -458,108 +433,41 @@ export function openPuzzleComposer({ apiClient, lessonId, lessonTitle, onSave, o
 
 // ==================== HTML Builder ====================
 
+const field = (id, label, control) => `<div class="ct-field"><label for="${id}">${label}</label>${control}</div>`
+
 function buildComposerHTML(lessonTitle, puzzle, puzzleIndex, puzzleCount, isEdit) {
-  const inputStyle = 'width:100%;padding:8px 12px;border:1px solid #d1d5db;border-radius:8px;font-size:13px;box-sizing:border-box;font-family:inherit'
-  const labelStyle = 'display:block;font-size:13px;font-weight:600;color:#374151;margin-bottom:4px'
-
+  const saveLabel = puzzleCount > 1 ? 'Save all puzzles' : isEdit ? 'Save changes' : 'Save puzzle'
   return `
-    <div style="width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden">
-      <!-- Header -->
-      <div style="flex-shrink:0;padding:12px 24px;border-bottom:1px solid #e2e8f0;background:#fff;display:flex;justify-content:space-between;align-items:center">
-        <div style="display:flex;align-items:center;gap:12px">
-          <button id="pc-back" style="display:flex;align-items:center;gap:6px;background:none;border:none;cursor:pointer;color:#6366f1;font-size:13px">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
-            Back
-          </button>
-          <div style="width:1px;height:24px;background:#e2e8f0"></div>
-          <div>
-            <div style="font-size:16px;font-weight:700;color:#1e293b">Puzzle Composer</div>
-            <div style="font-size:11px;color:#94a3b8">${escapeHtml(lessonTitle)}</div>
-          </div>
+    <header class="ct-solve-head">
+      <button type="button" class="ct-solve-back" id="pc-back">${icon('left', 20)}Back</button>
+      <h1>Puzzle composer${lessonTitle ? `: ${escapeHtml(lessonTitle)}` : ''}</h1>
+      <div class="ct-solve-count">${isEdit ? 'Editing' : 'New puzzle'}</div>
+    </header>
+    <div class="ct-composer-body">
+      <div class="ct-composer-board"><div class="ct-board-live"><div id="pc-board"></div></div><div class="ct-h2" id="pc-turn-badge">White to move</div></div>
+      <div class="ct-composer-form">
+        ${field('pc-title', 'Title', '<input type="text" id="pc-title" class="ct-input" placeholder="Optional">')}
+        ${field('pc-fen', 'Position (FEN)', '<input type="text" id="pc-fen" class="ct-input ct-input--code" placeholder="rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"><div id="pc-fen-error" class="form-error" role="alert"></div>')}
+        ${field('pc-instruction', 'Instruction for students', '<textarea id="pc-instruction" class="ct-input" rows="2" placeholder="White threatens f7. How should Black defend?"></textarea>')}
+        ${field('pc-description', 'Notes for students', '<textarea id="pc-description" class="ct-input" rows="3" placeholder="Explain the idea in more detail"></textarea>')}
+        <div class="ct-composer-row">
+          ${field('pc-moves', 'Solution moves', '<input type="text" id="pc-moves" class="ct-input ct-input--code" placeholder="Nf6 d4 Bb4 Nxe5 d5">')}
+          ${button('Read moves', { attrs: { id: 'pc-parse-moves' } })}
+          ${field('pc-xp', 'XP', '<input type="number" id="pc-xp" class="ct-input" value="20" min="5" max="100">')}
         </div>
-        <span style="padding:4px 12px;background:#fef3c7;border-radius:12px;font-size:11px;font-weight:600;color:#92400e">${isEdit ? 'Editing' : 'Draft'}</span>
-      </div>
-
-      <!-- Main Content -->
-      <div style="flex:1;display:flex;overflow:hidden">
-        <!-- Left: Board Preview -->
-        <div style="width:45%;min-width:360px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#f1f5f9;padding:24px;gap:12px">
-          <div id="pc-board" style="width:min(100%, 480px);aspect-ratio:1;border-radius:4px;overflow:hidden"></div>
-          <div id="pc-turn-badge" style="padding:4px 16px;background:#1e293b;color:#fff;border-radius:12px;font-size:12px;font-weight:600">White to Move</div>
-        </div>
-
-        <!-- Right: Form Panel -->
-        <div style="flex:1;overflow-y:auto;padding:24px;display:flex;flex-direction:column;gap:16px">
-          ${puzzleIndex === 0 ? `
-          <div>
-            <label style="${labelStyle}">Puzzle Title</label>
-            <input type="text" id="pc-title" placeholder="Optional — auto-generates as 'Challenge 1', 'Challenge 2'..." style="${inputStyle}">
-          </div>
-          ` : `<input type="hidden" id="pc-title" value="">`}
-          <div>
-            <label style="${labelStyle}">FEN Position</label>
-            <input type="text" id="pc-fen" placeholder="rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1" style="${inputStyle};font-family:monospace;font-size:12px">
-            <div id="pc-fen-error" style="font-size:11px;color:#ef4444;margin-top:4px"></div>
-          </div>
-          <div>
-            <label style="${labelStyle}">Instruction to Students</label>
-            <textarea id="pc-instruction" rows="2" placeholder="White's threat to f7 is ineffective. How should Black defend?" style="${inputStyle};resize:vertical"></textarea>
-          </div>
-          <div>
-            <label style="${labelStyle}">Description (for students)</label>
-            <textarea id="pc-description" rows="3" placeholder="Detailed explanation about this chess concept..." style="${inputStyle};resize:vertical"></textarea>
-          </div>
-          <div style="display:flex;gap:12px;align-items:flex-end">
-            <div style="flex:1">
-              <label style="${labelStyle}">Solution Moves (SAN)</label>
-              <input type="text" id="pc-moves" placeholder="Nf6 d4 Bb4 Nxe5 d5" style="${inputStyle};font-family:monospace;font-size:12px">
-            </div>
-            <div style="display:flex;gap:8px">
-              <div style="width:80px">
-                <label style="${labelStyle}">XP</label>
-                <input type="number" id="pc-xp" value="20" min="5" max="100" style="${inputStyle}">
-              </div>
-              <button id="pc-parse-moves" style="padding:8px 14px;background:#6366f1;color:#fff;border:none;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;height:36px;align-self:flex-end">Parse Moves</button>
-            </div>
-          </div>
-          <div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-              <label style="${labelStyle};margin-bottom:0">Move Sequence (Student & Computer)</label>
-              <button id="pc-add-move" style="padding:4px 10px;background:#f0fdf4;border:1px solid #86efac;border-radius:6px;font-size:11px;font-weight:600;color:#059669;cursor:pointer">+ Add Move</button>
-            </div>
-            <div id="pc-move-list" style="display:flex;flex-direction:column;gap:8px;max-height:300px;overflow-y:auto"></div>
-          </div>
-          <div>
-            <label style="${labelStyle}">Video Explanation (Optional)</label>
-            <input type="text" id="pc-video-url" placeholder="https://youtube.com/watch?v=..." style="${inputStyle}">
-          </div>
-          <div id="pc-save-error" style="font-size:12px;color:#ef4444"></div>
-        </div>
-      </div>
-
-      <!-- Bottom Toolbar -->
-      <div style="flex-shrink:0;padding:12px 24px;border-top:1px solid #e2e8f0;background:#fff;display:flex;justify-content:space-between;align-items:center">
-        <div style="display:flex;align-items:center;gap:16px">
-          <!-- Puzzle navigation -->
-          <div style="display:flex;align-items:center;gap:8px">
-            <button id="pc-prev-puzzle" ${puzzleIndex <= 0 ? 'disabled' : ''} style="width:28px;height:28px;border:1px solid #d1d5db;border-radius:6px;background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;${puzzleIndex <= 0 ? 'opacity:0.3;cursor:default' : ''}">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
-            </button>
-            <span style="font-size:13px;font-weight:600;color:#1e293b">Challenge ${puzzleIndex + 1} / ${puzzleCount}</span>
-            <button id="pc-next-puzzle" ${puzzleIndex >= puzzleCount - 1 ? 'disabled' : ''} style="width:28px;height:28px;border:1px solid #d1d5db;border-radius:6px;background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;${puzzleIndex >= puzzleCount - 1 ? 'opacity:0.3;cursor:default' : ''}">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
-            </button>
-          </div>
-          <button id="pc-add-puzzle" style="display:flex;align-items:center;gap:6px;padding:8px 14px;background:#eef2ff;border:1px solid #c7d2fe;border-radius:8px;font-size:12px;font-weight:600;color:#4f46e5;cursor:pointer">+ Add Puzzle</button>
-          ${puzzleCount > 1 ? `
-            <button id="pc-delete-puzzle" style="display:flex;align-items:center;gap:4px;padding:8px 12px;background:#fff;border:1px solid #fecaca;border-radius:8px;font-size:12px;color:#dc2626;cursor:pointer" title="Remove this puzzle">&times; Remove</button>
-          ` : ''}
-        </div>
-        <div style="display:flex;gap:12px">
-          <button id="pc-cancel" style="padding:10px 20px;border:1px solid #d1d5db;border-radius:8px;background:#fff;font-size:13px;color:#64748b;cursor:pointer">Cancel</button>
-          <button id="pc-save" style="padding:10px 24px;border:none;border-radius:8px;background:#059669;font-size:13px;font-weight:600;color:#fff;cursor:pointer">${puzzleCount > 1 ? 'Save All Puzzles' : isEdit ? 'Update Puzzle' : 'Save Puzzle'}</button>
-        </div>
+        <div class="ct-composer-list"><div class="ct-composer-list-head"><h2 class="ct-h2">Moves</h2>${button('Add move', { icon: 'plus', size: 32, attrs: { id: 'pc-add-move' } })}</div><div id="pc-move-list"></div></div>
+        ${field('pc-video-url', 'Video link (optional)', '<input type="text" id="pc-video-url" class="ct-input" placeholder="https://youtube.com/watch?v=…">')}
+        <div id="pc-save-error" class="form-error" role="alert"></div>
       </div>
     </div>
-  `
+    <footer class="ct-composer-foot">
+      <div>
+        ${button('', { icon: 'left', name: 'Previous puzzle', attrs: { id: 'pc-prev-puzzle', disabled: puzzleIndex <= 0 } })}
+        <strong>Puzzle ${puzzleIndex + 1} of ${puzzleCount}</strong>
+        ${button('', { icon: 'right', name: 'Next puzzle', attrs: { id: 'pc-next-puzzle', disabled: puzzleIndex >= puzzleCount - 1 } })}
+        ${button('Add puzzle', { icon: 'plus', attrs: { id: 'pc-add-puzzle' } })}
+        ${puzzleCount > 1 ? button('Delete puzzle', { icon: 'trash', kind: 'danger-quiet', attrs: { id: 'pc-delete-puzzle' } }) : ''}
+      </div>
+      <div>${button('Cancel', { attrs: { id: 'pc-cancel' } })}${button(saveLabel, { kind: 'primary', attrs: { id: 'pc-save' } })}</div>
+    </footer>`
 }

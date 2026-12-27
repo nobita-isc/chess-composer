@@ -1,15 +1,13 @@
 /**
  * analysis-board.js
- * View-only Chessground wrapper for the review screen. Shows a position, highlights the played
- * move, draws the engine's best move as a green arrow, and overlays a chess.com-style
- * classification badge on the played square (e.g. a "!!" Brilliant marker).
- *
- * The badge is a percentage-positioned HTML overlay (scales with the board, no geometry math vs
- * Chessground internals). Caller provides the badge element; the board is mounted in a sibling.
+ * View-only board of the review screen, with coordinates outside. Shows a position, marks the
+ * played move, draws the engine's best move as a green arrow, and puts the rating on the piece
+ * that moved. Book moves get no rating on the board: they are common and say little.
  */
 
 import { Chessground } from 'chessground'
-import { CATEGORIES } from './move-classifier.js'
+import { ratingIcon } from './rating-icon.js'
+import { boardFrame, setFrameOrientation } from '../shared/position-board.js'
 
 function uciToSquares(uci) {
   return uci && uci.length >= 4 ? [uci.slice(0, 2), uci.slice(2, 4)] : null
@@ -24,36 +22,31 @@ function squareFrac(square, orientation) {
   return { col, row }
 }
 
-/**
- * @param {HTMLElement} mountEl - square element Chessground mounts into
- * @param {{ orientation?: 'white'|'black', badgeEl?: HTMLElement }} [opts]
- */
-export function createAnalysisBoard(mountEl, { orientation = 'white', badgeEl = null } = {}) {
+/** @param {HTMLElement} container - receives the board and its coordinates */
+export function createAnalysisBoard(container, { orientation = 'white' } = {}) {
   let orient = orientation
   let lastBadge = null // { square, classification }
+
+  container.innerHTML = boardFrame('<div class="ct-board-live"><div data-mount></div><div class="ct-board-rating" hidden></div></div>', orient === 'black')
+  const mountEl = container.querySelector('[data-mount]')
+  const badgeEl = container.querySelector('.ct-board-rating')
 
   const board = Chessground(mountEl, {
     orientation: orient,
     viewOnly: true,
-    coordinates: true,
+    coordinates: false,
     animation: { enabled: true, duration: 180 },
     highlight: { lastMove: true, check: true },
-    drawable: { enabled: false, autoShapes: [] }
+    drawable: { enabled: false, autoShapes: [], brushes: { green: { key: 'g', color: '#15803d', opacity: 0.8, lineWidth: 12.8 } } }
   })
 
   function paintBadge() {
-    if (!badgeEl) return
-    if (!lastBadge) { badgeEl.hidden = true; return }
-    const cat = CATEGORIES[lastBadge.classification]
-    if (!cat) { badgeEl.hidden = true; return }
+    badgeEl.hidden = !lastBadge
+    if (!lastBadge) return
     const { col, row } = squareFrac(lastBadge.square, orient)
-    // place toward the top-right corner of the square
-    badgeEl.style.left = `${((col + 0.82) / 8) * 100}%`
-    badgeEl.style.top = `${((row + 0.18) / 8) * 100}%`
-    badgeEl.style.setProperty('--cat', cat.color)
-    badgeEl.textContent = cat.symbol || ''
-    badgeEl.title = cat.label
-    badgeEl.hidden = false
+    badgeEl.style.left = `${(col + 1) * 12.5}%`
+    badgeEl.style.top = `${row * 12.5}%`
+    badgeEl.innerHTML = ratingIcon(lastBadge.classification, 24)
   }
 
   return {
@@ -73,12 +66,13 @@ export function createAnalysisBoard(mountEl, { orientation = 'white', badgeEl = 
       }
       board.setAutoShapes(shapes)
 
-      lastBadge = lm && classification ? { square: lm[1], classification } : null
+      lastBadge = lm && classification && classification !== 'book' ? { square: lm[1], classification } : null
       paintBadge()
     },
     flip() {
       orient = orient === 'white' ? 'black' : 'white'
       board.set({ orientation: orient })
+      setFrameOrientation(container, orient === 'black')
       paintBadge()
       return orient
     },

@@ -1,15 +1,12 @@
 /**
  * eval-graph.js
- * Lightweight SVG win% graph (White's perspective) across the game.
- * Key moments are marked; clicking the graph jumps to the nearest ply. No chart library.
+ * White's chance of winning after each move, as an area. Click to jump to the nearest move.
  */
 
-import { CATEGORIES } from './move-classifier.js'
+const W = 320
+const H = 96
 
-const W = 600
-const H = 120
-
-const valY = (winWhite) => ((100 - winWhite) / 100) * H
+const y = (percent) => (H - percent * (H / 100)).toFixed(1)
 
 /**
  * @param {object} analysis - result of analyzeGame()
@@ -18,53 +15,28 @@ const valY = (winWhite) => ((100 - winWhite) / 100) * H
  */
 export function renderEvalGraph(analysis, { onSelect } = {}) {
   const moves = analysis.moves || []
-  const n = Math.max(1, moves.length)
-  const wrap = document.createElement('div')
-  wrap.className = 'ga-evalgraph'
+  const steps = Math.max(1, moves.length - 1)
+  const x = (i) => ((i * W) / steps).toFixed(1)
+  const points = moves.length === 1 ? [moves[0], moves[0]] : moves
+  const line = points.map((m, i) => `L${x(i)} ${y(Number(m.winWhiteAfter) || 0)}`).join(' ')
 
-  const start = analysis.startWinWhite != null ? analysis.startWinWhite : 50
-  const pts = [[0, valY(start)]].concat(moves.map((m, i) => [((i + 1) / n) * W, valY(m.winWhiteAfter)]))
-  const poly = pts.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')
-  const area = `0,${H} ${poly} ${W},${H}`
+  const el = document.createElement('div')
+  el.innerHTML = `<svg class="ct-win-graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Win chance for White by move" preserveAspectRatio="none"><path d="M0 ${H} ${line} L${W} ${H}Z" fill="#f1f5f9"/><path d="M0 48H${W}" stroke="#8391a7" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/><path data-cursor stroke="#1d63d8" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><div class="ct-graph-note"></div>`
+  const svg = el.querySelector('svg')
+  const cursor = el.querySelector('[data-cursor]')
+  const note = el.querySelector('.ct-graph-note')
 
-  const keyClassByPly = new Map((analysis.keyMoments || []).map((k) => [k.ply, k.classification]))
-  const markers = moves
-    .filter((m) => keyClassByPly.has(m.ply))
-    .map((m) => {
-      const color = (CATEGORIES[keyClassByPly.get(m.ply)] || {}).color || '#e6a23c'
-      return `<circle cx="${((m.ply / n) * W).toFixed(1)}" cy="${valY(m.winWhiteAfter).toFixed(1)}" r="4" fill="${color}" stroke="#fff" stroke-width="0.8" class="ga-eg-key"/>`
-    })
-    .join('')
-
-  wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="ga-eg-svg">
-    <rect x="0" y="0" width="${W}" height="${H}" class="ga-eg-bg"/>
-    <polygon points="${area}" class="ga-eg-area"/>
-    <line x1="0" y1="${H / 2}" x2="${W}" y2="${H / 2}" class="ga-eg-mid"/>
-    <polyline points="${poly}" class="ga-eg-line"/>
-    ${markers}
-    <line class="ga-eg-cursor" x1="0" y1="0" x2="0" y2="${H}" style="display:none"/>
-  </svg>`
-
-  const svg = wrap.querySelector('svg')
-  const cursor = wrap.querySelector('.ga-eg-cursor')
   svg.addEventListener('click', (e) => {
-    const r = svg.getBoundingClientRect()
-    const x = (e.clientX - r.left) / r.width
-    const ply = Math.max(1, Math.min(n, Math.round(x * n)))
-    if (onSelect) onSelect(ply)
+    const box = svg.getBoundingClientRect()
+    onSelect?.(Math.round(((e.clientX - box.left) / box.width) * steps) + 1)
   })
 
   return {
-    el: wrap,
+    el,
     setCurrent(ply) {
-      if (!ply || ply < 1) {
-        cursor.style.display = 'none'
-        return
-      }
-      const x = (ply / n) * W
-      cursor.setAttribute('x1', x)
-      cursor.setAttribute('x2', x)
-      cursor.style.display = ''
+      if (ply < 1) cursor.removeAttribute('d')
+      else cursor.setAttribute('d', `M${x(ply - 1)} 0V${H}`)
+      note.textContent = `White’s chance of winning, ${ply < 1 ? `start, ${moves.length} moves` : `move ${ply} of ${moves.length}`}`
     }
   }
 }

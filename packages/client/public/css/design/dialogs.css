@@ -1,0 +1,20 @@
+/* Dialogs, and the lists inside them */
+.ct-overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; box-sizing: border-box; background: rgba(15, 23, 42, 0.5); font-size: 14px; line-height: 1.5; color: var(--ink); }
+.ct-dialog { box-sizing: border-box; display: flex; flex-direction: column; width: 100%; max-width: var(--width, 520px); max-height: 100%; background: var(--surface); border-radius: var(--radius-12); box-shadow: 0 24px 64px rgba(15, 23, 42, 0.28); outline: none; }
+.ct-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 16px 0 24px; }
+.ct-dialog-title { margin: 0; font-size: 20px; line-height: 1.35; font-weight: 700; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.ct-dialog-body { display: flex; flex-direction: column; gap: 16px; padding: 12px 24px 24px; overflow-y: auto; }
+.ct-dialog-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 16px 24px; border-top: 1px solid var(--line); }
+.ct-dialog-foot[hidden] { display: none; }
+.ct-dialog-text { margin: 0; color: var(--text-2); }
+
+.ct-list { display: flex; flex-direction: column; gap: 8px; }
+.ct-list-row { display: flex; align-items: center; gap: 8px; padding: 12px 12px 12px 16px; border: 1px solid var(--line); border-radius: var(--radius-8); }
+.ct-list-main { flex: 1; min-width: 0; }
+.ct-list-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 600; }
+.ct-list-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; font-size: 13px; color: var(--text-2); }
+.ct-choice-list { display: flex; flex-direction: column; gap: 4px; }
+.ct-choice { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: var(--radius-8); cursor: pointer; }
+.ct-choice:hover { background: var(--surface-muted); }
+.ct-choice > span:first-of-type { flex: 1; min-width: 0; font-weight: 600; }
+.ct-choice input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent-fill); }

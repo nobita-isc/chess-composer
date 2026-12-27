@@ -9,28 +9,6 @@ export const ADMIN_DEFAULT_PATH = '/generate'
 export const STUDENT_DEFAULT_PATH = '/my-exercises'
 export const LOGIN_PATH = '/login'
 
-const SIDEBAR_MAP = {
-  generate: 'nav-generate',
-  exercises: 'exercises-btn',
-  reports: 'admin-btn',
-  users: 'users-btn',
-  videos: 'nav-videos',
-  analysis: 'nav-analysis'
-}
-
-export function updateSidebarActive(routeName) {
-  Object.values(SIDEBAR_MAP).forEach(id => {
-    const el = document.getElementById(id)
-    if (el) el.classList.remove('active')
-  })
-
-  const activeId = SIDEBAR_MAP[routeName]
-  if (activeId) {
-    const el = document.getElementById(activeId)
-    if (el) el.classList.add('active')
-  }
-}
-
 export function authGuard() {
   return authManager.isAuthenticated() ? true : LOGIN_PATH
 }
@@ -72,6 +50,7 @@ export function createAdminRoutes({ renderGenerate, renderExercises, renderRepor
     },
     {
       path: '/courses',
+      nested: true, // /courses/<id>/lessons/<id>
       name: 'courses',
       render: renderCourses,
       guards

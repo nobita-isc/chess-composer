@@ -5,12 +5,14 @@
  * Used by both the admin route and the student dashboard tab.
  */
 
-import { renderUploader } from './analysis-uploader.js'
+import { showUploader } from './analysis-uploader.js'
 import { renderGameList } from './analysis-list.js'
-import { renderReview } from './analysis-review.js'
+import { gameTitle, renderReview } from './analysis-review.js'
 import { StockfishEngine } from './stockfish-engine.js'
 import { analyzeGame } from './game-analyzer.js'
-import { ANALYSIS_STYLES } from './analysis-styles.js'
+import { showAppConfirm } from '../shared/app-dialogs.js'
+import { showToast } from '../shared/toast.js'
+import { button, errorState, loadingState, pageHead, progressBar } from '../shared/ui-parts.js'
 
 const DEPTH = 14 // modern WASM engine handles this fast (~0.2s/move); deeper = more accurate
 
@@ -34,81 +36,73 @@ async function getEngine() {
   return enginePromise
 }
 
-function injectStyles() {
-  if (document.getElementById('ga-styles')) return
-  const s = document.createElement('style')
-  s.id = 'ga-styles'
-  s.textContent = ANALYSIS_STYLES
-  document.head.appendChild(s)
-}
-
 /**
  * @param {HTMLElement} container
  * @param {object} apiClient
  * @returns {() => void} cleanup
  */
 export function renderAnalysisPage(container, apiClient) {
-  injectStyles()
   const root = document.createElement('div')
-  root.className = 'ga-page'
-  container.innerHTML = ''
-  container.appendChild(root)
+  root.className = 'ct-analysis'
+  container.replaceChildren(root)
   let cleanup = null
+  let left = false // the user went to another page: an analysis still running must not draw here
 
-  const dropCleanup = () => { if (cleanup) { try { cleanup() } catch { /* ignore */ } cleanup = null } }
+  const dropCleanup = () => { cleanup?.(); cleanup = null }
 
   async function showList() {
+    root.dataset.view = 'list'
     dropCleanup()
     root.innerHTML = `
-      <div class="ga-toolbar">
-        <h2 class="ga-h2">Game Analysis</h2>
-        <div class="ga-toolbar-actions">
-          <button class="ga-btn" id="ga-analyze-all">Analyze pending</button>
-          <button class="ga-btn ga-primary" id="ga-add">+ Add games</button>
-        </div>
-      </div>
-      <div class="ga-list-slot"><div class="ga-empty">Loading…</div></div>`
+      ${pageHead('Game analysis', 'Review your games move by move',
+        button('Analyze all', { icon: 'chart', attrs: { 'data-action': 'analyze-all', disabled: true } }) + button('Add games', { kind: 'primary', icon: 'plus', attrs: { 'data-action': 'add' } }))}
+      <div data-list>${loadingState('Loading games…')}</div>`
+    const slot = root.querySelector('[data-list]')
+    root.querySelector('[data-action="add"]').addEventListener('click', () => showUploader({ apiClient, onCreated: showList }))
 
-    let games = []
+    let games
     try {
       games = (await apiClient.listGameAnalyses({ limit: 200 })) || []
-    } catch (e) {
-      root.querySelector('.ga-list-slot').innerHTML = `<div class="ga-empty">Failed to load: ${e.message}</div>`
+    } catch (error) {
+      slot.innerHTML = errorState(error.message)
       return
     }
 
     const list = renderGameList(games, {
-      onOpen: openGame,
-      onAnalyze: (id) => runAnalysis(id, list),
-      onDelete: async (id) => {
-        if (!window.confirm('Delete this game and its analysis?')) return
-        await apiClient.deleteGameAnalysis(id)
-        showList()
+      onOpen: (game) => openGame(game.id),
+      onAnalyze: (game) => runAnalysis(game.id, list),
+      onDelete: async (game) => {
+        const ok = await showAppConfirm({ title: 'Delete game?', message: `"${gameTitle(game)}" and its analysis will be permanently deleted.`, confirmLabel: 'Delete game' })
+        if (!ok) return
+        try {
+          await apiClient.deleteGameAnalysis(game.id)
+          showToast('Game deleted')
+          showList()
+        } catch (error) {
+          showToast(error.message, 'error')
+        }
       }
     })
-    const slot = root.querySelector('.ga-list-slot')
-    slot.innerHTML = ''
-    slot.appendChild(list.el)
+    slot.replaceChildren(list.el)
 
-    root.querySelector('#ga-add').onclick = () => {
-      document.body.appendChild(renderUploader({ apiClient, onCreated: () => showList(), onClose: () => {} }))
-    }
-    root.querySelector('#ga-analyze-all').onclick = async () => {
-      for (const g of games.filter((x) => x.status !== 'done')) {
-        await runAnalysis(g.id, list)
-      }
-    }
+    const waiting = games.filter((g) => g.status !== 'done')
+    const allBtn = root.querySelector('[data-action="analyze-all"]')
+    allBtn.disabled = !waiting.length
+    allBtn.addEventListener('click', async () => {
+      allBtn.disabled = true
+      for (const g of waiting) await runAnalysis(g.id, list)
+    })
   }
 
   /** Analyze one game and persist results, updating its row live. */
   async function runAnalysis(id, list) {
     try {
-      list.updateRow(id, { statusText: 'Loading…' })
+      list.showStatus(id, 'Starting…')
       const engine = await getEngine()
       const game = await apiClient.getGameAnalysis(id)
       const result = await analyzeGame(game.pgn, engine, {
         depth: DEPTH,
-        onProgress: (d, t) => list.updateRow(id, { statusText: `Analyzing ${d}/${t}` })
+        onProgress: (d, t) => list.showStatus(id, `Analyzing, ${Math.round((d / t) * 100)}%`)
       })
       await apiClient.saveGameAnalysis(id, {
         analysis: result,
@@ -117,12 +111,10 @@ export function renderAnalysisPage(container, apiClient) {
         engine: result.engine,
         depth: result.depth
       })
-      list.updateRow(id, {
-        done: true,
-        game: { ...game, accuracy_white: result.accuracyWhite, accuracy_black: result.accuracyBlack }
-      })
-    } catch (e) {
-      list.updateRow(id, { statusText: `Error: ${e.message}` })
+      list.update({ ...game, status: 'done', accuracy_white: result.accuracyWhite, accuracy_black: result.accuracyBlack })
+    } catch (error) {
+      list.showStatus(id, 'Failed', 'danger')
+      showToast(`Analysis failed: ${error.message}`, 'error')
     }
   }
 
@@ -135,18 +127,20 @@ export function renderAnalysisPage(container, apiClient) {
         engine: analysis.engine,
         depth: analysis.depth
       })
-      .catch(() => {})
+      .catch((error) => showToast(`Analysis was not saved: ${error.message}`, 'error'))
   }
 
   function showReview(game, analysis) {
+    if (left) return
     dropCleanup()
+    root.dataset.view = 'game'
     cleanup = renderReview(root, { analysis, game, onBack: showList, onReanalyze: () => reanalyze(game) })
   }
 
   /** Force a fresh engine analysis (e.g. to refresh a result cached by an older classifier). */
   async function reanalyze(game) {
     const analysis = await analyzeWithOverlay(game)
-    if (!analysis) { showList(); return }
+    if (!analysis) return
     persist(game, analysis)
     showReview(game, analysis)
   }
@@ -156,8 +150,8 @@ export function renderAnalysisPage(container, apiClient) {
     let game
     try {
       game = await apiClient.getGameAnalysis(id)
-    } catch (e) {
-      window.alert(`Failed to load game: ${e.message}`)
+    } catch (error) {
+      showToast(error.message, 'error')
       return
     }
 
@@ -174,21 +168,32 @@ export function renderAnalysisPage(container, apiClient) {
     showReview(game, analysis)
   }
 
+  /** @returns {Promise<object|null>} null when it failed; the page then shows why */
   async function analyzeWithOverlay(game) {
-    root.innerHTML = `<div class="ga-analyzing"><div class="ga-spinner"></div><div class="ga-an-text">Analyzing… 0/0</div></div>`
-    const txt = root.querySelector('.ga-an-text')
+    dropCleanup()
+    const title = pageHead(gameTitle(game), 'Game analysis', button('All games', { icon: 'left', attrs: { 'data-action': 'back' } }))
+    const signal = { aborted: false }
+    const show = (html) => {
+      root.innerHTML = title + html
+      root.querySelector('[data-action="back"]').addEventListener('click', () => { signal.aborted = true; showList() })
+    }
+    cleanup = () => { signal.aborted = true }
+    show(`<div class="ct-card ct-analyzing"><div class="ct-h2" aria-live="polite">Analyzing the game…</div><div data-progress>${progressBar(0, 'Analysis')}</div></div>`)
+    const progress = root.querySelector('[data-progress]')
     try {
       const engine = await getEngine()
-      return await analyzeGame(game.pgn, engine, {
+      const analysis = await analyzeGame(game.pgn, engine, {
         depth: DEPTH,
-        onProgress: (d, t) => { txt.textContent = `Analyzing… ${d}/${t}` }
+        signal,
+        onProgress: (d, t) => { progress.innerHTML = progressBar(Math.round((d / t) * 100), 'Analysis') }
       })
-    } catch (e) {
-      txt.textContent = `Failed: ${e.message}`
+      return signal.aborted ? null : analysis
+    } catch (error) {
+      if (!signal.aborted) show(errorState(`The analysis failed: ${error.message}`))
       return null
     }
   }
 
   showList()
-  return dropCleanup
+  return () => { left = true; dropCleanup() }
 }

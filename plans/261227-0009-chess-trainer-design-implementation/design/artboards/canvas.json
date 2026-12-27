@@ -1,0 +1,283 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-26T14:15:03.411Z"
+ },
+ "title": "Chess Trainer design system and screens",
+ "launch": {
+  "view": "canvas",
+  "page": "system"
+ },
+ "pages": [
+  {
+   "id": "system",
+   "name": "Design system"
+  },
+  {
+   "id": "admin",
+   "name": "Admin screens"
+  },
+  {
+   "id": "student",
+   "name": "Student screens"
+  },
+  {
+   "id": "phone",
+   "name": "Student on phone"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1862,
+   "title": "Review",
+   "page": "system",
+   "expand": "fill"
+  },
+  "Foundations.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 2429,
+   "title": "Foundations",
+   "page": "system",
+   "expand": "fill"
+  },
+  "Components.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 1934,
+   "title": "Components",
+   "page": "system",
+   "expand": "fill"
+  },
+  "Chess.dc.html": {
+   "x": 4560,
+   "y": 0,
+   "w": 1440,
+   "h": 1585,
+   "title": "Board and moves",
+   "page": "system",
+   "expand": "fill"
+  },
+  "Login.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "Sign in",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Generate.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 1195,
+   "title": "Generate puzzles",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Exercises.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "Exercise management",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Courses.dc.html": {
+   "x": 4560,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "Course editor",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Reports.dc.html": {
+   "x": 6080,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "Puzzle reports",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Users.dc.html": {
+   "x": 7600,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "User management",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "GameReview.dc.html": {
+   "x": 9120,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "Game review",
+   "page": "admin",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "StudentExercises.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 939,
+   "title": "My exercises",
+   "page": "student",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Solve.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "Solve a puzzle",
+   "page": "student",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "StudentCourses.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "My courses",
+   "page": "student",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LessonPlayer.dc.html": {
+   "x": 4560,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "Lesson player",
+   "page": "student",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Performance.dc.html": {
+   "x": 6080,
+   "y": 0,
+   "w": 1440,
+   "h": 919,
+   "title": "Performance",
+   "page": "student",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MobileLogin.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Sign in, phone",
+   "page": "phone",
+   "is_interactive": true
+  },
+  "MobileExercises.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "My exercises, phone",
+   "page": "phone",
+   "is_interactive": true
+  },
+  "MobileSolve.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Solve, phone",
+   "page": "phone",
+   "is_interactive": true
+  },
+  "MobileCourses.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "My courses, phone",
+   "page": "phone",
+   "is_interactive": true
+  },
+  "MobileStats.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Performance, phone",
+   "page": "phone",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Foundations.dc.html",
+  "Components.dc.html",
+  "Chess.dc.html",
+  "Login.dc.html",
+  "Generate.dc.html",
+  "Exercises.dc.html",
+  "Courses.dc.html",
+  "Reports.dc.html",
+  "Users.dc.html",
+  "GameReview.dc.html",
+  "StudentExercises.dc.html",
+  "Solve.dc.html",
+  "StudentCourses.dc.html",
+  "LessonPlayer.dc.html",
+  "Performance.dc.html",
+  "MobileLogin.dc.html",
+  "MobileExercises.dc.html",
+  "MobileSolve.dc.html",
+  "MobileCourses.dc.html",
+  "MobileStats.dc.html"
+ ],
+ "notes": {
+  "n-admin": {
+   "x": 0,
+   "y": -420,
+   "w": 420,
+   "text": "Names, dates, scores and course titles on these screens are sample data. The puzzles come from the app’s own database.",
+   "page": "admin",
+   "fill": "gray"
+  },
+  "n-student": {
+   "x": 0,
+   "y": -420,
+   "w": 420,
+   "text": "Names, dates, scores and course titles on these screens are sample data.",
+   "page": "student",
+   "fill": "gray"
+  },
+  "n-phone": {
+   "x": 0,
+   "y": -420,
+   "w": 420,
+   "text": "Names, dates, scores and course titles on these screens are sample data.",
+   "page": "phone",
+   "fill": "gray"
+  }
+ },
+ "designSystems": []
+}

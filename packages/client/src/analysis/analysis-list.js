@@ -1,80 +1,81 @@
 /**
  * analysis-list.js
- * Library table of the user's games with per-row actions (Open / Analyze / Delete)
- * and a status cell the batch runner can update live.
+ * The user's games, with a status the analysis run updates while it works.
  */
 
-import { escapeHtml } from '../shared/chess-puzzle-utils.js'
+import { gameTitle } from './analysis-review.js'
+import { badge, button, emptyState, escapeHtml, table } from '../shared/ui-parts.js'
 
-const fmt = (v) => (v == null ? '—' : `${v}%`)
+const COLUMNS = [
+  { label: 'Game', width: 34 },
+  { label: 'Status', width: 20 },
+  { label: 'White accuracy', width: 14, end: true },
+  { label: 'Black accuracy', width: 14, end: true },
+  { label: 'Actions', width: 18, end: true }
+]
 
-function statusCell(g) {
-  if (g.status === 'done') return `<span class="ga-st ga-st-done">Done</span>`
-  if (g.status === 'analyzing') return `<span class="ga-st ga-st-run">Analyzing…</span>`
-  return `<span class="ga-st ga-st-pending">Pending</span>`
+const STATUS = {
+  done: () => badge('Analyzed', 'success', 'check'),
+  analyzing: () => badge('Analyzing…', 'info'),
+  pending: () => badge('Not analyzed')
 }
 
-function rowHtml(g) {
-  const acc = g.status === 'done' ? `${fmt(g.accuracy_white)} / ${fmt(g.accuracy_black)}` : '—'
-  const action =
-    g.status === 'done'
-      ? `<button class="ga-btn ga-sm ga-primary" data-act="open" data-id="${g.id}">Open</button>`
-      : `<button class="ga-btn ga-sm" data-act="analyze" data-id="${g.id}">Analyze</button>`
-  return `<tr data-row="${g.id}">
-    <td class="ga-td-title">${escapeHtml(g.white || '?')} vs ${escapeHtml(g.black || '?')}</td>
-    <td>${escapeHtml(g.result || '')}</td>
-    <td class="ga-td-status">${statusCell(g)}</td>
-    <td>${acc}</td>
-    <td class="ga-td-actions">
-      ${action}
-      <button class="ga-btn ga-sm ga-danger" data-act="delete" data-id="${g.id}">Delete</button>
-    </td>
-  </tr>`
+const percent = (v, done) => (done && v != null ? `${escapeHtml(v)}%` : '<span class="ct-muted">None</span>')
+
+function rowOf(game) {
+  const done = game.status === 'done'
+  return {
+    attrs: { 'data-row': game.id },
+    cells: [
+      escapeHtml(gameTitle(game)),
+      `<span data-status aria-live="polite">${(STATUS[game.status] || STATUS.pending)()}</span>`,
+      percent(game.accuracy_white, done),
+      percent(game.accuracy_black, done),
+      `<div class="ct-row-actions">${done
+        ? button('Review', { size: 32, attrs: { 'data-action': 'open' } })
+        : button('Analyze', { size: 32, attrs: { 'data-action': 'analyze' } })}${button('Delete', { size: 32, kind: 'danger', attrs: { 'data-action': 'delete' } })}</div>`
+    ]
+  }
 }
 
 /**
  * @param {Array} games
- * @param {{ onOpen?, onAnalyze?, onDelete? }} [opts]
- * @returns {{ el: HTMLElement, updateRow: (id:string, patch:object)=>void }}
+ * @param {{ onOpen, onAnalyze, onDelete }} handlers - each called with the game
+ * @returns {{ el: HTMLElement, showStatus: (id, text, kind?) => void, update: (game) => void }}
  */
-export function renderGameList(games, { onOpen, onAnalyze, onDelete } = {}) {
-  const wrap = document.createElement('div')
-  wrap.className = 'ga-list'
+export function renderGameList(games, { onOpen, onAnalyze, onDelete }) {
+  const el = document.createElement('div')
+  const byId = new Map(games.map((g) => [String(g.id), g]))
 
-  if (!games.length) {
-    wrap.innerHTML = '<div class="ga-empty">No games yet. Click “Add games” to upload or paste PGN.</div>'
-    return { el: wrap, updateRow() {} }
+  const render = () => {
+    el.innerHTML = byId.size
+      ? table(COLUMNS, [...byId.values()].map(rowOf), { min: 780 })
+      : emptyState('No games yet', 'Add a game as a PGN file or paste its moves.')
   }
+  render()
 
-  wrap.innerHTML = `<table class="ga-table">
-    <thead><tr><th>Game</th><th>Result</th><th>Status</th><th>Acc. W/B</th><th></th></tr></thead>
-    <tbody>${games.map(rowHtml).join('')}</tbody>
-  </table>`
-
-  wrap.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-act]')
+  el.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-action]')
     if (!btn) return
-    const { act, id } = btn.dataset
-    if (act === 'open') onOpen && onOpen(id)
-    else if (act === 'analyze') onAnalyze && onAnalyze(id)
-    else if (act === 'delete') onDelete && onDelete(id)
+    const game = byId.get(btn.closest('[data-row]').dataset.row)
+    ;({ open: onOpen, analyze: onAnalyze, delete: onDelete })[btn.dataset.action](game)
   })
 
+  const row = (id) => [...el.querySelectorAll('[data-row]')].find((r) => r.dataset.row === String(id))
+
   return {
-    el: wrap,
-    /** Patch a row's status text and (optionally) accuracy/action without a full re-render. */
-    updateRow(id, patch = {}) {
-      const tr = wrap.querySelector(`[data-row="${id}"]`)
-      if (!tr) return
-      if (patch.statusText != null) {
-        tr.querySelector('.ga-td-status').innerHTML = `<span class="ga-st ga-st-run">${escapeHtml(patch.statusText)}</span>`
-      } else if (patch.status) {
-        tr.querySelector('.ga-td-status').innerHTML = statusCell({ status: patch.status })
-      }
-      if (patch.done) {
-        const g = { ...patch.game, status: 'done' }
-        tr.outerHTML = rowHtml(g)
-      }
+    el,
+    showStatus(id, text, kind = 'info') {
+      const cell = row(id)?.querySelector('[data-status]')
+      if (cell) cell.innerHTML = badge(text, kind)
+      const analyze = row(id)?.querySelector('[data-action="analyze"]')
+      if (analyze) analyze.disabled = kind === 'info'
+    },
+    update(game) {
+      byId.set(String(game.id), game)
+      const holder = document.createElement('div')
+      holder.innerHTML = table(COLUMNS, [rowOf(game)])
+      row(game.id)?.replaceWith(holder.querySelector('tbody tr'))
     }
   }
 }

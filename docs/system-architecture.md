@@ -87,9 +87,9 @@ ExercisePanel renders puzzles
 | ApiClient.js | HTTP client (all endpoints) | 534 | ✅ |
 | AuthManager.js | JWT token management | ~80 | ✅ |
 | HashRouter.js | SPA routing (#/generate, etc.) | ~100 | ✅ |
-| ExercisePanel.js | Puzzle display grid + modern UI | 1546 | 🚧 Needs split |
-| ExercisePuzzleViewer.js | Inline grading mode | ~400 | ✅ |
-| PuzzlePlayer.js | Interactive solver | 1492 | 🚧 Needs split |
+| ExercisePanel.js | Exercise management: weekly exercises, students, performance (one file per tab) | 60 | ✅ |
+| ExercisePuzzleViewer.js | One puzzle screen for solving, reviewing, grading and trying generated puzzles | ~255 | ✅ |
+| student/ | Student pages and saving of solve progress | ~500 | ✅ |
 | GradeDialog.js | Grading interface | ~300 | ✅ |
 | GenerateView.js | Puzzle generation UI | ~683 | ✅ |
 | AdminPanel.js | Admin dashboard (modern UI) | 678 | ✅ |
@@ -97,16 +97,13 @@ ExercisePanel renders puzzles
 | **course-list-pane.js** | **Courses sidebar with create/delete** | **~150** | **✅ New** |
 | **lesson-list-pane.js** | **Lessons sidebar with create/delete** | **~150** | **✅ New** |
 | **lesson-editor-pane.js** | **Main content editor pane (video/pdf/quiz/puzzle)** | **~200** | **✅ New** |
-| **course-mgmt-breadcrumb.js** | **Breadcrumb navigation** | **~80** | **✅ New** |
-| **lesson-meta-editor.js** | **Inline lesson title + description editor** | **~120** | **✅ New** |
 | **lesson-content-list.js** | **Editable content items with inline editing** | **~200** | **✅ New** |
-| **content-item-{video,pdf,quiz,puzzle}.js** | **Per-type inline editors (4 files)** | **~100 ea** | **✅ New** |
+| **lesson-content-item.js** | **One content item and its inline editor (video, PDF, quiz, puzzle)** | **~180** | **✅** |
 | **lesson-content-upload-dialog.js** | **File upload dialog** | **~150** | **✅ New** |
-| lesson-player.js | Coursera-style student lesson player (uses pane-splitter) | ~320 | ✅ |
+| lesson-player.js | Student lesson player | ~320 | ✅ |
 | lesson-puzzle-player.js | chess.com-style puzzle player (dark theme) | 387 | ✅ |
 | puzzle-composer.js | Full-screen admin puzzle composer | 558 | ✅ |
 | student-courses-page.js | Student course listing page | 164 | ✅ |
-| **shared/pane-splitter.js** | **Resizable pane divider utility** | **~100** | **✅ New** |
 | **shared/debounce.js** | **Debounce function for auto-save** | **~30** | **✅ New** |
 | **shared/selection-store.js** | **URL hash + localStorage state persistence** | **~80** | **✅ New** |
 | **shared/video-url-resolver.js** | **YouTube embed vs. video tag auto-detect** | **~50** | **✅ New** |
@@ -537,7 +534,7 @@ Teacher dashboard: Exercise assigned to 5 students
 Students see exercise in dashboard
    │
    ▼
-Student clicks exercise → PuzzlePlayer
+Student clicks exercise → open-exercise.js → ExercisePuzzleViewer
    │
    ├─ Load puzzles for exercise
    │
@@ -580,12 +577,12 @@ Admin: Navigate to #/courses (CourseManagementPage.js)
    │  └─ Create/delete lesson, selection tracking
    │
    ├─ Pane 3 (RIGHT): lesson-editor-pane.js (main content area)
-   │  ├─ lesson-meta-editor.js: Inline lesson title + description (debounced auto-save, Edit/Preview tabs for markdown)
+   │  ├─ lesson-editor-pane.js: Inline lesson title + description (debounced auto-save, Edit/Preview tabs for markdown)
    │  ├─ lesson-content-list.js: Editable content items
-   │  │  ├─ content-item-video.js: Video URL picker (from library) or external URL, auto-detect YouTube
-   │  │  ├─ content-item-pdf.js: Upload or select PDF
-   │  │  ├─ content-item-quiz.js: Quiz config
-   │  │  └─ content-item-puzzle.js: Puzzle challenges editor (launches puzzle-composer.js)
+   │  │  ├─ lesson-content-item.js, Video: Video URL picker (from library) or external URL, auto-detect YouTube
+   │  │  ├─ lesson-content-item.js, PDF: Upload or select PDF
+   │  │  ├─ lesson-content-item.js, Quiz: Quiz config
+   │  │  └─ lesson-content-item.js, Puzzle: Puzzle challenges editor (launches puzzle-composer.js)
    │  └─ lesson-content-upload-dialog.js: File upload modal
    │
    ├─ Sidebar nav: Video Library link → #/videos (admin-only)
@@ -593,9 +590,7 @@ Admin: Navigate to #/courses (CourseManagementPage.js)
    │
    ├─ Preview lesson button: Opens lesson-player at current lesson (startLessonId param)
    │
-   ├─ Breadcrumb: course-mgmt-breadcrumb.js (shows: Course > Lesson > Content path)
    │
-   └─ Resizable splitters: pane-splitter.js (widths persisted in localStorage)
       │
       ▼
 State Management (selection-store.js):
@@ -607,7 +602,7 @@ State Management (selection-store.js):
       ▼
 When editing content item metadata:
    │
-   ├─ lesson-meta-editor.js: Detects changes → debounce(500ms) → PUT /api/lessons/:id
+   ├─ lesson-editor-pane.js: Detects changes → debounce(500ms) → PUT /api/lessons/:id
    └─ Content fields: Auto-save on blur (PUT /api/content/:id)
       │
       ▼
@@ -623,7 +618,7 @@ When editing puzzle content:
 ### Puzzle Challenges Flow (Lessons Platform)
 
 ```
-Admin: Click "Edit Puzzle" in content-item-puzzle.js
+Admin: Click "Edit Puzzle" in lesson-content-item.js
    │
    ▼
 puzzle-composer.js (full-screen overlay)

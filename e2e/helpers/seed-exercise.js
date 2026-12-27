@@ -14,7 +14,7 @@
 
 import { tokenFor } from '../../packages/server/test-utils/sign-test-token.js';
 
-const SERVER_BASE = 'http://localhost:3001/api';
+import { API_BASE as SERVER_BASE } from './ports.js';
 
 // Real puzzle IDs from the DB
 export const PUZZLE_IDS = {
@@ -95,7 +95,7 @@ export async function seedExercise(adminToken, opts = {}) {
   const exResp = await apiFetch('/exercises', 'POST', adminToken, {
     puzzleIds,
     name,
-    weekStart: '2026-05-01',
+    weekStart: new Date().toISOString().slice(0, 10), // still open: answers to a past week are not saved
   });
   const exerciseId = exResp.data.id;
 

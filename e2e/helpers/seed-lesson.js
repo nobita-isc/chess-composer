@@ -6,7 +6,7 @@
  * Also exports API-based assertion helpers (countProgressViaApi, resetViaApi).
  */
 
-const SERVER_BASE = 'http://localhost:3001/api';
+import { API_BASE as SERVER_BASE } from './ports.js';
 
 // Single-challenge puzzle: scholar's mate position, white to move, Qxf7#
 const SIMPLE_PUZZLE_FEN = 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4';

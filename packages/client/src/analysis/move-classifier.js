@@ -8,16 +8,16 @@
 
 /** Display metadata per category — shared by the move list, summary, and eval graph (DRY). */
 export const CATEGORIES = {
-  brilliant: { label: 'Brilliant', symbol: '!!', color: '#1aac8b', good: true },
-  great: { label: 'Great', symbol: '!', color: '#5b8baf', good: true },
-  best: { label: 'Best', symbol: '★', color: '#7ea84b', good: true },
-  excellent: { label: 'Excellent', symbol: '✓', color: '#7ea84b', good: true },
-  good: { label: 'Good', symbol: '·', color: '#9aa86b', good: true },
-  book: { label: 'Book', symbol: '◳', color: '#a88a6b', good: true },
-  inaccuracy: { label: 'Inaccuracy', symbol: '?!', color: '#e6a23c', good: false },
-  mistake: { label: 'Mistake', symbol: '?', color: '#e08030', good: false },
-  miss: { label: 'Miss', symbol: '×', color: '#d9603b', good: false },
-  blunder: { label: 'Blunder', symbol: '??', color: '#c4382f', good: false }
+  brilliant: { label: 'Brilliant', symbol: '!!', color: '#0f766e', good: true },
+  great: { label: 'Great', symbol: '!', color: '#1d5fa8', good: true },
+  best: { label: 'Best', symbol: '★', color: '#2f6b1f', good: true },
+  excellent: { label: 'Excellent', symbol: '✓', color: '#4a7a26', good: true },
+  good: { label: 'Good', symbol: '+', color: '#56683a', good: true },
+  book: { label: 'Book', symbol: '≡', color: '#7d5a38', good: true },
+  inaccuracy: { label: 'Inaccuracy', symbol: '?!', color: '#8f5f00', good: false },
+  mistake: { label: 'Mistake', symbol: '?', color: '#b34a0a', good: false },
+  miss: { label: 'Miss', symbol: '×', color: '#a8326b', good: false },
+  blunder: { label: 'Blunder', symbol: '??', color: '#b42318', good: false }
 }
 
 /**

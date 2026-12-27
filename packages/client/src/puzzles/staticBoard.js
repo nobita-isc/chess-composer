@@ -4,6 +4,8 @@
  * Extracted from PrintPreview.js for reuse in board thumbnails.
  */
 
+import { openDialog } from '../shared/dialog.js';
+import { escapeHtml } from '../shared/ui-parts.js';
 import { Chess } from 'chess.js';
 
 // Piece images as base64 data URIs (cburnett set)
@@ -119,35 +121,11 @@ export function attachThumbnailZoom(container, puzzles) {
 }
 
 function showBoardZoom(puzzle, index) {
-  const fen = puzzle.fenAfterOpponent || puzzle.fen;
-  const chess = new Chess(fen);
-  const flipped = puzzle.sideToFind === 'Black';
-  const sideLabel = puzzle.sideToFind === 'Black' ? 'Black to move' : 'White to move';
-
-  const overlay = document.createElement('div');
-  overlay.className = 'board-zoom-overlay';
-  overlay.innerHTML = `
-    <div class="board-zoom-content">
-      <button class="board-zoom-close">&times;</button>
-      <div class="board-zoom-header">
-        <span class="puzzle-num">#${index + 1}</span>
-        <span class="board-zoom-side">${sideLabel}</span>
-        <span class="puzzle-rating">Rating: ${puzzle.rating || 'N/A'}</span>
-      </div>
-      <div class="board-zoom-board">
-        ${generateBoardHTML(chess, `zoom-${index}`, flipped)}
-      </div>
-    </div>
-  `;
-
-  const close = () => {
-    if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
-  };
-
-  overlay.querySelector('.board-zoom-close').addEventListener('click', close);
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) close();
+  const chess = new Chess(puzzle.fenAfterOpponent || puzzle.fen);
+  const black = puzzle.sideToFind === 'Black';
+  openDialog({
+    title: `Puzzle ${index + 1}, ${black ? 'Black' : 'White'} to move`,
+    width: 480,
+    bodyHtml: `<div class="board-zoom-board">${generateBoardHTML(chess, `zoom-${index}`, black)}</div>${puzzle.rating ? `<p class="ct-note">Rated ${escapeHtml(puzzle.rating)}</p>` : ''}`
   });
-
-  document.body.appendChild(overlay);
 }

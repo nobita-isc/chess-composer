@@ -3,11 +3,9 @@
  * Dialog for grading student exercises and uploading answer PDFs
  */
 
-const STATUS_LABELS = {
-  'assigned': 'Assigned',
-  'submitted': 'Submitted',
-  'graded': 'Graded'
-};
+import { openDialog } from '../shared/dialog.js';
+import { badge, escapeHtml } from '../shared/ui-parts.js';
+const STATUS = { assigned: ['Assigned', 'warning'], submitted: ['Submitted', 'info'], graded: ['Graded', 'success', 'check'] };
 
 /**
  * Show the grade dialog
@@ -17,23 +15,23 @@ const STATUS_LABELS = {
  */
 export function showGradeDialog(apiClient, assignment) {
   return new Promise((resolve) => {
-    const dialog = document.createElement('div');
-    dialog.className = 'grade-dialog';
-    dialog.innerHTML = `
-      <div class="dialog-content">
-        <button class="dialog-close">&times;</button>
-        <h3>Grade Exercise</h3>
-
+    let answer = null;
+    const { el: dialog, close } = openDialog({
+      title: 'Grade exercise',
+      width: 520,
+      zIndex: 55000, // above the full-page screens
+      onClose: () => resolve(answer),
+      bodyHtml: `
         <div class="assignment-info">
           <p><strong>Student:</strong> ${escapeHtml(assignment.student_name)}</p>
           <p><strong>Week:</strong> ${escapeHtml(assignment.week_start)} - ${escapeHtml(assignment.week_end)}</p>
-          <p><strong>Status:</strong> <span class="status-badge status-${assignment.status}">${STATUS_LABELS[assignment.status]}</span></p>
-          <p><strong>Total Puzzles:</strong> ${assignment.total_puzzles}</p>
+          <p><strong>Status:</strong> ${badge(...(STATUS[assignment.status] || [assignment.status]))}</p>
+          <p><strong>Puzzles:</strong> ${assignment.total_puzzles}</p>
         </div>
 
         <form id="grade-form" class="grade-form">
           <div class="form-group">
-            <label for="answer-pdf">Upload Answer PDF</label>
+            <label for="answer-pdf">Answer PDF</label>
             <input type="file" id="answer-pdf" accept=".pdf">
             ${assignment.answer_pdf_path ? `
               <div class="existing-file">
@@ -59,25 +57,18 @@ export function showGradeDialog(apiClient, assignment) {
           <div class="form-error" id="form-error"></div>
 
           <div class="dialog-actions">
-            <button type="button" class="cancel-btn">Cancel</button>
-            <button type="button" class="upload-btn" id="upload-btn">Upload PDF</button>
-            <button type="submit" class="save-btn primary-btn">Save Grade</button>
+            <button type="button" class="ct-btn cancel-btn">Cancel</button>
+            <button type="button" class="ct-btn" id="upload-btn">Upload PDF</button>
+            <button type="submit" class="ct-btn ct-btn--primary save-btn">Save grade</button>
           </div>
-        </form>
-      </div>
-    `;
+        </form>`
+    });
 
     const closeDialog = (result) => {
-      if (dialog.parentNode) dialog.parentNode.removeChild(dialog);
-      resolve(result);
+      answer = result;
+      close();
     };
-
-    dialog.querySelector('.dialog-close').addEventListener('click', () => closeDialog(null));
     dialog.querySelector('.cancel-btn').addEventListener('click', () => closeDialog(null));
-
-    dialog.addEventListener('click', (e) => {
-      if (e.target === dialog) closeDialog(null);
-    });
 
     // Upload PDF button
     dialog.querySelector('#upload-btn').addEventListener('click', async () => {
@@ -99,12 +90,11 @@ export function showGradeDialog(apiClient, assignment) {
       try {
         errorEl.textContent = '';
         uploadBtn.disabled = true;
-        uploadBtn.textContent = 'Uploading...';
+        uploadBtn.textContent = 'Uploading…';
 
         await apiClient.uploadAnswerPdf(assignment.id, file);
 
-        uploadBtn.textContent = 'Uploaded!';
-        uploadBtn.style.background = '#28a745';
+        uploadBtn.textContent = 'Uploaded';
       } catch (error) {
         errorEl.textContent = error.message;
         uploadBtn.disabled = false;
@@ -136,28 +126,19 @@ export function showGradeDialog(apiClient, assignment) {
       try {
         errorEl.textContent = '';
         saveBtn.disabled = true;
-        saveBtn.textContent = 'Saving...';
+        saveBtn.textContent = 'Saving…';
 
         const result = await apiClient.gradeExercise(assignment.id, score, notes || null);
         closeDialog(result);
       } catch (error) {
         errorEl.textContent = error.message;
         saveBtn.disabled = false;
-        saveBtn.textContent = 'Save Grade';
+        saveBtn.textContent = 'Save grade';
       }
     });
 
-    // Ensure grade dialog appears above other overlays (pv-overlay is z-index 50000)
-    dialog.style.zIndex = '55000';
-    document.body.appendChild(dialog);
   });
 }
 
-function escapeHtml(str) {
-  if (!str) return '';
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
-}
 
 export default showGradeDialog;

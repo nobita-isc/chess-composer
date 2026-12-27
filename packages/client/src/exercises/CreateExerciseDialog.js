@@ -14,6 +14,8 @@ import {
   RATING_RANGE_OPTIONS
 } from '../puzzles/puzzleGeneration.js';
 import { createThemeMultiSelect } from '../shared/theme-multi-select.js';
+import { openDialog } from '../shared/dialog.js';
+import { banner, button, escapeHtml, loadingState } from '../shared/ui-parts.js';
 import { renderPuzzleThumbnail, attachThumbnailZoom } from '../puzzles/staticBoard.js';
 
 /**
@@ -28,30 +30,16 @@ export function showCreateExerciseDialog(apiClient, initialPuzzles, onPuzzlesUpd
     let activePuzzles = initialPuzzles || [];
     let closed = false;
 
-    const dialog = document.createElement('div');
-    dialog.className = 'create-exercise-dialog';
-    dialog.innerHTML = `
-      <div class="dialog-content create-exercise-dialog-content">
-        <button class="dialog-close" aria-label="Close">&times;</button>
-        <h3>Create Weekly Exercise</h3>
-        <div class="dialog-inner"></div>
-      </div>
-    `;
-
-    const closeDialog = (result) => {
-      closed = true;
-      if (dialog.parentNode) dialog.parentNode.removeChild(dialog);
-      resolve(result);
-    };
-
-    dialog.querySelector('.dialog-close').addEventListener('click', () => closeDialog(null));
-    dialog.addEventListener('click', (e) => {
-      if (e.target === dialog) closeDialog(null);
+    let answer = null;
+    const { body: innerEl, close } = openDialog({
+      title: 'Create weekly exercise',
+      width: 720,
+      onClose: () => { closed = true; resolve(answer); }
     });
-
-    document.body.appendChild(dialog);
-
-    const innerEl = dialog.querySelector('.dialog-inner');
+    const closeDialog = (result) => {
+      answer = result;
+      close();
+    };
 
     // ==================== State: No Puzzles (Generate Form) ====================
 
@@ -59,16 +47,14 @@ export function showCreateExerciseDialog(apiClient, initialPuzzles, onPuzzlesUpd
 
     const renderGenerateForm = async () => {
       innerEl.innerHTML = `
-        <div class="dlg-generate-notice">
-          <p>No puzzles generated yet. Configure options below to generate puzzles for this exercise.</p>
-        </div>
+        ${banner('info', 'No puzzles yet', 'Choose what to generate for this exercise.')}
         <form id="dlg-generate-form" class="inline-generate-form">
           <div class="form-group">
-            <label>Chess Themes</label>
+            <label>Themes</label>
             <div id="dlg-theme-container"></div>
           </div>
           <div class="form-group">
-            <label for="dlg-rating-range">Rating Range</label>
+            <label for="dlg-rating-range">Rating</label>
             <select id="dlg-rating-range">
               ${RATING_RANGE_OPTIONS.map(o =>
                 `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`
@@ -76,13 +62,13 @@ export function showCreateExerciseDialog(apiClient, initialPuzzles, onPuzzlesUpd
             </select>
           </div>
           <div class="form-group">
-            <label for="dlg-puzzle-count">Number of Puzzles (1-20)</label>
+            <label for="dlg-puzzle-count">Number of puzzles (1 to 20)</label>
             <input type="number" id="dlg-puzzle-count" min="1" max="20" value="10">
           </div>
           <div class="form-error" id="dlg-gen-error"></div>
           <div class="dialog-actions">
-            <button type="button" class="cancel-btn">Cancel</button>
-            <button type="submit" class="primary-btn">Generate Puzzles</button>
+            <button type="button" class="ct-btn cancel-btn">Cancel</button>
+            <button type="submit" class="ct-btn ct-btn--primary">Generate puzzles</button>
           </div>
         </form>
       `;
@@ -91,7 +77,7 @@ export function showCreateExerciseDialog(apiClient, initialPuzzles, onPuzzlesUpd
         const themeData = await getThemeDataForMultiSelect(apiClient);
         dlgThemeMultiSelect = createThemeMultiSelect(innerEl.querySelector('#dlg-theme-container'), themeData);
       } catch {
-        innerEl.querySelector('#dlg-theme-container').innerHTML = '<span style="color:var(--color-error-500)">Failed to load themes</span>';
+        innerEl.querySelector('#dlg-theme-container').innerHTML = '<span class="form-error">Failed to load themes</span>';
       }
 
       innerEl.querySelector('.cancel-btn').addEventListener('click', () => closeDialog(null));
@@ -123,9 +109,9 @@ export function showCreateExerciseDialog(apiClient, initialPuzzles, onPuzzlesUpd
             ${activePuzzles.map((p, i) => renderPuzzleThumbnail(p, i)).join('')}
           </div>
         </div>
-        <div class="confirm-actions">
-          <button class="btn-outline" id="dlg-regenerate" style="padding:10px 20px">Generate New Puzzles</button>
-          <button class="generate-btn" id="dlg-use-existing" style="padding:10px 20px">Use Current ${n} Puzzle${n !== 1 ? 's' : ''}</button>
+        <div class="dialog-actions">
+          ${button('Generate new puzzles', { attrs: { id: 'dlg-regenerate' } })}
+          ${button(`Use these ${n} puzzle${n !== 1 ? 's' : ''}`, { kind: 'primary', attrs: { id: 'dlg-use-existing' } })}
         </div>
       `;
 
@@ -143,18 +129,13 @@ export function showCreateExerciseDialog(apiClient, initialPuzzles, onPuzzlesUpd
     // ==================== State: Generating (Spinner) ====================
 
     const renderGenerating = (message) => {
-      innerEl.innerHTML = `
-        <div class="dlg-generating">
-          <div class="dlg-spinner"></div>
-          <p>${escapeHtml(message)}</p>
-        </div>
-      `;
+      innerEl.innerHTML = loadingState(message);
     };
 
     // ==================== Generate Action ====================
 
     const runGenerate = async (themes, ratingRange, count) => {
-      renderGenerating(`Generating ${count} puzzles...`);
+      renderGenerating(`Generating ${count} puzzles…`);
       try {
         const params = buildGenerateParams(themes, ratingRange, count);
         const rawPuzzles = await apiClient.generatePuzzles(params);
@@ -185,28 +166,25 @@ export function showCreateExerciseDialog(apiClient, initialPuzzles, onPuzzlesUpd
 
       innerEl.innerHTML = `
         ${currentWeek?.has_exercise ? `
-          <div class="warning-banner">
-            An exercise already exists for this week (${escapeHtml(currentWeek.week_label)}).
-            You can create an exercise for a different week.
-          </div>
+          ${banner('warning', `${currentWeek.week_label} already has an exercise`, 'Pick another week for this one.')}
         ` : ''}
 
-        <form id="exercise-form" class="exercise-form" style="display:flex;flex-direction:column;max-height:calc(90vh - 80px)">
-          <div style="flex:1;overflow-y:auto;padding-right:4px">
+        <form id="exercise-form" class="exercise-form">
+          <div>
             <div class="form-group">
-              <label for="exercise-name">Exercise Name (optional)</label>
+              <label for="exercise-name">Name (optional)</label>
               <input type="text" id="exercise-name"
                 placeholder="${currentWeek ? `Week of ${escapeHtml(currentWeek.week_label)}` : 'Enter a name'}">
             </div>
 
             <div class="form-group">
-              <label for="week-start">Week Start (Monday)</label>
+              <label for="week-start">Week start (a Monday)</label>
               <input type="date" id="week-start"
                 value="${currentWeek?.week_start || getDefaultMonday()}">
             </div>
 
             <div class="puzzles-summary">
-              <h4>Puzzles to Include (${puzzles.length})</h4>
+              <h4>Puzzles (${puzzles.length})</h4>
               <div class="puzzle-thumbnail-grid">
                 ${puzzles.map((p, i) => renderPuzzleThumbnail(p, i)).join('')}
               </div>
@@ -215,14 +193,14 @@ export function showCreateExerciseDialog(apiClient, initialPuzzles, onPuzzlesUpd
             <div class="form-error" id="form-error"></div>
           </div>
 
-          <div class="dialog-actions" style="flex-shrink:0;border-top:1px solid var(--color-gray-200);padding-top:16px;margin-top:16px">
-            <button type="button" class="btn-outline" style="padding:10px 20px">Cancel</button>
-            <button type="submit" class="save-btn generate-btn" style="padding:10px 20px">Create Exercise</button>
+          <div class="dialog-actions">
+            <button type="button" class="ct-btn cancel-btn">Cancel</button>
+            <button type="submit" class="ct-btn ct-btn--primary save-btn">Create exercise</button>
           </div>
         </form>
       `;
 
-      innerEl.querySelector('.btn-outline').addEventListener('click', () => closeDialog(null));
+      innerEl.querySelector('.cancel-btn').addEventListener('click', () => closeDialog(null));
       attachThumbnailZoom(innerEl, puzzles);
 
       innerEl.querySelector('#exercise-form').addEventListener('submit', async (e) => {
@@ -243,7 +221,7 @@ export function showCreateExerciseDialog(apiClient, initialPuzzles, onPuzzlesUpd
         try {
           errorEl.textContent = '';
           saveBtn.disabled = true;
-          saveBtn.textContent = 'Creating...';
+          saveBtn.textContent = 'Creating…';
 
           const result = await apiClient.createExercise({
             puzzleIds: puzzles.map(p => p.id),
@@ -256,7 +234,7 @@ export function showCreateExerciseDialog(apiClient, initialPuzzles, onPuzzlesUpd
         } catch (error) {
           errorEl.textContent = error.message;
           saveBtn.disabled = false;
-          saveBtn.textContent = 'Create Exercise';
+          saveBtn.textContent = 'Create exercise';
         }
       });
     };
@@ -282,11 +260,5 @@ function getDefaultMonday() {
   return `${year}-${month}-${date}`;
 }
 
-function escapeHtml(str) {
-  if (!str) return '';
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
-}
 
 export default showCreateExerciseDialog;

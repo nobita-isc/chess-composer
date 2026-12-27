@@ -14,7 +14,7 @@ Create a folder only when it has content. Each one answers one question and has 
 | Folder | Answers | Owner | Typical files | Written by |
 |---|---|---|---|---|
 | `requirements/` | What do we build, for whom, and why? | BA / PO | `prd.md`, `srs.md`, `brd.md` (optional), `roadmap.md`, `usecases/{module}/` | `/adf-specs` |
-| `design/` | What does the user see and do? | UI/UX | `design-system/`, `mockups/{flow}/`, `wireframes/` | `/adf-design-system`, `/adf-mockup`, `ui-ux-designer` |
+| `design/` | What does the user see and do? | UI/UX | [design-system.md](design/design-system.md), `mockups/{flow}/`, `wireframes/` | `/adf-design-system`, `/adf-mockup`, `ui-ux-designer` |
 | `architecture/` | How is it built? | Tech lead | `system-architecture.md`, `codebase-summary.md`, `decisions/` (ADRs); in a workspace `system-map.json`, `services/<name>.md` | `/adf-workspace`, `docs-manager`, `planner`; the rule `documentation-management.md` says how to write them |
 | `testing/` | How do we know it works? | QA | `testcases/{module}/`, `test-summary.md`, `test-config.md`, `exports/` | QA, or an agent from the use cases (conventions in adf-specs) |
 | `conventions/` | How do the team and its agents work? | Whole team | `code-standards.md`, `git-workflow.md`, `deployment.md`, `glossary.md`, one file per topic | the team; a first documentation pass starts `code-standards.md` |
@@ -29,7 +29,7 @@ Create a folder only when it has content. Each one answers one question and has 
 | A decision and its trade-offs | `architecture/decisions/` | stays true until superseded by a newer decision |
 | Deploy steps, incident runbooks | `conventions/` | how the team operates |
 | Domain terms, and words that look alike but mean different things | `conventions/glossary.md` | agents read conventions by their description |
-| Design tokens, component catalog | `design/design-system/` | |
+| Design tokens, shared UI parts | [design/design-system.md](design/design-system.md) | |
 | Release notes | `CHANGELOG.md` at the repo root | |
 | Images, videos, generated media | `assets/` at the repo root | binary files are not docs |
 
