@@ -32,6 +32,8 @@
 
 /* My courses */
 .ct-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; box-sizing: content-box; padding: 0 16px; border: 1px solid var(--accent-line); border-radius: var(--radius-round); background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+/* auto-fill: one course alone keeps the size of a card instead of filling the row */
+.ct-grid.ct-courses { grid-template-columns: repeat(auto-fill, minmax(min(var(--min), 100%), 1fr)); }
 .ct-course { cursor: pointer; }
 .ct-course-text { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 16px 8px 8px; }
 

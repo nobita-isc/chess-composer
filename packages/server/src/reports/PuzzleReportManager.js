@@ -8,6 +8,7 @@
 
 import { database } from '../database/SqliteDatabase.js';
 import { getDialectForDb } from '../database/dialect.js';
+import { validatePuzzleId } from '../puzzles/validation/PuzzleValidator.js';
 
 // Report reason constants
 export const REPORT_REASONS = {
@@ -26,7 +27,6 @@ export const REPORT_REASON_LABELS = {
 
 // Constants
 const MAX_NOTES_LENGTH = 500;
-const MAX_PUZZLE_ID_LENGTH = 20;
 const MAX_FEN_LENGTH = 200;
 
 export class PuzzleReportManager {
@@ -70,13 +70,8 @@ export class PuzzleReportManager {
    */
   async reportPuzzle(puzzleId, reason, notes = '') {
     try {
-      if (!puzzleId || typeof puzzleId !== 'string' || puzzleId.length > MAX_PUZZLE_ID_LENGTH) {
-        throw new Error('Invalid puzzle ID');
-      }
-
-      if (!/^[a-zA-Z0-9]+$/.test(puzzleId)) {
-        throw new Error('Invalid puzzle ID format');
-      }
+      const id = validatePuzzleId(puzzleId);
+      if (!id.valid) throw new Error(id.error);
 
       if (!Object.values(REPORT_REASONS).includes(reason)) {
         throw new Error('Invalid report reason');

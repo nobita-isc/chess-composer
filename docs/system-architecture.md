@@ -657,10 +657,10 @@ Student: lesson-player.js loads lesson content
    │  ├─ Per-move hints shown if student struggles
    │  └─ Computer auto-plays opponent moves
    │
-   ├─ ALL challenges solved → POST /api/lesson-content/:id/complete
+   ├─ ALL challenges solved → PUT /api/my/content/:id/complete
    │  └─ lesson_progress row: completed=1, xp_earned
    │
-   └─ Gamification: student_gamification.total_xp += xp_reward
+   └─ Gamification: student_gamification.total_xp += xp_reward, once per student and item (saved together with the row)
 ```
 
 **puzzle_challenges JSON schema (per challenge):**

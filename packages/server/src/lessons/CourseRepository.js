@@ -181,6 +181,11 @@ export class CourseRepository {
     }
   }
 
+  /** The student's progress stays, for the case that the course is assigned again. */
+  async unassignCourse(courseId, studentId) {
+    await database.run('DELETE FROM course_assignments WHERE course_id = ? AND student_id = ?', [courseId, studentId])
+  }
+
   async isAssigned(courseId, studentId) {
     return Boolean(await database.queryOne('SELECT id FROM course_assignments WHERE course_id = ? AND student_id = ?', [courseId, studentId]))
   }
@@ -217,29 +222,35 @@ export class CourseRepository {
 
   // ==================== Progress ====================
 
-  async markContentComplete(studentId, contentId, data = {}) {
-    const id = generateId('lp')
+  /**
+   * The row of an item stays for good: it records that the student got the points.
+   * Row and points are saved together, so a failed request can be sent again.
+   * @returns {Promise<number>} the points added: 0 when the student already got them
+   */
+  async markContentComplete(studentId, contentId, { puzzle_result: puzzleResult = null, xp }) {
+    await this.getOrCreateGamification(studentId)
     const now = new Date().toISOString()
-    try {
-      await database.run(
+    return database.transaction(async (tx) => {
+      const { changes } = await tx.run(
         `INSERT INTO lesson_progress (id, student_id, content_id, completed, puzzle_result, completed_at, xp_earned)
-         VALUES (?, ?, ?, 1, ?, ?, ?)`,
-        [id, studentId, contentId, data.puzzle_result || null, now, data.xp_earned || 0]
+         VALUES (?, ?, ?, 1, ?, ?, ?) ON CONFLICT (student_id, content_id) DO NOTHING`,
+        [generateId('lp'), studentId, contentId, puzzleResult, now, xp]
       )
-    } catch (err) {
-      if (isUniqueViolation(err)) {
-        await database.run(
-          'UPDATE lesson_progress SET completed = 1, completed_at = ?, xp_earned = ? WHERE student_id = ? AND content_id = ?',
-          [now, data.xp_earned || 0, studentId, contentId]
-        )
-      } else { throw err }
-    }
-    return { success: true }
+      if (changes > 0) {
+        await tx.run('UPDATE student_gamification SET total_xp = total_xp + ? WHERE student_id = ?', [xp, studentId])
+        return xp
+      }
+      await tx.run(
+        'UPDATE lesson_progress SET completed = 1, completed_at = ?, puzzle_result = COALESCE(puzzle_result, ?) WHERE student_id = ? AND content_id = ?',
+        [now, puzzleResult, studentId, contentId]
+      )
+      return 0
+    })
   }
 
   async resetContentProgress(studentId, contentId) {
     await database.run(
-      'DELETE FROM lesson_progress WHERE student_id = ? AND content_id = ?',
+      'UPDATE lesson_progress SET completed = 0, completed_at = NULL, puzzle_result = NULL WHERE student_id = ? AND content_id = ?',
       [studentId, contentId]
     )
   }
@@ -267,13 +278,8 @@ export class CourseRepository {
     return { ...gam, badges: JSON.parse(gam.badges || '[]') }
   }
 
-  async addXP(studentId, xp) {
-    await this.getOrCreateGamification(studentId)
-    await database.run(
-      'UPDATE student_gamification SET total_xp = total_xp + ? WHERE student_id = ?',
-      [xp, studentId]
-    )
-
+  /** Counts today for the streak. The student has a gamification row already. */
+  async recordActivity(studentId) {
     const today = new Date().toISOString().split('T')[0]
     const gam = await database.queryOne(
       'SELECT last_activity_date, current_streak, longest_streak FROM student_gamification WHERE student_id = ?',

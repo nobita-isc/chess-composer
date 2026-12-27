@@ -193,17 +193,14 @@ lessonContent.put('/my/content/:id/complete', async (c) => {
     const content = await courseRepository.findAssignedContent(contentId, user.student_id)
     if (!content) return notAssigned(c)
     const body = await c.req.json()
-    const xpReward = content.xp_reward || 10
-
-    await courseRepository.markContentComplete(user.student_id, contentId, {
+    const xpEarned = await courseRepository.markContentComplete(user.student_id, contentId, {
       puzzle_result: body.puzzle_result || null,
-      xp_earned: xpReward
+      xp: content.xp_reward || 10
     })
-
-    await courseRepository.addXP(user.student_id, xpReward)
+    await courseRepository.recordActivity(user.student_id) // repeating an item counts too
     const newBadges = await courseRepository.checkAndAwardBadges(user.student_id, content.course_id)
 
-    return c.json({ success: true, xp_earned: xpReward, new_badges: newBadges })
+    return c.json({ success: true, xp_earned: xpEarned, new_badges: newBadges })
   } catch (error) {
     return c.json({ success: false, error: error.message }, 500)
   }

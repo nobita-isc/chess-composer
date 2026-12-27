@@ -11,6 +11,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { getDatabaseConfig } from './database-config.js';
 import { createDriver } from './DatabaseDriver.js';
+import { oneAtATime } from './one-at-a-time.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -21,6 +22,7 @@ export class SqliteDatabase {
     this.db = null;
     this.initialized = false;
     this.themeIndex = null;
+    this.inTurn = oneAtATime();
 
     // Postgres path: async driver instance (postgres driver only)
     this.driver = null;
@@ -207,15 +209,17 @@ export class SqliteDatabase {
       async exec(sql) { self.db.exec(sql); }
     };
 
-    this.db.exec('BEGIN');
-    try {
-      const result = await fn(shim);
-      this.db.exec('COMMIT');
-      return result;
-    } catch (err) {
-      try { this.db.exec('ROLLBACK'); } catch { /* ignore rollback error */ }
-      throw err;
-    }
+    return this.inTurn(async () => {
+      this.db.exec('BEGIN');
+      try {
+        const result = await fn(shim);
+        this.db.exec('COMMIT');
+        return result;
+      } catch (err) {
+        try { this.db.exec('ROLLBACK'); } catch { /* ignore rollback error */ }
+        throw err;
+      }
+    });
   }
 
   isReady() {

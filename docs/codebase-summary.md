@@ -262,8 +262,8 @@ Each route module registers endpoints for a domain.
 **users.js** - User management (admin only)
 **lesson-files.js** - GET /uploads/videos/*, /uploads/courses/*, only with a signed link (`lessons/file-links.js`)
 **lichess.js** - Proxy Lichess API (reference puzzles)
-**courses.js** - CRUD courses, lessons; GET /api/courses, /api/courses/:id, assignments (admin only)
-**lesson-content.js** - CRUD lesson_content items; file upload (video/PDF 100MB max); /api/my/* for students: assigned courses only, fields in `lessons/student-course-view.js`
+**courses.js** - CRUD courses, lessons; GET /api/courses, /api/courses/:id, assignments (admin only); DELETE /:id/assignments/:studentId takes a course away from a student and keeps the progress
+**lesson-content.js** - CRUD lesson_content items; file upload (video/PDF 100MB max); /api/my/* for students: assigned courses only, fields in `lessons/student-course-view.js`. Completing an item gives its XP once per student: a reset clears `completed` and keeps the `lesson_progress` row
 **game-analyses.js** - CRUD game analyses; PGN paste/upload (single or multi-game); analysis caching
 
 ### Middleware: `src/middleware/` (2 files)

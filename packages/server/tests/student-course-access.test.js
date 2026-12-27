@@ -74,7 +74,8 @@ describe('a student', () => {
     expect((await call(mai, 'PUT', '/my/content/i1/complete')).status).toBe(200)
     expect((await call(mai, 'GET', '/my/courses/mine')).data.lessons[0].completed_items).toBe(1)
     expect((await call(mai, 'PUT', '/my/content/i1/reset')).status).toBe(200)
-    expect(count('lesson_progress')).toBe(0)
+    expect((await call(mai, 'GET', '/my/courses/mine')).data.lessons[0].completed_items).toBe(0)
+    expect((await call(mai, 'GET', '/my/courses')).data[0].completed_items).toBe(0)
   })
 
   it('gets the points of the item, 10 when it has none, and keeps the puzzle result', async () => {
@@ -82,7 +83,32 @@ describe('a student', () => {
     expect((await call(mai, 'PUT', '/my/content/i1/complete', { puzzle_result: '1' })).xp_earned).toBe(25)
     expect(raw.prepare('SELECT puzzle_result, xp_earned FROM lesson_progress').get()).toEqual({ puzzle_result: '1', xp_earned: 25 })
     raw.exec("UPDATE lesson_content SET xp_reward = NULL WHERE id = 'i1'")
+    raw.exec('DELETE FROM lesson_progress')
     expect((await call(mai, 'PUT', '/my/content/i1/complete')).xp_earned).toBe(10)
+  })
+
+  it('gets the points of an item once, also after a reset or with two requests at the same time', async () => {
+    const complete = async (body) => (await call(mai, 'PUT', '/my/content/i1/complete', body)).xp_earned
+    const total = async () => (await call(mai, 'GET', '/my/gamification')).data.total_xp
+    expect((await Promise.all([complete(), complete()])).sort()).toEqual([0, 10])
+    expect(await complete()).toBe(0)
+    await call(mai, 'PUT', '/my/content/i1/reset')
+    expect(await complete({ puzzle_result: '1' })).toBe(0)
+    expect(await total()).toBe(10)
+    expect(raw.prepare('SELECT completed, puzzle_result, xp_earned FROM lesson_progress').all()).toEqual([{ completed: 1, puzzle_result: '1', xp_earned: 10 }])
+    raw.exec("UPDATE student_gamification SET last_activity_date = '2020-01-01', current_streak = 0")
+    await complete()
+    expect((await call(mai, 'GET', '/my/gamification')).data.current_streak).toBe(1) // repeating still counts as activity
+  })
+
+  it('still gets the points with a second try when saving them failed', async () => {
+    raw.exec("INSERT INTO student_gamification (student_id) VALUES ('s1')")
+    raw.exec("CREATE TRIGGER no_points BEFORE UPDATE OF total_xp ON student_gamification BEGIN SELECT RAISE(ABORT, 'not now'); END")
+    expect((await call(mai, 'PUT', '/my/content/i1/complete')).status).toBe(500)
+    expect(count('lesson_progress')).toBe(0)
+    raw.exec('DROP TRIGGER no_points')
+    expect((await call(mai, 'PUT', '/my/content/i1/complete')).xp_earned).toBe(10)
+    expect((await call(mai, 'GET', '/my/gamification')).data.total_xp).toBe(10)
   })
 
   it('gets the badge of the course the item belongs to, whatever the request names', async () => {
@@ -112,6 +138,21 @@ it('gets the content of an item as the teacher saved it', async () => {
   const { id } = (await call(admin, 'POST', '/lessons/l1/content', { ...saved, quiz_data: JSON.parse(saved.quiz_data) })).data
   const item = (await call(mai, 'GET', '/my/courses/mine')).data.lessons[0].content.find((i) => i.id === id)
   expect(item).toEqual({ id, ...saved, completed: 0 })
+})
+
+describe('taking a course away from a student', () => {
+  it('closes the course for this student only and keeps the progress for a later assignment', async () => {
+    raw.exec("INSERT INTO course_assignments VALUES ('a3', 'mine', 's2', '2026-01-01')")
+    await call(mai, 'PUT', '/my/content/i1/complete')
+    expect((await call(mai, 'DELETE', '/courses/mine/assignments/s1')).status).toBe(403)
+    for (let i = 0; i < 2; i++) expect((await call(admin, 'DELETE', '/courses/mine/assignments/s1')).status).toBe(200) // the second one finds nothing
+    expect((await call(mai, 'GET', '/my/courses')).data).toEqual([])
+    expect((await call(mai, 'GET', '/my/courses/mine')).status).toBe(403)
+    expect((await call(admin, 'GET', '/courses/mine/assignments')).data.map((a) => a.student_id)).toEqual(['s2'])
+
+    await call(admin, 'POST', '/courses/mine/assign', { studentIds: ['s1'] })
+    expect((await call(mai, 'GET', '/my/courses')).data[0].completed_items).toBe(1)
+  })
 })
 
 it('files have a key for the student and in the preview, and none in the editor', async () => {

@@ -7,12 +7,14 @@
  */
 
 import Database from 'better-sqlite3';
+import { oneAtATime } from '../one-at-a-time.js';
 
 export class SqliteDriver {
   constructor() {
     this.name = 'sqlite';
     /** @type {import('better-sqlite3').Database|null} */
     this.db = null;
+    this.inTurn = oneAtATime();
   }
 
   /**
@@ -99,15 +101,17 @@ export class SqliteDriver {
    * @returns {Promise<any>}
    */
   async transaction(fn) {
-    this.db.exec('BEGIN');
-    try {
-      const result = await fn(this);
-      this.db.exec('COMMIT');
-      return result;
-    } catch (err) {
-      try { this.db.exec('ROLLBACK'); } catch { /* ignore rollback error */ }
-      throw err;
-    }
+    return this.inTurn(async () => {
+      this.db.exec('BEGIN');
+      try {
+        const result = await fn(this);
+        this.db.exec('COMMIT');
+        return result;
+      } catch (err) {
+        try { this.db.exec('ROLLBACK'); } catch { /* ignore rollback error */ }
+        throw err;
+      }
+    });
   }
 
   /**

@@ -1,9 +1,10 @@
 /** Create or edit a course, and choose which students get it. */
 
 import { SKILL_LEVEL_LABELS } from '../exercises/skill-levels.js'
+import { showAppConfirm } from '../shared/app-dialogs.js'
 import { openDialog } from '../shared/dialog.js'
 import { showToast } from '../shared/toast.js'
-import { badge, button, emptyState, errorState, escapeHtml, loadingState } from '../shared/ui-parts.js'
+import { button, emptyState, errorState, escapeHtml, loadingState } from '../shared/ui-parts.js'
 
 /** @param {object|null} existing - the course to edit; a new one without it */
 export function showCourseDialog(apiClient, onSaved, existing = null) {
@@ -36,31 +37,48 @@ export function showCourseDialog(apiClient, onSaved, existing = null) {
   })
 }
 
+/** Every student with a check mark: checked ones have the course. */
 export async function showAssignDialog(apiClient, courseId) {
   const dialog = openDialog({ title: 'Assign course', width: 480, bodyHtml: loadingState('Loading students…') })
   try {
     const [students, assignments] = await Promise.all([apiClient.getStudents(), apiClient.getCourseAssignments(courseId)])
-    const assigned = new Set(assignments.map((a) => a.student_id))
+    let assigned = new Set(assignments.map((a) => a.student_id))
     if (!students.length) {
       dialog.body.innerHTML = emptyState('No students yet', 'Add students under Exercises, Students.')
       return
     }
-    dialog.body.innerHTML = `<div class="ct-choice-list">${students.map((s) =>
-      `<label class="ct-choice"><input type="checkbox" value="${escapeHtml(s.id)}"${assigned.has(s.id) ? ' checked disabled' : ''}><span>${escapeHtml(s.name)}</span>${assigned.has(s.id) ? badge('Already assigned') : ''}</label>`).join('')}</div>`
+    dialog.body.innerHTML = `<p class="ct-dialog-text">Checked students have this course.</p><div class="ct-choice-list">${students.map((s) =>
+      `<label class="ct-choice"><input type="checkbox" value="${escapeHtml(s.id)}"${assigned.has(s.id) ? ' checked' : ''}><span>${escapeHtml(s.name)}</span></label>`).join('')}</div>`
     dialog.footer.hidden = false
-    dialog.footer.innerHTML = button('Cancel', { attrs: { 'data-dialog-close': true } }) + button('Assign', { kind: 'primary', attrs: { 'data-action': 'assign' } })
-    const assignBtn = dialog.footer.querySelector('[data-action="assign"]')
-    assignBtn.addEventListener('click', async () => {
-      const selected = [...dialog.body.querySelectorAll('input:checked:not(:disabled)')].map((i) => i.value)
-      if (!selected.length) return showToast('Select at least one student', 'error')
-      assignBtn.disabled = true
+    dialog.footer.innerHTML = button('Cancel', { attrs: { 'data-dialog-close': true } }) + button('Save', { kind: 'primary', attrs: { 'data-action': 'save' } })
+    const saveBtn = dialog.footer.querySelector('[data-action="save"]')
+    const boxes = [...dialog.body.querySelectorAll('input')]
+    const added = () => boxes.filter((box) => box.checked && !assigned.has(box.value)).map((box) => box.value)
+    const removed = () => boxes.filter((box) => !box.checked && assigned.has(box.value)).map((box) => box.value)
+    const update = () => { saveBtn.disabled = !added().length && !removed().length }
+    dialog.body.addEventListener('change', update)
+    update()
+
+    saveBtn.addEventListener('click', async () => {
+      const [add, remove] = [added(), removed()]
+      if (remove.length && !(await showAppConfirm({
+        title: 'Remove course?',
+        message: `${students.filter((s) => remove.includes(s.id)).map((s) => s.name).join(', ')} can no longer open this course. Their progress is kept and comes back if you assign it again.`,
+        confirmLabel: 'Remove course'
+      }))) return
+      for (const el of [saveBtn, ...boxes]) el.disabled = true
       try {
-        await apiClient.assignCourse(courseId, selected)
-        showToast(`Assigned to ${selected.length} student${selected.length === 1 ? '' : 's'}`)
+        if (add.length) await apiClient.assignCourse(courseId, add)
+        await Promise.all(remove.map((id) => apiClient.unassignCourse(courseId, id)))
+        showToast('Assignments saved')
         dialog.close()
       } catch (error) {
-        assignBtn.disabled = false
         showToast(error.message, 'error')
+        const now = await apiClient.getCourseAssignments(courseId).catch(() => null) // a part may have been saved
+        if (!now) return dialog.close()
+        assigned = new Set(now.map((a) => a.student_id))
+        for (const box of boxes) box.disabled = false
+        update()
       }
     })
   } catch (error) {

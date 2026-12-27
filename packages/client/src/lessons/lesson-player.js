@@ -66,7 +66,7 @@ export function openLessonPlayer(course, { apiClient, readOnly = false, onClose,
   async function complete(item = current()) {
     if (readOnly || !apiClient || item.completed) return true
     try {
-      // One request per item: each one the server gets adds the points again.
+      // One request per item, also when it is asked for twice.
       item.completing ||= apiClient.markContentComplete(item.id, { xp_earned: item.xp_reward || 10, course_id: course.id })
       await item.completing
       item.completed = 1
