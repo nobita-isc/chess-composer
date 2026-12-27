@@ -89,17 +89,26 @@ export function openExercisePuzzleViewer(exercise, options = {}) {
   const showDots = () => { $('.ct-solve-dots').innerHTML = dotsHtml(results, index) }
 
   /** The server knew better, for example because the puzzle was settled in another tab. */
-  progress?.onServerChange((changed) => {
+  progress?.onServerChange((changed, reopened) => {
     if (!overlay.isConnected) return
+    if (reopened.includes(index)) { // the teacher has reset it: start this puzzle again
+      stopBoard()
+      showPuzzle(index)
+      return
+    }
     showDots()
     if (changed.includes(index) && !progress.counts(index)) showStatus(...reviewStatus(results[index], progress.help[index]))
   })
 
-  function leavePuzzle() {
+  function stopBoard() {
     timers.forEach(clearTimeout)
     timers = []
     board?.destroy()
     board = null
+  }
+
+  function leavePuzzle() {
+    stopBoard()
     progress?.leave(index)
   }
 

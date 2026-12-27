@@ -43,12 +43,20 @@ const format = (results) => results.map(mark).join(',')
  * @param {(id, answers: { puzzleResults: string, puzzleHints: string }) => Promise<object>} opts.save
  *   gets only the puzzles that changed, the others are empty; answers with the row as it is stored
  * @param {(state: 'saving'|'saved'|'failed') => void} [opts.onState]
+ * @param {{ load: () => number[], store: (puzzles: number[]) => void }} [opts.triedStore] - remembers puzzles
+ *   with a wrong move when the tab is closed or reloaded, which is leaving them too
  */
-export function createSolveProgress({ assignment, count, save, onState, now = new Date() }) {
+export function createSolveProgress({ assignment, count, save, onState, triedStore, now = new Date() }) {
   const locked = isLocked(assignment, now)
   const results = parseResults(assignment.puzzle_results, count)
   const help = parseHelp(assignment.puzzle_hints, count)
-  const tried = new Set() // puzzles with a wrong move on this visit
+  const tried = new Set() // open puzzles with a wrong move
+  const setTried = (i, wrong) => {
+    if (tried.has(i) === wrong) return
+    if (wrong) tried.add(i)
+    else tried.delete(i)
+    triedStore?.store([...tried])
+  }
   let changed = new Set() // puzzles the server does not know the state of
   let running = null
   let onChange = null
@@ -63,8 +71,10 @@ export function createSolveProgress({ assignment, count, save, onState, now = ne
     if (row?.puzzle_results === undefined) return
     const stored = { results: parseResults(row.puzzle_results, count), help: parseHelp(row.puzzle_hints, count) }
     const different = results.flatMap((result, i) => (!changed.has(i) && (result !== stored.results[i] || help[i] !== stored.help[i]) ? [i] : []))
+    const reopened = different.filter((i) => results[i] !== null && stored.results[i] === null)
     different.forEach((i) => { results[i] = stored.results[i]; help[i] = stored.help[i] })
-    if (different.length) onChange?.(different)
+    different.filter((i) => results[i] !== null).forEach((i) => setTried(i, false))
+    if (different.length) onChange?.(different, reopened)
   }
 
   // One save at a time; a change made meanwhile is sent when it returns.
@@ -95,9 +105,15 @@ export function createSolveProgress({ assignment, count, save, onState, now = ne
     if (!counts(i)) return
     results[i] = result
     help[i] = Math.max(help[i], helped)
+    if (result !== null) setTried(i, false)
     changed.add(i)
     flush()
   }
+
+  // Puzzles left by closing or reloading the page after a wrong move.
+  const left = (triedStore?.load() || []).filter(counts)
+  triedStore?.store([])
+  left.forEach((i) => change(i, false))
 
   return {
     locked,
@@ -106,11 +122,11 @@ export function createSolveProgress({ assignment, count, save, onState, now = ne
     /** What happens on this puzzle still changes the score. */
     counts,
     solved: (i) => change(i, true),
-    wrongMove(i) { tried.add(i) },
+    wrongMove(i) { if (counts(i)) setTried(i, true) },
     hint(i) { if (!help[i]) change(i, null, HINT) },
     solutionShown: (i) => change(i, false, SOLUTION),
     leave(i) { if (tried.has(i)) change(i, false) },
-    /** @param {(puzzles: number[]) => void} listener - told when the server had something else */
+    /** @param {(puzzles: number[], reopened: number[]) => void} listener - told when the server had something else */
     onServerChange(listener) { onChange = listener },
     /** @returns {object|null} what the server does not have yet */
     unsaved: () => (changed.size ? answersOf(changed) : null),

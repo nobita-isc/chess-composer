@@ -39,7 +39,7 @@ function server({ row = {}, online = true } = {}) {
 const waiting = (puzzleResults, puzzleHints = null) => ({ id: 'old', url: URL, method: 'PUT', body: { puzzleResults, puzzleHints } })
 const useSender = (api, signedIn = true) => initSyncManager({ isSignedIn: () => signedIn, send: api.send })
 
-beforeEach(async () => { queue = []; viewer = null; useSender(server(), false); await flushSyncQueue() })
+beforeEach(async () => { localStorage.clear(); queue = []; viewer = null; useSender(server(), false); await flushSyncQueue() })
 
 describe('openStudentExercise', () => {
   it('starts from what the server has, not from the list drawn before', async () => {
@@ -95,6 +95,40 @@ describe('openStudentExercise', () => {
     await viewer.progress.settled()
     expect(api.state.row).toMatchObject({ score: 1, puzzle_results: '0,1,', puzzle_hints: '2,0,0' })
     expect(queue).toEqual([])
+  })
+
+  it('keeps waiting help while the connection is down, and sends it when the exercise closes', async () => {
+    queue = [waiting(',,', '2,,')]
+    const api = server({ online: false })
+    await openStudentExercise(api, listed)
+    viewer.progress.solved(1)
+    await viewer.progress.settled()
+    expect(queue.map((i) => i.body.puzzleHints)).toEqual(['2,,', ',,'])
+    api.state.online = true
+    useSender(api)
+    await viewer.onClose()
+    await vi.waitFor(() => expect(queue).toEqual([]))
+    expect(api.state.row).toMatchObject({ puzzle_results: '0,1,', puzzle_hints: '2,0,0' })
+  })
+
+  it('sends what still waits when it closes, also when nothing was played', async () => {
+    const api = server()
+    await openStudentExercise(api, listed)
+    queue = [waiting('1,,')]
+    useSender(api)
+    await viewer.onClose()
+    await vi.waitFor(() => expect(queue).toEqual([]))
+    expect(api.state.row.puzzle_results).toBe('1,,')
+  })
+
+  it('remembers a wrong move over a reload', async () => {
+    const api = server()
+    await openStudentExercise(api, listed)
+    viewer.progress.wrongMove(0)
+    await openStudentExercise(api, listed)
+    await viewer.progress.settled()
+    expect(viewer.startIndex).toBe(1)
+    expect(api.state.row.puzzle_results).toBe('0,,')
   })
 
   it('does not bring old results back when the teacher resets while it is open', async () => {

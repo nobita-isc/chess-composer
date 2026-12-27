@@ -16,7 +16,7 @@ export function showExerciseResults(apiClient, assignment, { onFinalized, onGrad
   const { results, help, done, points } = readRow(assignment)
   const graded = assignment.status === 'graded'
   const open = results.length - done
-  const typedIn = graded && Number(assignment.score) !== points
+  const differs = graded && Number(assignment.score) !== points
   const { body, footer, close } = openDialog({
     title: `Results: ${assignment.student_name}`, width: 560, zIndex: 50000, // above the list it opens from
     bodyHtml: `
@@ -24,7 +24,7 @@ export function showExerciseResults(apiClient, assignment, { onFinalized, onGrad
         ${statCard('Puzzles done', `${done} of ${results.length}`, open ? `${open} open` : 'All done')}
         ${graded ? statCard('Final score', `${Number(assignment.score) || 0} of ${results.length}`, 'Graded') : statCard('Points so far', `${points} of ${results.length}`, 'Not final yet')}
       </div>
-      ${typedIn ? banner('info', 'The score was entered by hand', `The puzzles alone give ${scoreText(points, results.length)}.`) : ''}
+      ${differs ? banner('info', 'The final score differs from the puzzles', `The puzzles give ${scoreText(points, results.length)}. The score was entered by hand, or graded before hints cost points.`) : ''}
       ${table(COLUMNS, results.map((result, i) => {
         const { text, kind, icon } = outcome(result, help[i])
         return { cells: [`Puzzle ${i + 1}`, badge(text, kind, icon), String(pointsOf(result, help[i]))] }

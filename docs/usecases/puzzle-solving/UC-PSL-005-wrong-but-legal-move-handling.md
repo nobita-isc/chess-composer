@@ -23,7 +23,7 @@ Student plays a chess-legal move that is not the puzzle solution. Board shows fe
 
 ## Business Rules
 - Wrong moves cost no points while the student stays on the puzzle
-- Leaving the puzzle unsolved after a wrong move settles it as wrong; the message says so
+- Leaving the puzzle unsolved after a wrong move settles it as wrong; the message says so. Closing or reloading the page is leaving too: it is settled the next time the exercise opens in that browser
 - Snapback must complete before board accepts next input
 
 ## Related TCs
