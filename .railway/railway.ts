@@ -1,8 +1,8 @@
 /**
  * What runs on Railway. Nothing is deployed by this file alone: see docs/conventions/deployment/production.md.
- *   railway config plan    shows the changes
- *   railway config apply   makes them
- * No GitHub source on purpose: a merge must not deploy by itself. Deploy with `railway up`.
+ *   npm run railway -- plan    shows the changes
+ *   npm run railway -- apply   makes them; what is not named here is deleted
+ * No GitHub source on purpose: a merge must not deploy by itself. Deploy with `npm run railway -- deploy`.
  */
 import { defineRailway, postgres, preserve, project, service, volume } from "railway/iac";
 
