@@ -7,7 +7,7 @@ last_verified: "never"
 
 # Production
 
-Railway, described in `.railway/railway.ts`. The image, the copy to Postgres 16 and the tests on Postgres 18 (Railway's version) were run locally. **The Railway steps below have not been run yet**; they follow Railway's documentation of 2026-12-27.
+Railway, described in `.railway/railway.ts`. The image, the copy to Postgres 16 and the tests on Postgres 18 (Railway's version) were run locally. **Of the steps below only `plan` has run against Railway**, on 2026-12-27; the others follow its documentation and were tested with a stand-in for its command line.
 
 ## Purpose and data
 
@@ -25,59 +25,70 @@ The owner of the Railway project, signed in with `railway login`.
 
 ## Deploy
 
+All steps run from the project folder. `npm run railway` lists the commands; they are in `scripts/railway.sh`.
+
 ### Before the address is shared with students
 
-Open points that matter on a public address: issues [#7](https://github.com/nobita-isc/chess-composer/issues/7) and [#8](https://github.com/nobita-isc/chess-composer/issues/8).
+Open point that matters on a public address: issue [#8](https://github.com/nobita-isc/chess-composer/issues/8).
 
 ### First setup
 
-1. Create the project and its services. Read the plan before applying it.
+1. Connect the folder to the Railway project `caring-charm`, environment `production`. When it asks for a service, skip it (Esc).
 
    ```bash
-   railway init --name chess-composer
-   railway config plan
-   railway config apply
+   railway login
+   railway link
+   railway ssh keys add     # for the data copy; without a key: ssh-keygen -t ed25519 first
    ```
 
-2. Stop the local server, so that nothing changes during the copy. In Railway open `postgres`, Settings, Networking, and add Public Access. Copy `DATABASE_PUBLIC_URL` from its variables, then:
+2. Create the database, the volume and the app service. The first time this also **deletes the two services Railway made from the repository**, `@chess-composer/server` and `@chess-composer/client`: they hold no data and cannot work. With them goes the automatic deploy at each merge. Read the list before you confirm; it must delete nothing else.
 
    ```bash
-   read -rs DATABASE_URL && export DATABASE_URL     # paste, add ?uselibpqcompat=true&sslmode=require at the end, Enter
-   npm run db:migrate-to-postgres -w @chess-composer/server
-   unset DATABASE_URL
+   npm run railway -- plan
+   npm run railway -- apply
    ```
 
-   It must end with "All counts match". Interrupted: run it again with `-- --allow-non-empty`. It also lists upload files that are missing on this computer.
+   Run `plan` again: it should list no more changes.
 
-3. **Remove Public Access** from `postgres`.
-
-4. Set the admin password, at least 12 characters. It replaces the public default of the copied admin.
+3. Stop the local app and copy the data. The command names the source and the target and waits for `y`. It must end with "All counts match". The local database is only read, and the Railway database stays private: the copy goes through an SSH tunnel.
 
    ```bash
-   read -rs P && printf %s "$P" | railway variable set ADMIN_PASSWORD --stdin --service web --skip-deploys; unset P
+   npm run railway -- copy-data
    ```
 
-5. Deploy (below), then copy the uploads file by file. Do not upload the whole folder with `--overwrite`: it replaces the remote path, and files uploaded in the app would be lost.
+   Interrupted: `npm run railway -- copy-data --allow-non-empty`. It also lists upload files that are missing on this computer.
+
+4. Set the admin password. It replaces the public default of the copied admin, and only that: later, change it in the app.
 
    ```bash
-   cd packages/server/uploads
-   find . -type f ! -name '.*' | while read -r f; do
-     railway volume files --volume uploads upload "$f" "/${f#./}" </dev/null
-   done
-   railway volume files --volume uploads list /courses
-   cd -
+   npm run railway -- admin-password
    ```
 
-6. Give `web` an address: Settings, Networking, Generate Domain. Log in and set new passwords for student accounts that still have the default one; those cannot log in.
+5. Deploy, then copy the uploaded files.
+
+   ```bash
+   npm run railway -- deploy
+   npm run railway -- copy-uploads
+   ```
+
+   `copy-uploads` can be repeated: it copies what is missing or was cut off.
+
+6. Give the app an address, then go through [Verify](#verify). Log in and set new passwords for student accounts that still have the default one; those cannot log in.
+
+   ```bash
+   railway domain --service web
+   ```
 
 ### Every deploy
 
 ```bash
 git switch main && git pull --ff-only
-npm test && npm run test:e2e
-docker build -t chess-composer .
-railway up --service web
+npm run railway -- deploy
 ```
+
+It stops when the folder is not the current `main` or a test fails, and asks when Railway differs from `.railway/railway.ts`. It waits until the new version answers `/health` and ends with an error when it does not.
+
+A change of the setup itself (memory, variables, a new service): edit `.railway/railway.ts`, merge it, then `plan` and `apply`.
 
 The app is away for a short moment: its volume belongs to one instance. When data was copied into a running service, restart it: the admin password is checked at start.
 
@@ -89,7 +100,7 @@ The app is away for a short moment: its volume belongs to one instance. When dat
 | `JWT_SECRET` | `railway.ts`, generated by Railway and sealed |
 | `UPLOADS_DIR` | `railway.ts` |
 | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `railway.ts`: time to finish running requests |
-| `ADMIN_PASSWORD` | by hand, step 4 |
+| `ADMIN_PASSWORD` | `npm run railway -- admin-password` |
 | `PORT` | Railway |
 
 The server does not start with a missing or public value and says which one.
@@ -124,4 +135,4 @@ Deployments of `web`, the previous one, Redeploy. Migrations only add, so the pr
 
 - One instance of `web`: a second one would not see the uploads.
 - Never remove `postgres` or `uploads` from `railway.ts`: the next apply deletes their data.
-- Never leave Public Access on.
+- `postgres` needs no Public Access, also not for the copy. Never switch it on.

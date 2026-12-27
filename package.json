@@ -15,6 +15,7 @@
     "build:db": "node scripts/build-sqlite-db-optimized.js",
     "build:db:test": "node scripts/build-sqlite-db-optimized.js --limit 1000",
     "start": "npm run start -w @chess-composer/server",
+    "railway": "bash scripts/railway.sh",
     "test": "vitest run",
     "test:postgres": "vitest run --config vitest.postgres.config.js",
     "test:watch": "vitest",
