@@ -1,246 +1,53 @@
-# Database Driver Reference
+# Database: Postgres and SQLite
 
-Chess Composer ships a pluggable async `DatabaseDriver` interface. SQLite is the
-default and requires no external service. Postgres is opt-in for production.
+The app runs on both. Production uses Postgres and accepts nothing else; without any setting, development uses the SQLite file.
 
-## Switching Drivers
+| Setting | Result |
+|---|---|
+| nothing | SQLite, `packages/server/data/puzzles.db` or `SQLITE_PATH` |
+| `DATABASE_URL` | Postgres |
+| `DATABASE_DRIVER=sqlite` or `postgres` | overrules the above |
 
-Set `DATABASE_DRIVER` in your environment (or `.env` file):
+The first lines of the server log name the database in use. Local Postgres: [`conventions/deployment/local.md`](conventions/deployment/local.md).
 
-| Value | Requirement |
-|-------|-------------|
-| `sqlite` (default) | None — uses `better-sqlite3` |
-| `postgres` | Running Postgres + `DATABASE_URL` set |
-
-### SQLite (default)
+## Copy SQLite to Postgres
 
 ```bash
-DATABASE_DRIVER=sqlite
-# Optional: override the default path
-SQLITE_PATH=./packages/server/data/puzzles.db
+DATABASE_URL=<address> npm run db:migrate-to-postgres -w @chess-composer/server
 ```
 
-### Postgres
+It creates the schema, copies all tables and compares the counts. The SQLite file is only read, in one transaction, so the dev server may keep running. 1.8 million puzzles take about a minute locally. `-- --help` lists the options.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | all counts match |
+| 1 | counts differ |
+| 2 | could not run |
+
+- **Rows without a parent** (for example results of a deleted student) cannot exist in Postgres. They are left out and counted in the column "without parent".
+- **The target is not empty:** the copy stops. `--allow-non-empty` goes on with an interrupted copy; rows that are already there stay as they are and are not compared, so stop the local server until the copy is complete. It is no way to bring over later changes. The account a server makes on its first start does not count and is replaced.
+- **Remote target:** add `?uselibpqcompat=true&sslmode=require` to the address. Without encryption the tool warns. With `pg` 8, `sslmode=require` alone also checks the certificate and fails on self-made ones.
+- **Missing upload files** are listed at the end: rows name them, the uploads folder does not hold them.
+
+## Writing queries for both
+
+- Repositories use `database.query/queryOne/run` with `?`; the Postgres driver turns them into `$1`.
+- New row ids: `INSERT ... RETURNING id` with `queryOne`. `lastInsertId` is empty on Postgres.
+- Already there: `isUniqueViolation(error, 'column')` from `database/unique-violation.js`, or `ON CONFLICT DO NOTHING`. Never look into the message.
+- Postgres refuses decimals and empty text in INTEGER columns: check with `shared/whole-numbers.js` and answer 400.
+- `LIKE` minds upper and lower case on Postgres: use `LOWER(...)` on both sides.
+- `COUNT(*)` and BIGINT come back as numbers.
+- Milliseconds since 1970 need BIGINT on Postgres.
+- Migrations get a handle with `name` (`'sqlite'` or `'postgres'`); `getDialectForDb(db)` has the differing SQL.
+- `transaction(fn)`: use only the handle `fn` gets. Not nested.
+
+## Theme search
+
+SQLite keeps an index of all puzzles in memory. Postgres searches in SQL (`database/puzzle-search.js`): it starts at a random place in the order of `md5(id)`, takes the next 20 times as many matches as wanted and picks among them. Migration 015 has the indexes. Measured on 1.8 million puzzles: 1 to 53 ms.
+
+## Tests
 
 ```bash
-DATABASE_DRIVER=postgres
-DATABASE_URL=postgres://chess_user:password@localhost:5432/chess_composer
-# Optional pool cap (default 10)
-PG_POOL_MAX=10
-```
-
-See `.env.example` for the full list of supported variables.
-
----
-
-## Local Postgres via Docker
-
-A ready-made compose file is provided for local development:
-
-```bash
-# Start Postgres (port 5432, persisted volume pg_data)
-docker compose -f docker-compose.dev.yml up -d
-
-# Verify it is healthy
-docker compose -f docker-compose.dev.yml ps
-# Expected: postgres   running (healthy)
-
-# Stop and retain data
-docker compose -f docker-compose.dev.yml stop
-
-# Stop and wipe data volume
-docker compose -f docker-compose.dev.yml down -v
-```
-
-Default local connection string:
-
-```
-postgres://postgres:postgres@localhost:5432/postgres
-```
-
-> Credentials are intentionally weak and loopback-only. Never use them outside dev.
-
----
-
-## Data Migration CLI (SQLite → Postgres)
-
-One-way copy of all data from an existing SQLite file into a Postgres database.
-Schema migrations are run automatically on the Postgres target before data is copied.
-
-### Full command reference
-
-```bash
-node packages/server/src/cli/migrate-to-postgres.js [options]
-```
-
-| Option | Default | Description |
-|--------|---------|-------------|
-| `--source-sqlite=<path>` | `SQLITE_PATH` env or `data/puzzles.db` | SQLite source |
-| `--target-url=<url>` | `DATABASE_URL` env | Postgres connection URL |
-| `--batch-size=<n>` | `1000` | Rows per INSERT batch |
-| `--table=<name>` | all tables | Single-table mode |
-| `--verify-only` | — | Count check only, no writes |
-| `--dry-run` | — | Connect + plan, no inserts |
-| `--allow-non-empty` | — | Skip safety guard for non-empty target |
-| `--help` | — | Print help |
-
-### Exit codes
-
-| Code | Meaning |
-|------|---------|
-| `0` | Success — all counts match |
-| `1` | Count mismatch (partial copy) |
-| `2` | Connection failure or fatal error |
-
-### Typical usage
-
-```bash
-# 1. Start local Postgres
-docker compose -f docker-compose.dev.yml up -d
-
-# 2. Export env vars
-export DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres
-export SQLITE_PATH=packages/server/data/puzzles.db
-
-# 3. Dry-run first (no writes)
-npm -w packages/server run db:migrate-to-postgres -- --dry-run
-
-# 4. Full migration
-npm -w packages/server run db:migrate-to-postgres
-
-# 5. Verify-only pass (spot-check after migration)
-npm -w packages/server run db:migrate-to-postgres -- --verify-only
-```
-
-### Sample output
-
-```
-Running schema migrations on Postgres...
-  ✓ 001_add_source_field.js
-  ...
-  ✓ 011_add_content_description.js
-
-Copying 11 table(s) | batch-size=1000...
-
-  puzzles             3500000 rows ... done (3.5 s)
-  students              1200 rows ... done
-  ...
-
-Resetting sequences...
-  Sequence reset: students.id
-  Sequence reset: users.id
-  ...
-
-Verifying row counts...
-
-Migration summary:
---------------------+----------+----------+-------+--------------
-table               |sqlite    |pg        |match  |inserted-run
---------------------+----------+----------+-------+--------------
-puzzles             |3500000   |3500000   |YES    |3500000
-students            |1200      |1200      |YES    |1200
-...
---------------------+----------+----------+-------+--------------
-
-All counts match.
-```
-
----
-
-## Troubleshooting
-
-### FK constraint errors during copy
-
-The CLI copies tables in dependency order (parents before children). If you see FK
-errors, your SQLite data may have orphaned rows. Use single-table mode to isolate:
-
-```bash
-node packages/server/src/cli/migrate-to-postgres.js --table=students
-```
-
-### Postgres target not empty
-
-By default the CLI refuses to overwrite existing data. Options:
-
-```bash
-# Option A: wipe and restart
-docker compose -f docker-compose.dev.yml down -v && docker compose -f docker-compose.dev.yml up -d
-
-# Option B: proceed anyway (ON CONFLICT DO NOTHING keeps existing rows)
-node packages/server/src/cli/migrate-to-postgres.js --allow-non-empty
-```
-
-### Sequence out of sync after migration
-
-Run `--verify-only` first, then re-run the full CLI — it always resets sequences
-via `setval(pg_get_serial_sequence(...))` after copying.
-
-### Idempotent re-run
-
-Re-running with `--allow-non-empty` is safe. Existing rows are preserved via
-`ON CONFLICT DO NOTHING`; only missing rows are inserted.
-
----
-
-## Production Deployment
-
-### Connection string with TLS
-
-Always append `?sslmode=require` for cloud-managed Postgres:
-
-```
-DATABASE_URL=postgres://chess_user:pass@db.example.com:5432/chess_composer?sslmode=require
-```
-
-### Secret management
-
-Never commit `DATABASE_URL` to git. Use:
-
-- **Linux systemd**: `EnvironmentFile=/etc/chess-composer/secrets.env` (mode 600)
-- **Docker**: `--env-file .env` or Docker secrets
-- **Kubernetes**: `secretKeyRef` in pod spec
-- **Cloud (AWS/GCP)**: Secrets Manager / Secret Manager — inject at runtime
-
-### Pool tuning
-
-`PG_POOL_MAX` defaults to 10. A safe formula for most deployments:
-
-```
-PG_POOL_MAX = floor(pg_max_connections / num_app_instances) - 2
-```
-
-Typical Postgres default `max_connections = 100`, single app instance → `PG_POOL_MAX=8`.
-
-### Run migrations on first deploy
-
-```bash
-# Migrations run automatically when the server starts.
-# For zero-downtime deploys, run the CLI before switching traffic:
-DATABASE_DRIVER=postgres DATABASE_URL=<prod_url> \
-  node packages/server/src/cli/migrate-to-postgres.js --verify-only
-```
-
-If counts match, traffic switch is safe.
-
-### CI pattern (no .github/workflows in repo)
-
-If you add CI later, use a service container pattern:
-
-```yaml
-services:
-  postgres:
-    image: postgres:16-alpine
-    env:
-      POSTGRES_PASSWORD: ci
-      POSTGRES_DB: chess_test
-    options: >-
-      --health-cmd "pg_isready -U postgres"
-      --health-interval 5s
-      --health-retries 10
-
-steps:
-  - run: |
-      DATABASE_DRIVER=postgres \
-      DATABASE_URL=postgres://postgres:ci@localhost:5432/chess_test \
-        npm test
+TEST_DATABASE_URL=<server where databases may be created> npm run test:postgres
+E2E_DATABASE_URL=<a prepared copy, "e2e" in its name> npm run test:e2e
 ```

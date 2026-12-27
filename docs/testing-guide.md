@@ -21,6 +21,15 @@ npm run test:e2e:headed        # visible browser
 npm run test:e2e:install       # install Chromium
 ```
 
+On Postgres (local server: `docker compose -f docker-compose.dev.yml up -d`):
+
+```bash
+TEST_DATABASE_URL=postgres://postgres:<password>@127.0.0.1:5433/postgres npm run test:postgres
+E2E_DATABASE_URL=<prepared copy with "e2e" in its name> npm run test:e2e
+```
+
+The built app with its service worker, as in production: `npm run test:e2e:built`.
+
 ## Test Layers
 
 ### Layer 1: Unit Tests (Vitest)

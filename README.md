@@ -26,8 +26,8 @@ Visit [http://localhost:3000](http://localhost:3000) - Login with admin credenti
 | Component | Tech |
 |-----------|------|
 | **Client** | Vanilla JS (ES6+), Vite, chess.js, Chessground |
-| **Server** | Hono REST API, Node.js, better-sqlite3 |
-| **Database** | SQLite (~3.5M Lichess puzzles) |
+| **Server** | Hono REST API, Node.js |
+| **Database** | Postgres (production), SQLite (development default); Lichess puzzles |
 | **Auth** | JWT (15min access, 7d refresh), bcrypt |
 | **PDF** | pdfkit (exercise printouts) |
 
@@ -92,7 +92,8 @@ puzzle_modifications - Blocked/modified puzzles
 - [Codebase Summary](./docs/codebase-summary.md) - File structure & organization
 - [Code Standards](./docs/code-standards.md) - Patterns & conventions
 - [System Architecture](./docs/system-architecture.md) - Detailed design
-- [Deployment Guide](./docs/deployment-guide.md) - Setup & deployment
+- [Database](./docs/database-driver.md) - Postgres, SQLite and the copy between them
+- [Deployment](./docs/conventions/deployment.md) - Local, Railway; [own server](./docs/deployment-guide.md)
 - [Development Roadmap](./docs/project-roadmap.md) - Current progress
 
 ## Key Commands
