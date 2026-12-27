@@ -71,6 +71,12 @@ describe('answers of a student', () => {
     expect(row()).toMatchObject({ score: 1, puzzle_results: '1,,,' })
   })
 
+  it('are not refused when the database fails, so the browser keeps them', async () => {
+    const prepare = shared.db.prepare.bind(shared.db)
+    shared.db.prepare = (sql) => { if (sql.startsWith('UPDATE')) throw new Error('Connection terminated'); return prepare(sql) }
+    expect(await attempt('1,,,', '')).toBe(500)
+  })
+
   it('refuse unknown help', async () => expect(await attempt('1,,,', '3,,,')).toBe(400))
 })
 
@@ -81,6 +87,18 @@ describe('the final score', () => {
     expect(await admin('finalize')).toBe(200)
     expect(row()).toMatchObject({ score: 1.75, status: 'graded', notes: 'Good', graded_at: expect.any(String) })
     expect(await attempt(',,,1', '')).toBe(400)
+  })
+
+  it('keeps a grade typed in at the same moment', async () => {
+    await attempt('1,,,', '')
+    const prepare = shared.db.prepare.bind(shared.db)
+    let graded = false
+    shared.db.prepare = (sql) => { // the other teacher's grade lands between reading and writing
+      if (sql.startsWith('UPDATE') && !graded) { graded = true; prepare("UPDATE student_exercises SET score = 3, status = 'graded'").run() }
+      return prepare(sql)
+    }
+    expect(await admin('finalize')).toBe(400)
+    expect(row().score).toBe(3)
   })
 
   it('is for the teacher only, and not for an exercise that is graded', async () => {
