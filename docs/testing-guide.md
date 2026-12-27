@@ -28,6 +28,12 @@ TEST_DATABASE_URL=postgres://postgres:<password>@127.0.0.1:5433/postgres npm run
 E2E_DATABASE_URL=<prepared copy with "e2e" in its name> npm run test:e2e
 ```
 
+Uploaded files in a bucket (S3 server in Docker; the image and its options are in `.github/workflows/tests.yml`):
+
+```bash
+TEST_S3_ENDPOINT=http://127.0.0.1:8333 TEST_S3_ACCESS_KEY=check TEST_S3_SECRET_KEY=check-secret npm run test:bucket
+```
+
 The built app with its service worker, as in production: `npm run test:e2e:built`.
 
 ## Test Layers

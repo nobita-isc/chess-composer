@@ -11,6 +11,7 @@ Agents read the version of each library from the lockfile and check its APIs aga
 
 - Client: vanilla JS with Vite, PWA. Server: Hono on Node. Versions in `package-lock.json`.
 - Database: Postgres through `pg`, SQLite through `better-sqlite3`; rules for queries in `docs/database-driver.md`.
+- Uploaded files: `packages/server/src/files/`, in a folder or in an S3 bucket (`FILE_STORE`), through `minio`. Tests use SeaweedFS: the MinIO server image can no longer be pulled.
 - Hosting: Railway, described in `.railway/railway.ts` (`railway` package). Not `railway.json`: Railway stops reading it on 2027-01-01.
 
 ## Chosen libraries

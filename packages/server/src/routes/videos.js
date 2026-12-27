@@ -1,16 +1,15 @@
 /**
  * videos.js — Admin video library routes.
  * All routes gated by requireRole('admin').
- * Files stored under uploads/videos/{ts}_{rand}.{ext}.
+ * Files are stored as videos/{ts}_{rand}.{ext}.
  */
 
 import { Hono } from 'hono'
 import { requireRole } from '../middleware/roleMiddleware.js'
 import { VideoLibraryRepository } from '../lessons/VideoLibraryRepository.js'
 import { database } from '../database/SqliteDatabase.js'
-import fs from 'fs'
 import path from 'path'
-import { VIDEOS_DIR } from '../config/uploads-dir.js'
+import { markFileDeleted, saveFile } from '../files/stored-files.js'
 
 const ALLOWED_MIMES = new Set(['video/mp4', 'video/webm', 'video/quicktime'])
 const ALLOWED_EXTS = { 'video/mp4': '.mp4', 'video/webm': '.webm', 'video/quicktime': '.mov' }
@@ -59,12 +58,7 @@ videos.post('/upload', async (c) => {
 
     const ext = ALLOWED_EXTS[mime]
     const filename = `${Date.now()}_${Math.random().toString(36).substring(2, 8)}${ext}`
-    const diskPath = path.join(VIDEOS_DIR, filename)
-    // Safety: confirm resolved path is inside VIDEOS_DIR
-    if (!path.resolve(diskPath).startsWith(path.resolve(VIDEOS_DIR))) {
-      return c.json({ success: false, error: 'Invalid file path' }, 400)
-    }
-    fs.writeFileSync(diskPath, buffer)
+    await saveFile(`videos/${filename}`, buffer)
 
     const title = (typeof body['title'] === 'string' && body['title'].trim()) || file.name || filename
     const folder = sanitizeFolder(typeof body['folder'] === 'string' ? body['folder'] : '')
@@ -128,18 +122,13 @@ videos.put('/:id', async (c) => {
   }
 })
 
-// DELETE /:id — remove DB row + unlink file
+// DELETE /:id — remove the row; the file is only marked and can come back for a while
 videos.delete('/:id', async (c) => {
   try {
     const result = await repo.deleteVideo(c.req.param('id'))
     if (!result) return c.json({ success: false, error: 'Video not found' }, 404)
 
-    try {
-      fs.unlinkSync(path.join(VIDEOS_DIR, path.basename(result.file_path)))
-    } catch (unlinkErr) {
-      console.error('[videos] unlink failed:', unlinkErr.message)
-    }
-
+    await markFileDeleted(`videos/${path.basename(result.file_path)}`)
     return c.json({ success: true })
   } catch (err) {
     return c.json({ success: false, error: err.message }, 500)

@@ -7,9 +7,8 @@ import { courseRepository } from '../lessons/CourseRepository.js'
 import { withoutKeys } from '../lessons/file-links.js'
 import { studentCourse, studentCourseCard } from '../lessons/student-course-view.js'
 import { requireRole } from '../middleware/roleMiddleware.js'
-import fs from 'fs'
 import path from 'path'
-import { COURSES_DIR } from '../config/uploads-dir.js'
+import { saveFile } from '../files/stored-files.js'
 import { emptiedFieldProblem, emptyNumbersAsNull, wholeNumberProblem } from '../shared/whole-numbers.js'
 
 /** A file of the video library or of a course, as the picker returns it. */
@@ -138,8 +137,7 @@ lessonContent.post('/content/upload', requireRole('admin'), async (c) => {
     if (!allowed.includes(ext)) return c.json({ success: false, error: `File type ${ext} not allowed` }, 400)
 
     const filename = `${Date.now()}_${Math.random().toString(36).substring(2, 8)}${ext}`
-    const filePath = path.join(COURSES_DIR, filename)
-    fs.writeFileSync(filePath, buffer)
+    await saveFile(`courses/${filename}`, buffer)
 
     return c.json({
       success: true,
@@ -179,7 +177,7 @@ lessonContent.get('/my/courses/:id', async (c) => {
     const lessons = await courseRepository.findLessonsByCourse(course.id)
     const progress = await courseRepository.getStudentCourseProgress(user.student_id, course.id)
     const withContent = await Promise.all(lessons.map(async lesson => ({ ...lesson, content: await courseRepository.findContentByLesson(lesson.id) })))
-    return c.json({ success: true, data: studentCourse(course, withContent, progress) })
+    return c.json({ success: true, data: await studentCourse(course, withContent, progress) })
   } catch (error) {
     return c.json({ success: false, error: error.message }, 500)
   }

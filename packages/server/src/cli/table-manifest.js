@@ -84,11 +84,11 @@ export function getTable(name) {
 }
 
 /**
- * Warns to stderr about source tables that are not in the manifest (excludes schema_migrations).
+ * Warns to stderr about source tables that are not in the manifest (excludes schema_migrations, and stored_files, which each server fills itself).
  * @param {import('better-sqlite3').Database} sqliteRawDb
  */
 export function warnAboutUnknownTables(sqliteRawDb) {
-  const EXCLUDED = new Set(['schema_migrations']);
+  const EXCLUDED = new Set(['schema_migrations', 'stored_files']);
   const knownNames = new Set(MANIFEST.map(t => t.name));
   const rows = sqliteRawDb
     .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")

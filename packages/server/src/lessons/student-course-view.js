@@ -1,4 +1,4 @@
-import { signFileLinks, signFileLinksInMarkdown } from './file-links.js'
+import { fileLinkSignerFor } from './file-links.js'
 
 /** What a student account gets of a course: the fields the course list and the lesson player read. */
 
@@ -13,9 +13,16 @@ const ITEM = [
 
 const pick = (row, fields) => Object.fromEntries(fields.map((field) => [field, row[field] ?? null]))
 
-/** An item whose uploaded files can be opened. Every text field, so that a new one with an address is not forgotten. */
-export const withFileLinks = (item) => Object.fromEntries(Object.entries(item).map(([field, value]) =>
-  [field, field === 'description' ? signFileLinksInMarkdown(value) : signFileLinks(value)]))
+/**
+ * Lessons whose uploaded files can be opened. Every text field of an item, so that a new one with an address is not forgotten.
+ * @param {Array<object & { content: object[] }>} lessons
+ */
+export async function withFileLinks(lessons) {
+  const { sign, signMarkdown } = await fileLinkSignerFor(lessons.flatMap(({ content }) => content.flatMap(Object.values)))
+  const signItem = (item) => Object.fromEntries(Object.entries(item).map(([field, value]) =>
+    [field, field === 'description' ? signMarkdown(value) : sign(value)]))
+  return lessons.map((lesson) => ({ ...lesson, content: lesson.content.map(signItem) }))
+}
 
 /** @param {object} assignment @param {object[]} progress - one row per item of the course */
 export function studentCourseCard(assignment, progress) {
@@ -32,14 +39,14 @@ export function studentCourseCard(assignment, progress) {
  * @param {Array<object & { content: object[] }>} lessons
  * @param {object[]} progress - one row per item of the course
  */
-export function studentCourse(course, lessons, progress) {
+export async function studentCourse(course, lessons, progress) {
   const done = new Set(progress.filter((p) => p.completed).map((p) => p.content_id))
   return {
     ...pick(course, COURSE),
-    lessons: lessons.map(({ content, ...lesson }) => ({
+    lessons: await withFileLinks(lessons.map(({ content, ...lesson }) => ({
       ...pick(lesson, LESSON),
       completed_items: content.filter((item) => done.has(item.id)).length,
-      content: content.map((item) => ({ ...withFileLinks(pick(item, ITEM)), completed: done.has(item.id) ? 1 : 0 }))
-    }))
+      content: content.map((item) => ({ ...pick(item, ITEM), completed: done.has(item.id) ? 1 : 0 }))
+    })))
   }
 }

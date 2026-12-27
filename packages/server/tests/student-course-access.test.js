@@ -17,6 +17,7 @@ vi.stubEnv('UPLOADS_DIR', uploads)
 afterAll(() => { vi.unstubAllEnvs(); rmSync(uploads, { recursive: true }) })
 const { default: courses } = await import('../src/routes/courses.js')
 const { default: lessonContent } = await import('../src/routes/lesson-content.js')
+const { recordUnknownFiles } = await import('../src/files/stored-files.js')
 
 let raw
 beforeEach(async () => {
@@ -25,6 +26,7 @@ beforeEach(async () => {
   raw = holder.db.db = new Database(':memory:')
   raw.pragma('foreign_keys = ON')
   await runMigrations(holder.db)
+  await recordUnknownFiles()
   raw.exec(`
     INSERT INTO students (id, name, created_at, updated_at) VALUES ('s1', 'Mai', '', ''), ('s2', 'An', '', '');
     INSERT INTO courses (id, title, description, created_at, updated_at) VALUES ('mine', 'Forks', 'About forks', '', ''), ('other', 'Pins', NULL, '', '');

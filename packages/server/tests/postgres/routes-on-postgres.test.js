@@ -105,6 +105,18 @@ describe('the app on an empty Postgres', () => {
     for (const page of ['', '/categories', '/stats']) await ok('admin', 'GET', `/api/themes${page}`)
   })
 
+  it('keeps an uploaded lesson file and opens it for a signed link', async () => {
+    const form = new FormData()
+    form.append('file', new File(['%PDF-1'], 'plan.pdf', { type: 'application/pdf' }))
+    const { file_path: address } = (await ok('admin', 'POST', '/api/content/upload', form)).data
+    const course = (await ok('admin', 'POST', '/api/courses', { title: 'Files' })).data.id
+    const lesson = (await ok('admin', 'POST', `/api/courses/${course}/lessons`, { title: 'One' })).data.id
+    await ok('admin', 'POST', `/api/lessons/${lesson}/content`, { content_type: 'pdf', title: 'Plan', file_path: address })
+    const link = (await ok('admin', 'GET', `/api/courses/${course}/preview`)).data.lessons[0].content[0].file_path
+    expect(link).toContain('?key=')
+    expect((await ok('admin', 'GET', link)).text).toBe('%PDF-1')
+  })
+
   it('runs an exercise from creation to grade', async () => {
     id.exercise = (await ok('admin', 'POST', '/api/exercises', { puzzleIds: ['customOne', 'customTwo'], name: 'Week 1' })).data.id
     const { assigned, errors } = (await ok('admin', 'POST', `/api/exercises/${id.exercise}/assign`, { studentIds: [id.student] })).data
