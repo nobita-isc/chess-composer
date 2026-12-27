@@ -27,10 +27,6 @@ The owner of the Railway project, signed in with `railway login`.
 
 All steps run from the project folder. `npm run railway` lists the commands; they are in `scripts/railway.sh`.
 
-### Before the address is shared with students
-
-Open point that matters on a public address: issue [#8](https://github.com/nobita-isc/chess-composer/issues/8).
-
 ### First setup
 
 1. Connect the folder to the Railway project `chess-composer`, environment `production`. When it asks for a service, skip it (Esc).
