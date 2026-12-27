@@ -37,6 +37,7 @@ case "$*" in
     exec node -e 'require("net").createServer().listen(+process.argv[1], "127.0.0.1")' "$5" ;;
   run*) echo "source=$SQLITE_PATH" >> "${log}"; exit \${COPY:-0} ;;
 esac`)
+  command('docker', 'exit ${DOCKER:-0}')
   command('npm', `echo "npm $*" >> "${log}"; exit \${TESTS:-0}`)
   command('npx', `echo "npx $*" >> "${log}"; exit \${LOCK_FILE:-0}`)
   git('init', '-q', '-b', 'main')
@@ -62,6 +63,7 @@ describe('deploy', () => {
 
   it.each([
     ['a lock file the image cannot use', { LOCK_FILE: '1' }, ''],
+    ['no Docker', { DOCKER: '1' }, ''],
     ['tests that fail', { TESTS: '1' }, ''],
     ['a comparison that fails', { PLAN: '1' }, ''],
     ['a setup that differs and no answer', { PLAN: '2' }, ''],

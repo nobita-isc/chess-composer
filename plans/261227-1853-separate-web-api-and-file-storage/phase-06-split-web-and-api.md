@@ -1,7 +1,7 @@
 ---
 phase: 06
 title: "Split web and api"
-status: pending
+status: in-progress
 size: M
 human_effort: 1.5-3h
 dependencies: [05]
@@ -47,7 +47,7 @@ Covers R2, R10, R11, R12, R13.
 | Watch patterns | client, `docker/web.Dockerfile`, `docker/Caddyfile`, package files, `.dockerignore` | server, `docker/api.Dockerfile`, package files, `.dockerignore` |
 | Volume, domain | domain only | none |
 
-`api` needs no `ADMIN_PASSWORD` while an admin with an own password exists. Should the start ask for it (`auth/first-admin.js`), set it with `npm run railway -- admin-password` and add `ADMIN_PASSWORD: preserve()` to `api`, or the next `apply` removes it.
+`api` needs no `ADMIN_PASSWORD` while an admin with an own password exists. Should the start ask for it (`auth/first-admin.js`), set it with `npm run railway -- admin-password`; `ADMIN_PASSWORD: preserve()` keeps it.
 
 ## Changes
 Pull request A (the running app stays as it is):
@@ -59,6 +59,7 @@ Pull request A (the running app stays as it is):
 Pull request B (the switch):
 - `.railway/railway.ts` (modify): `web` gets image, port, health check and watch patterns of the table plus its two variables; the volume mount leaves. **The old variables stay for now**, so that going back needs nothing else. `uploads` stays declared, unmounted
 - `docs/conventions/deployment/production.md`, `docs/system-architecture.md`, `docs/codebase-summary.md` (modify)
+- `scripts/railway.sh` (modify): `copy-uploads` goes away, no service has both the volume and the server any more
 
 Pull request C (at least 72 hours after B):
 - `.railway/railway.ts` (modify): the old variables leave `web`
@@ -66,7 +67,7 @@ Pull request C (at least 72 hours after B):
 Merging B or C deploys nothing by itself: `.railway/` and `docs/` are in no watch pattern. `apply` is the switch.
 
 ## Implementation Steps
-- [ ] 1. Images, Caddyfile and tests on this computer.
+- [x] 1. Images, Caddyfile and tests on this computer.
 - [ ] 2. (P) Merge A. `plan`: 1 to add (`api`), 0 to destroy. `apply`. The source of `api` has `checkSuites: true` ("Wait for CI"). It must have no public domain.
 - [ ] 3. (P) From the `web` container, `wget -qO- http://api.railway.internal:3001/health` answers ok, and the log of `api` shows the right number of puzzles.
 - [ ] 4. (P) Last use of the volume: make a backup of `uploads` by hand, then download it with `railway volume files` to a place the user names. Compare count and bytes with phase 05, and check that `files-backup` is complete. After step 7 no service can read the volume, and its schedule stops. The download holds personal data: it is deleted in phase 07.
@@ -88,6 +89,6 @@ Merging B or C deploys nothing by itself: `.railway/` and `docs/` are in no watc
 ## Risk Assessment
 - Rollback (R11), in this order: "Rollback" on the last `web` deployment before B (image, settings and variables; Railway offers it for 72 hours on the Hobby plan), then merge the revert of B, then `apply`. Without `apply` the live settings still point to Caddy, and the next client merge switches again. People sign in again.
 - After 72 hours: merge the revert of B and `apply`; that takes minutes. After C the old variables must be set again first.
-- The old image then runs without the volume, on the bucket. `npm run test:e2e:images` starts it that way once.
+- The old image then runs without the volume, on the bucket. Tried on 2026-12-27 with the root `Dockerfile`: page, sign-in and upload work.
 - During the switch old and new version answer for a few seconds; both use the same database and bucket.
 - Private addresses do not exist while an image is made: that step must not call the API.

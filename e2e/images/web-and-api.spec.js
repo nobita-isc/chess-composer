@@ -1,6 +1,6 @@
 /** What the front end answers itself, what it passes on, and that a new api takes over without an error. */
 import { expect, test } from '@playwright/test'
-import { ADMIN_PASSWORD, BASE, releaseNewPage, startApi, stopApi } from './containers.js'
+import { ADMIN_PASSWORD, BASE, logOf, releaseNewPage, startApi, startBrokenApi, stopApi } from './containers.js'
 
 const get = (path, options) => fetch(`${BASE}${path}`, { redirect: 'manual', ...options })
 const login = (username, password, headers) => fetch(`${BASE}/api/auth/login`, {
@@ -88,12 +88,16 @@ test('a browser that has the app cached gets the next version', async ({ page })
 test('a new api takes over without an error', async () => {
   const statuses = []
   let asking = true
-  const asks = (async () => {
+  const keepAsking = async (ask, expected) => {
     while (asking) {
-      statuses.push(await get('/health').then((r) => r.status, (error) => error.message))
+      statuses.push(await ask().then((r) => (r.status === expected ? 'ok' : r.status), (error) => error.message))
       await new Promise((resolve) => setTimeout(resolve, 50))
     }
-  })()
+  }
+  const refresh = () => get('/api/auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+  const usual = (await refresh()).status
+  expect(usual).toBeLessThan(500)
+  const asks = Promise.all([keepAsking(() => get('/health'), 200), keepAsking(() => get('/health'), 200), keepAsking(refresh, usual)])
   await startApi('api-2')
   stopApi('api-1')
   await new Promise((resolve) => setTimeout(resolve, 1000))
@@ -103,5 +107,15 @@ test('a new api takes over without an error', async () => {
   asking = false
   await asks
   expect(statuses.length).toBeGreaterThan(20)
-  expect(statuses.filter((status) => status !== 200)).toEqual([])
+  expect(statuses.filter((status) => status !== 'ok')).toEqual([])
+})
+
+test('a request that breaks the api is sent once, and the log holds no keys', async () => {
+  stopApi('api-3') // the last one of the test before
+  await startBrokenApi()
+  const response = await get('/api/exercises/1/pdf?token=secret-token&key=secret-key&page=2')
+  expect(response.status).toBe(502)
+  expect(logOf('broken').match(/^request$/gm)).toHaveLength(1)
+  expect(logOf('web')).toContain('page=2')
+  expect(logOf('web')).not.toMatch(/secret-(token|key)/)
 })

@@ -104,6 +104,7 @@ deploy() {
     SERVICES=("$1")
   fi
   need_current_main
+  docker info >/dev/null 2>&1 || fail "The tests need Docker, and it does not run."
 
   railway config plan --detailed-exit-code || code=$?
   [ "$code" = 0 ] || [ "$code" = 2 ] || fail "Railway could not compare the setup."

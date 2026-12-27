@@ -13,7 +13,7 @@ export const BASE = `http://127.0.0.1:${PORT}`
 export const ADMIN_PASSWORD = `Admin-${secret}`
 
 export const docker = (...args) => execFileSync('docker', args, { cwd: ROOT, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
-const start = (name, options, image, ...command) => docker('run', '-d', '--name', `${RUN}-${name}`, '--network', RUN, ...options, image, ...command)
+const start = (name, options, image, ...command) => docker('run', '-d', '--label', `chess-images=${RUN}`, '--name', `${RUN}-${name}`, '--network', RUN, ...options, image, ...command)
 const env = (values) => Object.entries(values).flatMap(([name, value]) => ['-e', `${name}=${value}`])
 
 async function until(what, works) {
@@ -36,10 +36,17 @@ export async function startApi(name) {
 /** Changes the page the way a new version does: other content, and another revision in the service worker's list. */
 export const releaseNewPage = (title) => docker('exec', `${RUN}-web`, 'sh', '-c',
   `sed -i 's#<title>.*</title>#<title>${title}</title>#' /srv/index.html && sed -i 's#url:"index.html",revision:"[^"]*"#url:"index.html",revision:"next"#' /srv/sw.js && grep -q 'revision:"next"' /srv/sw.js`)
+/** In place of the api: ends every connection without an answer, and writes a line for each request. */
+export async function startBrokenApi() {
+  start('broken', ['--network-alias', 'api'], `${RUN}-api`, 'node', '-e',
+    "require('http').createServer((q) => { console.log('request'); q.socket.destroy() }).listen(3001, () => console.log('ready'))")
+  await until('the broken api', () => logOf('broken').includes('ready'))
+}
+export const logOf = (name) => execFileSync('sh', ['-c', 'docker logs "$1" 2>&1', 'sh', `${RUN}-${name}`], { encoding: 'utf-8' })
 export const stopApi = (name) => docker('stop', `${RUN}-${name}`)
 
 function removeAll() {
-  const ours = docker('ps', '-aq', '--filter', `network=${RUN}`).split('\n').filter(Boolean)
+  const ours = docker('ps', '-aq', '--filter', `label=chess-images=${RUN}`).split('\n').filter(Boolean)
   if (ours.length > 0) docker('rm', '-fv', ...ours)
   succeeds('network', 'rm', RUN)
   succeeds('rmi', '-f', `${RUN}-api`, `${RUN}-web`)
@@ -60,7 +67,7 @@ async function startAll() {
   docker('build', '-q', '-f', 'docker/api.Dockerfile', '-t', `${RUN}-api`, '.')
   docker('build', '-q', '-f', 'docker/web.Dockerfile', '-t', `${RUN}-web`, '.')
   docker('network', 'create', RUN)
-  start('db', ['--network-alias', 'db', ...env({ POSTGRES_PASSWORD: secret })], 'postgres:16')
+  start('db', ['--network-alias', 'db', ...env({ POSTGRES_PASSWORD: secret })], 'postgres:18') // as on Railway
   start('s3', ['--network-alias', 's3', ...env({ AWS_ACCESS_KEY_ID: 'check', AWS_SECRET_ACCESS_KEY: secret })], S3_IMAGE, 'server', '-s3', '-dir=/data', '-volume.max=500', '-master.volumeSizeLimitMB=64')
   await until('Postgres', () => succeeds('exec', `${RUN}-db`, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres'))
   const makeBucket = `import('minio').then(async ({ Client }) => { const c = new Client({ endPoint: 's3', port: 8333, useSSL: false, region: 'us-east-1', accessKey: 'check', secretKey: '${secret}' }); if (!await c.bucketExists('files')) await c.makeBucket('files'); await c.putObject('files', 'ready', 'x') })`

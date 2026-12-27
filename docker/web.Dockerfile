@@ -12,3 +12,5 @@ RUN npm run build
 FROM caddy:2-alpine
 COPY --from=build /app/packages/client/dist /srv
 COPY docker/Caddyfile /etc/caddy/Caddyfile
+# Without the address every page would open and nothing would work.
+CMD ["sh", "-c", ": \"${API_UPSTREAM:?is missing: host:port of the api}\" && exec caddy run --config /etc/caddy/Caddyfile"]

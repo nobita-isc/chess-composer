@@ -53,6 +53,7 @@ export default defineRailway(() => {
       ...storage,
       ...draining,
       JWT_SECRET: { generator: "${{secret(64)}}", isSealed: true },
+      ADMIN_PASSWORD: preserve(), // set by hand, never in this file; needed only for a new database
     },
   });
 

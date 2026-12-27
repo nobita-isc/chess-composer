@@ -3,6 +3,15 @@
 {
 	admin off
 	auto_https off
+	# Addresses can hold a sign-in token (token) or the key of a file (key).
+	log {
+		format filter {
+			request>uri query {
+				replace token ***
+				replace key ***
+			}
+		}
+	}
 }
 
 :{$PORT:8080} {
@@ -14,9 +23,13 @@
 		# X-Real-IP comes from Railway and passes unchanged: the api counts sign-in attempts by it.
 		# The api sets its own security headers and body limits.
 		reverse_proxy {$API_UPSTREAM} {
-			# While a new api takes over, try again instead of answering with an error.
+			# While a new api takes over, wait for it instead of answering with an error.
 			lb_try_duration 10s
 			lb_try_interval 250ms
+			# But never send a request again that has reached it: that could be the one that stops it.
+			lb_retry_match {
+				method NONE
+			}
 		}
 	}
 

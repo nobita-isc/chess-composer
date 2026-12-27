@@ -72,7 +72,7 @@ Model: `sjp-one` (`docker/Caddyfile`, `docker/web.Dockerfile`, `.railway/railway
 | 03 | [Uploads straight to the store](phase-03-uploads-straight-to-the-store.md) | 2 | completed | M | 02 |
 | 04 | [Backup of the files](phase-04-backup-of-the-files.md) | 2 | completed | S | 02 |
 | 05 | [Move production files](phase-05-move-production-files.md) | 2 | in-progress | M | 03, 04 |
-| 06 | [Split web and api](phase-06-split-web-and-api.md) | 3 | pending | M | 05 |
+| 06 | [Split web and api](phase-06-split-web-and-api.md) | 3 | in-progress | M | 05 |
 | 07 | [Remove the volume and old paths](phase-07-remove-the-volume.md) | 2, 3 | pending | S | 06 |
 
 Code phases change nothing for users until a variable or `apply` switches it. **Steps marked (P) touch production**: each needs the user's explicit word at that moment and follows `.claude/rules/deployment.md`.
