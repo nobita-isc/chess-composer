@@ -34,7 +34,7 @@ export async function startApi(name) {
   await until(name, () => succeeds('exec', `${RUN}-${name}`, 'wget', '-qO-', 'http://127.0.0.1:3001/health'))
 }
 /** Changes the page the way a new version does: other content, and another revision in the service worker's list. */
-export const releaseNewPage = (title) => docker('exec', `${RUN}-web`, 'sh', '-c',
+export const releaseNewPage = (title) => docker('exec', '-u', 'root', `${RUN}-web`, 'sh', '-c',
   `sed -i 's#<title>.*</title>#<title>${title}</title>#' /srv/index.html && sed -i 's#url:"index.html",revision:"[^"]*"#url:"index.html",revision:"next"#' /srv/sw.js && grep -q 'revision:"next"' /srv/sw.js`)
 /** In place of the api: ends every connection without an answer, and writes a line for each request. */
 export async function startBrokenApi() {
@@ -73,6 +73,6 @@ async function startAll() {
   const makeBucket = `import('minio').then(async ({ Client }) => { const c = new Client({ endPoint: 's3', port: 8333, useSSL: false, region: 'us-east-1', accessKey: 'check', secretKey: '${secret}' }); if (!await c.bucketExists('files')) await c.makeBucket('files'); await c.putObject('files', 'ready', 'x') })`
   await until('the S3 server', () => succeeds('run', '--rm', '--network', RUN, `${RUN}-api`, 'node', '-e', makeBucket))
   await startApi('api-1')
-  start('web', ['-p', `127.0.0.1:${PORT}:8080`, ...env({ PORT: 8080, API_UPSTREAM: 'api:3001' })], `${RUN}-web`)
+  start('web', ['--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '-p', `127.0.0.1:${PORT}:8080`, ...env({ PORT: 8080, API_UPSTREAM: 'api:3001' })], `${RUN}-web`)
   await until('the front end', () => fetch(`${BASE}/health`).then((r) => r.ok, () => false))
 }

@@ -10,7 +10,10 @@ COPY packages/client packages/client
 RUN npm run build
 
 FROM caddy:2-alpine
+# The right to use ports below 1024 is not needed, and can keep an ordinary user from starting it.
+RUN setcap -r /usr/bin/caddy
 COPY --from=build /app/packages/client/dist /srv
 COPY docker/Caddyfile /etc/caddy/Caddyfile
+USER nobody
 # Without the address every page would open and nothing would work.
 CMD ["sh", "-c", ": \"${API_UPSTREAM:?is missing: host:port of the api}\" && exec caddy run --config /etc/caddy/Caddyfile"]
