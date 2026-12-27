@@ -85,6 +85,15 @@ Phase 1 is a pull request of its own, live and checked before phase 2 is merged:
 - Why: two tabs and the offline queue send whole lists, and an old list would open settled puzzles again
 - Review later: no
 
+### Reloading after a wrong move
+- Chosen: closing or reloading the page is leaving the puzzle; the browser remembers it and settles it as wrong when the exercise opens again
+- Alternatives: a reload is free
+- Why: otherwise a reload gives any number of new tries for the full point
+- Limits: another browser does not know of the wrong move; a reset by the teacher between the reload and the next opening does not clear it
+- Review later: yes
+
+Code review: 6 findings, all fixed; the choice of the current exercise has no unit test of its own.
+
 ## Risk verdict
 
 CAUTION. The type of one column changes in production. ALTER COLUMN TYPE keeps the whole numbers exactly and the table is small; the previous server version reads and writes the new type too. It refuses help '2', so going back means `web` first, then `api`.
