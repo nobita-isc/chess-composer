@@ -7,6 +7,8 @@ import { Client } from 'minio'
 import { checkedKey, contentTypeOf, FOLDERS, splitKey } from './file-keys.js'
 
 const NOT_FOUND = new Set(['NotFound', 'NoSuchKey'])
+/** Of a large file: one part must arrive well within the time a silent connection is kept. */
+const PART_BYTES = 16 * 1024 * 1024
 /** The browser asks us again this long before its link to the bucket ends. */
 const SPARE_SECONDS = 60
 
@@ -28,6 +30,7 @@ export function bucketStore({ endpoint, region = 'auto', bucket, accessKey, secr
     const useSSL = url.protocol === 'https:'
     client = new Client({
       endPoint: url.hostname, port: Number(url.port) || (useSSL ? 443 : 80), useSSL, region, accessKey, secretKey,
+      partSize: PART_BYTES,
       transport: endingRequests(useSSL ? https : http, idleMs)
     })
     return client
@@ -38,7 +41,15 @@ export function bucketStore({ endpoint, region = 'auto', bucket, accessKey, secr
 
     /** @param {Buffer|Readable} body @param {{ size?: number }} [opts] - size: needed for a stream */
     async put(key, body, { size = body.length } = {}) {
-      await s3().putObject(bucket, checkedKey(key), body, size, { 'Content-Type': contentTypeOf(key) })
+      const save = () => s3().putObject(bucket, checkedKey(key), body, size, { 'Content-Type': contentTypeOf(key) })
+      if (Buffer.isBuffer(body)) return void await save()
+      // The client does not notice when the stream of a large file breaks, and would wait forever.
+      const broken = new Promise((_, reject) => { body.once('error', reject) })
+      try {
+        await Promise.race([save(), broken])
+      } finally {
+        body.destroy()
+      }
     },
 
     async stat(key) {

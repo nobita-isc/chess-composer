@@ -45,9 +45,9 @@ export async function markFileDeleted(key) {
   )
 }
 
-/** For a file nothing refers to. */
+/** For a file nothing refers to. The mark stays, so that a copy made in the meantime goes too. */
 export async function discardFile(key) {
-  await database.run('DELETE FROM stored_files WHERE key = ?', [key])
+  await markFileDeleted(key)
   await fileStore.remove(key)
 }
 

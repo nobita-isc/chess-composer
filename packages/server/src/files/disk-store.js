@@ -78,6 +78,19 @@ export function diskStore(root) {
       return found
     },
 
+    /** @returns {Promise<string[]>} what lies in the folder and is no uploaded file by its name; the app cannot open it */
+    async strangers() {
+      const found = []
+      for (const folder of ['', 'videos', 'courses']) {
+        const entries = await fs.promises.readdir(path.join(root, folder), { withFileTypes: true }).catch(() => [])
+        for (const entry of entries) {
+          if (entry.name.startsWith('.') || (!folder && ['videos', 'courses', 'incoming', 'lost+found'].includes(entry.name))) continue
+          if (!entry.isFile() || !splitKey(`${folder || 'answers'}/${entry.name}`)) found.push(path.posix.join(folder, entry.name))
+        }
+      }
+      return found
+    },
+
     /** Answers a request with the file. */
     respond(c, key, { seconds, headers = {} } = {}) {
       const { folder, name } = splitKey(key) ?? {}

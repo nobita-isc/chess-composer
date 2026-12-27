@@ -1,7 +1,8 @@
 /** Files that are deleted, lost, backed up or moved, with real buckets. */
-import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import path from 'path'
+import { Readable } from 'stream'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useMemoryDatabase } from '../memory-database.js'
 import { textOf } from '../store-cases.js'
@@ -45,12 +46,22 @@ describe('a file comes back', () => {
     await store.put('courses/1_a.pdf', Buffer.from('%PDF'))
     await row('courses/1_a.pdf')
     await row('courses/2_deleted.pdf', new Date().toISOString())
-    expect(await backUpFiles({ store, backup })).toEqual({ copied: 1, removed: 0, problems: [] })
+    expect(await backUpFiles({ store, backup })).toMatchObject({ copied: 1, removed: 0, problems: [] })
     await store.remove('courses/1_a.pdf')
     expect((await backUpFiles({ store, backup })).problems).toEqual(['courses/1_a.pdf is missing'])
     expect(await lostFiles({ store, backup })).toEqual(['courses/1_a.pdf'])
     expect(await restoreFile('courses/1_a.pdf', { store, backup, apply: true })).toEqual(['copy it back'])
     expect(await textOf(await store.read('courses/1_a.pdf'))).toBe('%PDF')
+  })
+
+  it('from its copy when it is damaged, but only when told to', async () => {
+    await store.put('courses/1_a.pdf', Buffer.from('%PDX'))
+    await backup.put('courses/1_a.pdf', Buffer.from('%PDF'))
+    await row('courses/1_a.pdf')
+    await expect(restoreFile('courses/1_a.pdf', { store, backup, apply: true })).rejects.toThrow('differ')
+    expect(await restoreFile('courses/1_a.pdf', { store, backup, apply: true, fromBackup: true })).toEqual(['copy it back'])
+    expect(await textOf(await store.read('courses/1_a.pdf'))).toBe('%PDF')
+    await expect(restoreFile('incoming/1_a.mp4', { store, backup, apply: true })).rejects.toThrow('not the name of an uploaded file')
   })
 
   it('or says that no copy is left', async () => {
@@ -69,12 +80,12 @@ describe('moving the files', () => {
   })
 
   it('copies every file once, and again what was cut off or changed', async () => {
-    const all = { copied: 0, same: 3, left: 0, bytes: 12, failed: [] }
+    const all = { copied: 0, same: 3, left: 0, bytes: 12, replaced: [], failed: [], missing: [] }
     expect(await copyUploads({ from: folder, to: store })).toEqual({ ...all, copied: 3, same: 0 })
     expect(await copyUploads({ from: folder, to: store })).toEqual(all)
     await store.put(KEY, Buffer.from('fi'))
     await store.put('courses/1_a.pdf', Buffer.from('%PDX'))
-    expect(await copyUploads({ from: folder, to: store })).toEqual({ ...all, copied: 2, same: 1 })
+    expect(await copyUploads({ from: folder, to: store })).toEqual({ ...all, copied: 2, same: 1, replaced: [KEY, 'courses/1_a.pdf'] })
     expect(await textOf(await store.read('courses/1_a.pdf'))).toBe('%PDF')
   })
 
@@ -83,6 +94,27 @@ describe('moving the files', () => {
     await store.put('videos/2_new.mp4', Buffer.from('new'))
     expect(await copyUploads({ from: store, to: folder })).toMatchObject({ copied: 1, same: 3, failed: [] })
     expect(await textOf(await folder.read('videos/2_new.mp4'))).toBe('new')
+  })
+
+  it('does not replace a file of the folder on the way back', async () => {
+    await store.put(KEY, Buffer.from('FILM'))
+    expect((await copyUploads({ from: store, to: folder })).failed).toEqual([`${KEY}: The folder has another file of this name; it was not replaced`])
+    expect(await textOf(await folder.read(KEY))).toBe('film')
+  })
+
+  it('fails when files are not seen: an empty place, a strange name, a known file that is gone', async () => {
+    expect((await copyUploads({ from: diskStore(path.join(dir, 'none')), to: store })).failed).toEqual(['No file was found. Is it the right place?'])
+    writeFileSync(path.join(dir, 'bai tap (1).pdf'), 'x')
+    mkdirSync(path.join(dir, 'courses/sub'))
+    await row('videos/2_gone.mp4')
+    expect((await copyUploads({ from: folder, to: store })).failed).toEqual([
+      'bai tap (1).pdf: not a name of an uploaded file, not copied', 'courses/sub: not a name of an uploaded file, not copied', 'videos/2_gone.mp4: known, but not there'
+    ])
+  })
+
+  it('names files that the database needs and nobody has', async () => {
+    await holder.db.run("INSERT INTO videos (id, title, file_path, created_at, updated_at) VALUES ('v', 'Old', '/uploads/videos/0_old.mp4', 'now', 'now')")
+    expect(await copyUploads({ from: folder, to: store })).toMatchObject({ failed: [], missing: ['videos/0_old.mp4'] })
   })
 
   it('leaves out what was deleted more than 30 days ago', async () => {
@@ -97,5 +129,21 @@ describe('moving the files', () => {
     expect(await copyUploads({ from: folder, to: store })).toMatchObject({ copied: 2, failed: [`${KEY}: The copy is not the same as the file`] })
     writeFileSync(path.join(dir, '.hidden'), 'x')
     expect((await folder.list()).length).toBe(3)
+  })
+})
+
+describe('a large file, sent in parts', () => {
+  const size = 40 * 1024 * 1024
+  it('arrives whole', async () => {
+    const body = Buffer.alloc(size, 'x')
+    await store.put(KEY, Readable.from([body.subarray(0, size / 2), body.subarray(size / 2)]), { size })
+    expect(await backUpFiles({ store, backup })).toMatchObject({ copied: 1, problems: [] })
+    expect(await backup.stat(KEY)).toEqual({ size })
+  })
+
+  it('ends in an error when its source breaks off, and leaves nothing', async () => {
+    const cut = Readable.from((async function* () { yield Buffer.alloc(size / 2); throw new Error('aborted') })())
+    await expect(store.put(KEY, cut, { size })).rejects.toThrow('aborted')
+    expect(await store.stat(KEY)).toBeNull()
   })
 })

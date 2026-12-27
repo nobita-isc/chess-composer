@@ -13,6 +13,9 @@ export async function checksum(store, key) {
 export async function copyFile(from, to, { key, size }) {
   await to.put(key, await from.read(key), { size })
   const [source, copy] = await Promise.all([checksum(from, key), checksum(to, key)])
-  if (source !== copy) throw new Error('The copy is not the same as the file')
+  if (source !== copy) {
+    await to.remove(key) // or the next look at name and size would take it for a good one
+    throw new Error('The copy is not the same as the file')
+  }
   return source
 }

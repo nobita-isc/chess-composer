@@ -7,7 +7,7 @@ import { useMemoryDatabase } from './memory-database.js'
 
 const holder = vi.hoisted(() => ({ db: null }))
 vi.mock('../src/database/SqliteDatabase.js', () => ({ database: new Proxy({}, { get: (_t, key) => (typeof holder.db[key] === 'function' ? holder.db[key].bind(holder.db) : holder.db[key]) }) }))
-const { backUpFiles, planBackup, startDailyBackup } = await import('../src/files/backup-files.js')
+const { backUpFiles, backupStore, planBackup, startDailyBackup } = await import('../src/files/backup-files.js')
 const { diskStore } = await import('../src/files/disk-store.js')
 const { fileStore } = await import('../src/files/file-store.js')
 
@@ -64,9 +64,39 @@ describe('the round', () => {
     await backup.put('videos/old.mp4', Buffer.from('old'))
     await row('videos/new.mp4')
     await row('videos/old.mp4', daysAgo(31))
-    expect(await round()).toEqual({ copied: 1, removed: 1, problems: [] })
+    expect(await round()).toEqual({ files: 2, copies: 1, copied: 1, removed: 1, problems: [] })
     expect([await keys(store), await keys(backup)]).toEqual([['videos/new.mp4'], ['videos/new.mp4']])
-    expect(await round()).toEqual({ copied: 0, removed: 0, problems: [] })
+    expect(await round()).toEqual({ files: 1, copies: 1, copied: 0, removed: 0, problems: [] })
+  })
+
+  it('does not remove a file that is brought back while others are copied', async () => {
+    for (const name of ['new', 'old']) await store.put(`videos/${name}.mp4`, Buffer.from(name))
+    await row('videos/old.mp4', daysAgo(31))
+    const put = backup.put
+    vi.spyOn(backup, 'put').mockImplementation(async (...args) => {
+      await holder.db.run('UPDATE stored_files SET deleted_at = NULL')
+      return put(...args)
+    })
+    expect(await round()).toMatchObject({ copied: 1, removed: 0, problems: [] })
+    expect(await store.stat('videos/old.mp4')).not.toBeNull()
+  })
+
+  it('does not keep a bad copy, and tries again the next time', async () => {
+    await store.put('videos/a.mp4', Buffer.from('good'))
+    const put = backup.put
+    vi.spyOn(backup, 'put').mockImplementationOnce((key) => put(key, Buffer.from('evil')))
+    expect((await round()).problems).toEqual(['videos/a.mp4: The copy is not the same as the file'])
+    expect(await round()).toMatchObject({ copied: 1, problems: [] })
+  })
+
+  it('is not stopped for good by one file that never ends', async () => {
+    await store.put('videos/a.mp4', Buffer.from('a'))
+    vi.spyOn(backup, 'put').mockImplementation(() => new Promise(() => {}))
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const result = round()
+    while (backup.put.mock.calls.length === 0) await new Promise((resolve) => setImmediate(resolve))
+    await vi.advanceTimersByTimeAsync(15 * 60_000)
+    expect((await result).problems).toEqual(['videos/a.mp4: It took too long'])
   })
 
   it('goes on after a file that fails, and stops when the server stops', async () => {
@@ -74,7 +104,15 @@ describe('the round', () => {
     const put = backup.put
     vi.spyOn(backup, 'put').mockImplementation((key, ...rest) => (key === 'videos/a.mp4' ? Promise.reject(new Error('full')) : put(key, ...rest)))
     let asked = 0
-    expect(await round({ stopped: () => { asked += 1; return asked > 2 } })).toEqual({ copied: 1, removed: 0, problems: ['videos/a.mp4: full'] })
+    expect(await round({ stopped: () => { asked += 1; return asked > 2 } })).toMatchObject({ copied: 1, removed: 0, problems: ['videos/a.mp4: full'] })
+  })
+
+  it('takes one bucket named twice for no backup', () => {
+    for (const prefix of ['S3_', 'S3_BACKUP_']) for (const [name, value] of Object.entries({ ENDPOINT: 'https://b.example', BUCKET: 'one', ACCESS_KEY: 'a', SECRET_KEY: 's' })) vi.stubEnv(prefix + name, value)
+    expect(backupStore()).toBeNull()
+    vi.stubEnv('S3_BACKUP_BUCKET', 'two')
+    expect(backupStore()?.kind).toBe('bucket')
+    vi.unstubAllEnvs()
   })
 
   it('comes ten minutes after the start, then daily, until it is ended', async () => {

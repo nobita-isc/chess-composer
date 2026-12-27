@@ -60,15 +60,15 @@ All steps run from the project folder. `npm run railway` lists the commands; the
    npm run railway -- admin-password
    ```
 
-5. Deploy, then copy the uploaded files.
+5. Deploy. Uploaded files come from a backup or from the bucket: between the volume and the bucket they are copied inside the running app.
 
    ```bash
    npm run railway -- deploy
-   npm run railway -- copy-uploads
+   npm run railway -- copy-uploads --to bucket
+   npm run railway -- copy-uploads --to disk     # before going back to the volume
    ```
 
-   Then restart the app, which finds the new files when it starts: `railway restart --service web`.
-   `copy-uploads` can be repeated: it copies what is missing or was cut off.
+   Every copy is proved by its SHA-256. It can be repeated, deletes nothing and must end with "0 failed".
 
 6. Give the app an address, then go through [Verify](#verify). Log in and set new passwords for student accounts that still have the default one; those cannot log in.
 
@@ -154,6 +154,7 @@ Bring files back; without `--yes` the command only says what it would do:
 ```bash
 railway ssh --service web -- node packages/server/src/cli/restore-file.js videos/<name>   # a deleted or lost one
 railway ssh --service web -- node packages/server/src/cli/restore-file.js --missing       # all lost ones
+# "... differ": add --from-backup when the copy is the good one
 ```
 
 A deleted video comes back with its file name as title. Asked to erase somebody's files for good? They stay up to 30 days after they are deleted.

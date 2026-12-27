@@ -25,15 +25,14 @@ beforeEach(() => {
   log = path.join(dir, 'calls')
   mkdirSync(path.join(dir, 'bin'))
   mkdirSync(path.join(project, 'packages/server/uploads/courses'), { recursive: true })
-  for (const file of ['scripts/railway.sh', 'scripts/copy-uploads-to-railway.mjs', 'packages/server/src/config/uploads-dir.js']) cpSync(path.join(ROOT, file), path.join(project, file))
+  for (const file of ['scripts/railway.sh']) cpSync(path.join(ROOT, file), path.join(project, file))
   writeFileSync(path.join(project, 'package.json'), '{"type":"module"}')
   command('railway', `if [ "$1" = status ]; then echo "Project:         renamed"; echo "Project ID:      \${LINKED-980faaad-86a7-43fa-ae9d-0e2a2ba56ebb}"; echo; echo "Environment:     \${LINKED_ENV-production}"; [ -n "\${LINKED-x}" ]; exit; fi
 echo "railway $*" >> "${log}"
 case "$*" in
   *--stdin*) cat > "${dir}/stdin" ;;
   "config plan"*) exit \${PLAN:-0} ;;
-  *" list "*) cat "${dir}/remote.json" ;;
-  *upload*bad*) exit 1 ;;
+  ssh*bad*) exit 1 ;;
   connect*) sleep 300 & echo $! > "${dir}/child"
     exec node -e 'require("net").createServer().listen(+process.argv[1], "127.0.0.1")' "$5" ;;
   run*) echo "source=$SQLITE_PATH" >> "${log}"; exit \${COPY:-0} ;;
@@ -97,15 +96,9 @@ describe('admin-password', () => {
   })
 })
 
-it('copy-uploads copies what is missing or cut off, and reports what failed', () => {
-  const uploads = path.join(project, 'packages/server/uploads')
-  for (const [name, text] of [['a b.pdf', 'new'], ['same.pdf', '12345'], ['.hidden', ''], ['courses/cut.pdf', '12345']]) writeFileSync(path.join(uploads, name), text)
-  writeFileSync(path.join(dir, 'remote.json'), JSON.stringify({ files: [{ name: 'same.pdf', size: 5 }, { name: 'cut.pdf', size: 3 }] }))
-  const first = run(['copy-uploads'])
-  expect(first).toMatchObject({ status: 0, output: expect.stringContaining('2 copied, 1 already there, 0 failed') })
-  expect(first.calls.filter((call) => call.includes(' upload ')).map((call) => call.split(' /').at(-1))).toEqual(['a b.pdf', 'courses/cut.pdf'])
-  writeFileSync(path.join(uploads, 'bad.pdf'), '')
-  expect(run(['copy-uploads'])).toMatchObject({ status: 1, output: expect.stringContaining('1 failed') })
+it('copy-uploads runs inside the app on Railway and passes its result on', () => {
+  expect(run(['copy-uploads', '--to', 'bucket'])).toMatchObject({ status: 0, calls: ['railway ssh --service web -- node packages/server/src/cli/copy-uploads.js --to bucket'] })
+  expect(run(['copy-uploads', '--to', 'bad']).status).toBe(1)
 })
 
 describe('copy-data', () => {
