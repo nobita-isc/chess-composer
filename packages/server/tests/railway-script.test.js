@@ -57,7 +57,7 @@ describe('deploy', () => {
   it('tests, then deploys the app service', () => {
     const { status, calls } = run(['deploy'])
     expect(status).toBe(0)
-    expect(calls).toEqual(['railway config plan --detailed-exit-code', 'npx --yes npm@10 ci --dry-run --ignore-scripts --no-audit --no-fund', 'npm test', 'npm run test:e2e', expect.stringMatching(/^railway up --ci --service web --message [0-9a-f]+ feat: start$/)])
+    expect(calls).toEqual(['railway config plan --detailed-exit-code', 'npx --yes npm@11 ci --dry-run --ignore-scripts --no-audit --no-fund', 'npm test', 'npm run test:e2e', expect.stringMatching(/^railway up --ci --service web --message [0-9a-f]+ feat: start$/)])
   })
 
   it.each([
