@@ -136,7 +136,7 @@ export async function seedLesson(adminToken) {
 
 /**
  * Get content completion status via student API.
- * Returns { completed, puzzle_result } or null if not found.
+ * Returns { completed } or null if not found.
  * @param {string} studentToken - JWT with student_id
  * @param {string} courseId
  * @param {string} contentId
@@ -149,5 +149,5 @@ export async function getContentStatus(studentToken, courseId, contentId) {
   if (!data.success) return null;
   const allContent = (data.data.lessons || []).flatMap(l => l.content || []);
   const item = allContent.find(c => c.id === contentId);
-  return item ? { completed: item.completed, puzzle_result: item.puzzle_result } : null;
+  return item ? { completed: item.completed } : null;
 }

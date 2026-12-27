@@ -1,5 +1,5 @@
 /**
- * courses.js — Admin course management + student course access routes
+ * courses.js — Course management for admins; students use the /my routes of lesson-content.js
  */
 
 import { Hono } from 'hono'
@@ -11,7 +11,7 @@ const courses = new Hono()
 
 // ==================== Admin Routes ====================
 
-courses.get('/', async (c) => {
+courses.get('/', requireRole('admin'), async (c) => {
   try {
     const courseList = await courseRepository.findAllCourses()
     return c.json({ success: true, data: courseList })
@@ -31,7 +31,7 @@ courses.post('/', requireRole('admin'), async (c) => {
   }
 })
 
-courses.get('/:id', async (c) => {
+courses.get('/:id', requireRole('admin'), async (c) => {
   try {
     const course = await courseRepository.findCourseById(c.req.param('id'))
     if (!course) return c.json({ success: false, error: 'Course not found' }, 404)
@@ -65,7 +65,7 @@ courses.delete('/:id', requireRole('admin'), async (c) => {
 
 // ==================== Lessons ====================
 
-courses.get('/:id/lessons', async (c) => {
+courses.get('/:id/lessons', requireRole('admin'), async (c) => {
   try {
     const lessons = await courseRepository.findLessonsByCourse(c.req.param('id'))
     return c.json({ success: true, data: lessons })
