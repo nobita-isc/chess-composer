@@ -4,11 +4,13 @@
  */
 
 import { showAppAlert, showAppConfirm, showAppPrompt } from '../shared/app-dialogs.js'
+import { avatar } from '../shared/avatar.js'
 import { openDialog } from '../shared/dialog.js'
+import { passwordInput, setupPasswordToggles } from '../shared/password-field.js'
 import { showToast } from '../shared/toast.js'
-import { icon } from '../shared/ui-icons.js'
 import { badge, button, emptyState, errorState, escapeHtml, loadingState, pageHead, statCard, table } from '../shared/ui-parts.js'
 import { shortDate } from '../shared/week-format.js'
+import { authManager } from './AuthManager.js'
 
 const COLUMNS = [
   { label: 'Username', width: 26 },
@@ -23,7 +25,7 @@ function userRow(user) {
   return {
     attrs: { 'data-user-id': user.id },
     cells: [
-      `<div class="ct-person"><span class="ct-avatar ct-avatar--${isStudent ? 'student' : 'admin'}" aria-hidden="true">${escapeHtml(user.username.charAt(0).toUpperCase())}</span>${escapeHtml(user.username)}</div>`,
+      `<div class="ct-person">${avatar({ name: user.username, image: user.avatar, className: `ct-avatar--${isStudent ? 'student' : 'admin'}` })}<div>${escapeHtml(user.username)}${user.display_name ? `<div class="ct-table-sub">${escapeHtml(user.display_name)}</div>` : ''}</div></div>`,
       isStudent ? badge('Student', 'student') : badge('Admin', 'admin'),
       user.student_name ? escapeHtml(user.student_name) : '<span class="ct-muted">None</span>',
       escapeHtml(shortDate(user.created_at)),
@@ -94,10 +96,7 @@ function showCreateUserDialog(apiClient, onSuccess) {
 
         <div class="form-group">
           <label for="new-password">Password</label>
-          <div class="ct-password">
-            <input type="password" id="new-password" placeholder="Enter a strong password" autocomplete="new-password" required />
-            <button type="button" data-target="new-password" aria-label="Show password" title="Show password">${icon('eye')}</button>
-          </div>
+          ${passwordInput({ id: 'new-password', placeholder: 'Enter a strong password', autocomplete: 'new-password', required: true })}
           <small>Min 8 characters with uppercase, lowercase, and a number</small>
         </div>
 
@@ -199,6 +198,7 @@ function showCreateUserDialog(apiClient, onSuccess) {
 }
 
 function showEditUserDialog(apiClient, user, students, onSuccess) {
+  const isMe = user.id === authManager.getCurrentUser()?.id
   const { el: dialog, close: closeDialog } = openDialog({
     title: `Edit user: ${user.username}`,
     bodyHtml: `
@@ -208,14 +208,11 @@ function showEditUserDialog(apiClient, user, students, onSuccess) {
           <input type="text" id="edit-username" value="${escapeHtml(user.username)}" autocomplete="off" />
         </div>
 
-        <div class="form-group">
+        ${isMe ? '<div class="ct-note">Change your own password under <a href="#/profile">My profile</a>.</div>' : `<div class="form-group">
           <label for="edit-password">New password</label>
-          <div class="ct-password">
-            <input type="password" id="edit-password" placeholder="Leave empty to keep current" autocomplete="new-password" />
-            <button type="button" data-target="edit-password" aria-label="Show password" title="Show password">${icon('eye')}</button>
-          </div>
-          <small>Leave empty to keep the current password</small>
-        </div>
+          ${passwordInput({ id: 'edit-password', placeholder: 'Leave empty to keep current', autocomplete: 'new-password' })}
+          <small>Leave empty to keep the current password. A new one signs the person out everywhere.</small>
+        </div>`}
 
         <div class="form-group">
           <label for="edit-role">Role</label>
@@ -246,6 +243,7 @@ function showEditUserDialog(apiClient, user, students, onSuccess) {
       </form>`
   });
   dialog.querySelector('#cancel-edit-user').addEventListener('click', closeDialog);
+  dialog.querySelector('a[href="#/profile"]')?.addEventListener('click', closeDialog);
 
   const roleSelect = dialog.querySelector('#edit-role');
   const studentLinkGroup = dialog.querySelector('#edit-student-link-group');
@@ -264,7 +262,7 @@ function showEditUserDialog(apiClient, user, students, onSuccess) {
 
     const data = {};
     const username = dialog.querySelector('#edit-username').value.trim();
-    const password = dialog.querySelector('#edit-password').value;
+    const password = dialog.querySelector('#edit-password')?.value;
     const role = roleSelect.value;
     const studentId = dialog.querySelector('#edit-student-id').value || null;
 
@@ -314,16 +312,4 @@ async function loadStudentsForSelect(apiClient, selectEl) {
   } catch {
     selectEl.innerHTML = '<option value="">Failed to load students</option>';
   }
-}
-
-/** Show and hide buttons of the password fields */
-function setupPasswordToggles(container) {
-  container.querySelectorAll('.ct-password button').forEach((btn) => btn.addEventListener('click', () => {
-    const input = container.querySelector(`#${btn.dataset.target}`)
-    const show = input.type === 'password'
-    input.type = show ? 'text' : 'password'
-    btn.title = show ? 'Hide password' : 'Show password'
-    btn.setAttribute('aria-label', btn.title)
-    btn.innerHTML = icon(show ? 'eyeOff' : 'eye')
-  }))
 }

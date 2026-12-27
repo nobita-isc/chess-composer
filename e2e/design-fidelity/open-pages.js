@@ -52,6 +52,7 @@ export async function openApp(page, { hash = '', role, api = {}, storage = {}, r
   await page.route(/^http:\/\/localhost:\d+\/api\//, (route) => {
     const request = route.request()
     const call = `${request.method()} ${new URL(request.url()).pathname.replace(/^\/api/, '')}`
+    if (call === 'GET /profile' && !(call in api)) { const { username, role: own } = USERS[role]; return route.fulfill({ json: { success: true, data: { username, role: own, display_name: null, avatar: null, student_name: null } } }) }
     if (!(call in api)) { unanswered.push(call); return route.fulfill({ status: 404, json: { success: false, error: `No answer for ${call}` } }) }
     const answer = typeof api[call] === 'function' ? api[call](request) : api[call]
     return route.fulfill({ json: { success: true, data: answer } })

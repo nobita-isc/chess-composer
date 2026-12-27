@@ -21,7 +21,7 @@ export function studentGuard() {
   return authManager.isStudent() ? true : ADMIN_DEFAULT_PATH
 }
 
-export function createAdminRoutes({ renderGenerate, renderExercises, renderReports, renderUsers, renderCourses, renderVideos, renderAnalysis }) {
+export function createAdminRoutes({ renderGenerate, renderExercises, renderReports, renderUsers, renderCourses, renderVideos, renderAnalysis, renderProfile }) {
   const guards = [authGuard, adminGuard]
   return [
     {
@@ -66,11 +66,17 @@ export function createAdminRoutes({ renderGenerate, renderExercises, renderRepor
       name: 'videos',
       render: renderVideos,
       guards
+    },
+    {
+      path: '/profile',
+      name: 'profile',
+      render: renderProfile,
+      guards
     }
   ]
 }
 
-export function createStudentRoutes({ renderMyExercises, renderPerformance, renderCourses, renderAnalysis }) {
+export function createStudentRoutes({ renderMyExercises, renderPerformance, renderCourses, renderAnalysis, renderProfile }) {
   const guards = [authGuard, studentGuard]
   return [
     {
@@ -95,6 +101,12 @@ export function createStudentRoutes({ renderMyExercises, renderPerformance, rend
       path: '/performance',
       name: 'performance',
       render: renderPerformance,
+      guards
+    },
+    {
+      path: '/profile',
+      name: 'profile',
+      render: renderProfile,
       guards
     }
   ]

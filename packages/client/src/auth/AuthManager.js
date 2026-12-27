@@ -7,11 +7,22 @@ import { decodeJwt, isTokenExpired } from './jwt-decode.js';
 
 const ACCESS_TOKEN_KEY = 'chess_access_token';
 const REFRESH_TOKEN_KEY = 'chess_refresh_token';
+const TOKEN_LOCK = 'chess_tokens';
+const ANSWER_LIMIT_MS = 30_000; // other tabs wait for the lock
 
 export class AuthManager {
   constructor(apiBaseUrl = '/api') {
     this.apiBaseUrl = apiBaseUrl;
     this._refreshPromise = null;
+    this._last = Promise.resolve();
+  }
+
+  /** Requests that replace the tokens run one after the other, in all tabs: they share the tokens. */
+  _alone(work) {
+    if (globalThis.navigator?.locks) return navigator.locks.request(TOKEN_LOCK, work);
+    const run = this._last.then(work);
+    this._last = run.catch(() => {});
+    return run;
   }
 
   getAccessToken() {
@@ -91,7 +102,7 @@ export class AuthManager {
       return this._refreshPromise;
     }
 
-    this._refreshPromise = this._doRefresh();
+    this._refreshPromise = this._alone(() => this._doRefresh());
 
     try {
       return await this._refreshPromise;
@@ -112,10 +123,13 @@ export class AuthManager {
       const response = await fetch(`${this.apiBaseUrl}/auth/refresh`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: refreshToken })
+        body: JSON.stringify({ refresh_token: refreshToken }),
+        signal: AbortSignal.timeout(ANSWER_LIMIT_MS)
       });
 
       const data = await response.json();
+      // Signed out, or signed in again, while waiting: this answer is about tokens nobody uses any more.
+      if (this.getRefreshToken() !== refreshToken) return Boolean(this.getRefreshToken());
 
       if (!response.ok || !data.success) {
         this.clearTokens();
@@ -128,6 +142,31 @@ export class AuthManager {
       this.clearTokens();
       return false;
     }
+  }
+
+  /**
+   * Changes the own password. The other sessions end; this browser goes on with new tokens.
+   * @throws {Error} with a message for the person
+   */
+  async changePassword(currentPassword, newPassword) {
+    return this._alone(async () => {
+      if (isTokenExpired(this.getAccessToken()) && !await this._doRefresh()) throw new Error('Your session has ended. Sign in again.');
+      const accessToken = this.getAccessToken();
+      let data;
+      try {
+        const response = await fetch(`${this.apiBaseUrl}/auth/password`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+          body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+          signal: AbortSignal.timeout(ANSWER_LIMIT_MS)
+        });
+        data = await response.json();
+      } catch {
+        throw new Error('No answer from the server. If your current password no longer works, use the new one.');
+      }
+      if (!data.success) throw new Error(data.error || 'Failed to change the password');
+      if (this.getAccessToken() === accessToken) this.setTokens(data.data.access_token, data.data.refresh_token);
+    });
   }
 
   logout() {

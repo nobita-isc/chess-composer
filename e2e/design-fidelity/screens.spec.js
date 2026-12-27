@@ -16,6 +16,7 @@ for (const screen of SCREENS) {
     const height = await designPage.evaluate(() => Math.max(innerHeight, document.documentElement.scrollHeight))
     await Promise.all([designPage, appPage].map((p) => p.setViewportSize({ width: screen.view.width, height })))
     const unanswered = await openApp(appPage, screen)
+    await appPage.addStyleTag({ content: '.ct-phone-me { display: none }' }) // the way to the profile came after the artboards
     const view = { boardAsOne: screen.boardAsOne }
     const { matched, problems } = comparePages(await designPage.evaluate(readPage, view), await appPage.evaluate(readPage, view), { ignore: screen.ignore })
 

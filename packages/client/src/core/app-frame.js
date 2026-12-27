@@ -3,6 +3,8 @@
  * Sidebar for both roles, and the student's phone header and tab bar.
  */
 
+import { loadMyProfile, myProfile, onMyProfile } from '../profile/my-profile.js'
+import { avatar, updateAvatar } from '../shared/avatar.js'
 import { crownMark, icon } from '../shared/ui-icons.js'
 import { button, escapeHtml } from '../shared/ui-parts.js'
 
@@ -23,25 +25,32 @@ export const STUDENT_NAV = [
   { route: 'analysis', path: '/analysis', label: 'Analysis', icon: 'search' }
 ]
 
+const PROFILE = { route: 'profile', path: '/profile' }
+
 const current = (item, active) => (item.route === active ? ' aria-current="page"' : '')
 
+/** The profile may not have loaded yet; the frame then shows the username until it has. */
+const shownName = (username) => myProfile()?.display_name || username || '?'
+const myAvatar = (username) => avatar({ name: shownName(username), image: myProfile()?.avatar, mine: true })
+
 export function sidebarHtml({ items, active, username, roleLabel }) {
-  const name = username || '?'
   return `<div class="ct-sidebar-inner">
     <div class="ct-brand">${crownMark(28)}Chess Trainer</div>
     <nav class="ct-nav" aria-label="Main">${items
       .map((it) => `<button type="button" class="ct-nav-item"${it.id ? ` id="${it.id}"` : ''} data-route="${it.route}"${current(it, active)}>${icon(it.icon, 20)}${it.label}</button>`)
       .join('')}</nav>
     <div class="ct-sidebar-user">
-      <span class="ct-avatar" aria-hidden="true">${escapeHtml(name.charAt(0).toUpperCase())}</span>
-      <div class="ct-sidebar-name">${escapeHtml(name)}<div class="ct-sidebar-role">${escapeHtml(roleLabel)}</div></div>
+      <button type="button" class="ct-me" data-route="profile"${current(PROFILE, active)} title="My profile">
+        ${myAvatar(username)}
+        <span class="ct-sidebar-name"><span data-my-name>${escapeHtml(shownName(username))}</span><span class="ct-sidebar-role">${escapeHtml(roleLabel)}</span></span>
+      </button>
       <button type="button" class="ct-logout" data-logout aria-label="Log out" title="Log out">${icon('logout', 20)}</button>
     </div>
   </div>`
 }
 
-export function phoneHeadHtml(title, subtitle) {
-  return `<header class="ct-phone-head"><div><h1 class="ct-title">${escapeHtml(title)}</h1><div class="ct-subtitle" data-phone-subtitle>${escapeHtml(subtitle)}</div></div>${button('', { icon: 'logout', size: 44, name: 'Log out', kind: 'quiet', attrs: { 'data-logout': true } })}</header>`
+export function phoneHeadHtml(title, subtitle, username, active) {
+  return `<header class="ct-phone-head"><div><h1 class="ct-title">${escapeHtml(title)}</h1><div class="ct-subtitle" data-phone-subtitle>${escapeHtml(subtitle)}</div></div><div class="ct-actions"><button type="button" class="ct-phone-me" data-route="profile"${current(PROFILE, active)} aria-label="My profile">${myAvatar(username)}</button>${button('', { icon: 'logout', size: 44, name: 'Log out', kind: 'quiet', attrs: { 'data-logout': true } })}</div></header>`
 }
 
 export function phoneTabsHtml(items, active) {
@@ -57,10 +66,23 @@ export function setCurrentRoute(rootEl, route) {
   })
 }
 
+/**
+ * Shows the own name and photo inside rootEl as soon as they are known, and again when they change.
+ * @returns {() => void} stops it
+ */
+export function showMyProfile(rootEl, apiClient) {
+  const stop = onMyProfile(({ display_name: name, username, avatar: image }) => {
+    rootEl.querySelectorAll('[data-my-name]').forEach((el) => { el.textContent = name || username })
+    rootEl.querySelectorAll('[data-my-avatar]').forEach((el) => updateAvatar(el, { name: name || username, image }))
+  })
+  loadMyProfile(apiClient).catch(() => {}) // the username stays
+  return stop
+}
+
 /** Wire every nav and log out control inside rootEl. */
 export function bindFrame(rootEl, items, { onNavigate, onLogout }) {
   rootEl.querySelectorAll('[data-route]').forEach((el) => {
-    const item = items.find((it) => it.route === el.dataset.route)
+    const item = [...items, PROFILE].find((it) => it.route === el.dataset.route)
     if (item) el.addEventListener('click', () => onNavigate(item.path))
   })
   rootEl.querySelectorAll('[data-logout]').forEach((el) => el.addEventListener('click', onLogout))

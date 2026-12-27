@@ -78,6 +78,7 @@ chess_composer/
 
 ### Auth Module: `src/auth/` (3 files)
 - **AuthManager.js** - JWT token management, login/logout
+- **profile/** - My profile page; `my-profile.js` loads the own profile once for the page and the app frame, `avatar-image.js` makes the 256 x 256 JPEG
 - **jwt-decode.js** - Parse JWT payload (no external dependency)
 - **LoginView.js** - Login UI, credential handling
 
@@ -257,7 +258,7 @@ Server-side support for game analysis (dumb storage, client does engine work).
 ### Routes Module: `src/routes/` (13 files, ~1,500+ LOC)
 Each route module registers endpoints for a domain.
 
-**auth.js** - POST /api/auth/login, /refresh, /me
+**auth.js** - POST /api/auth/login, /refresh, /me; PUT /api/auth/password
 **puzzles.js** - POST /api/puzzles/generate, POST /custom, GET /stats, PUT /:id/block, PUT /:id/unblock, PUT /:id/fen
 **themes.js** - GET /api/themes/list, /categories, /stats
 **exercises.js** - CRUD weekly exercises, PUT /:id (rename), GET /export (PDF)
@@ -265,6 +266,8 @@ Each route module registers endpoints for a domain.
 **students.js** - CRUD students
 **reports.js** - POST /submit, GET /list, PATCH /dismiss, /stats
 **users.js** - User management (admin only)
+
+**profile.js** - Own display name and photo (`users.display_name`, `users.avatar`: a JPEG of at most 64 KB as data URL)
 **lesson-files.js** - GET /uploads/videos/*, /uploads/courses/*, only with a signed link (`lessons/file-links.js`)
 **lichess.js** - Proxy Lichess API (reference puzzles)
 **courses.js** - CRUD courses, lessons; GET /api/courses, /api/courses/:id, assignments (admin only); DELETE /:id/assignments/:studentId takes a course away from a student and keeps the progress

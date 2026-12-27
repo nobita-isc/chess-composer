@@ -86,6 +86,7 @@ ExercisePanel renders puzzles
 | index.js | Entry point, routing | 211 | ✅ |
 | ApiClient.js | HTTP client (all endpoints) | 534 | ✅ |
 | AuthManager.js | JWT token management | ~80 | ✅ |
+| profile/ | My profile (both roles): photo, display name, password; the name and photo in the app frame | ~230 | ✅ |
 | HashRouter.js | SPA routing (#/generate, etc.) | ~100 | ✅ |
 | ExercisePanel.js | Exercise management: weekly exercises, students, performance (one file per tab) | 60 | ✅ |
 | ExercisePuzzleViewer.js | One puzzle screen for solving, reviewing, grading and trying generated puzzles | ~255 | ✅ |
@@ -243,7 +244,7 @@ Client
 
 | Module | Endpoints | Methods | Status |
 |--------|-----------|---------|--------|
-| auth.js | /api/auth/login, /refresh, /me | POST, GET | ✅ |
+| auth.js | /api/auth/login, /refresh, /me, /password | POST, GET, PUT | ✅ |
 | puzzles.js | /api/puzzles/generate, /custom, /stats, /:id/block, /:id/unblock, /:id/fen | POST, GET, PUT | ✅ |
 | themes.js | /api/themes/list, /categories, /stats | GET | ✅ |
 | exercises.js | /api/exercises/*, /:id (rename), /export | CRUD + PUT, GET | ✅ |
@@ -251,6 +252,7 @@ Client
 | students.js | /api/students/* | CRUD | ✅ |
 | reports.js | /api/reports/submit, /list, /dismiss | POST, GET, PATCH | ✅ |
 | users.js | /api/users/* (admin only) | CRUD | ✅ |
+| profile.js | /api/profile, /api/profile/avatar (own account only) | GET, PUT, DELETE | ✅ |
 | lichess.js | /api/lichess/... | GET (proxy) | ✅ |
 | courses.js | /api/courses/*, /api/courses/:id/lessons, assignments | CRUD + course preview, admin only | ✅ |
 | lesson-content.js | /api/lessons/:id/content, /api/content/*, file upload (100MB), learning materials; /api/my/* for the student's assigned courses | CRUD + POST upload | ✅ |
@@ -436,6 +438,9 @@ await runMigrations()
 3. All requests include: Authorization: Bearer <access_token>
 
 4. On 401: Use refresh token to get new access token
+
+5. A new password gives the account a new `token_version`. Refresh tokens of another version are refused, so other
+   sessions end within 15 minutes, when their access token does. The browser that changed it gets new tokens.
 
 5. Logout: Client clears localStorage
 ```
