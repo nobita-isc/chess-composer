@@ -61,6 +61,9 @@ users.get('/:id', async (c) => {
 users.put('/:id', async (c) => {
   try {
     const data = await c.req.json();
+    if (data.password !== undefined && c.req.param('id') === c.get('user').id) { // this form does not ask for the current one
+      return c.json({ success: false, error: 'Change your own password under My profile' }, 400);
+    }
     const result = await userService.updateUser(c.req.param('id'), data);
 
     if (!result.success) {

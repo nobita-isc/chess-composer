@@ -50,11 +50,11 @@ describe('the first admin', () => {
   let raw, db
   const NEW = 'A-long-new-password-1'
   const admin = () => raw.prepare("SELECT * FROM users WHERE role = 'admin'").get()
-  const add = (password) => raw.prepare("INSERT INTO users VALUES ('a', 'admin', ?, 'admin', NULL, '', '')").run(bcrypt.hashSync(password, 4))
+  const add = (password) => raw.prepare("INSERT INTO users (id, username, password_hash, role, student_id, created_at, updated_at) VALUES ('a', 'admin', ?, 'admin', NULL, '', '')").run(bcrypt.hashSync(password, 4))
   beforeEach(() => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     raw = new Database(':memory:')
-    raw.exec('CREATE TABLE users (id TEXT, username TEXT, password_hash TEXT, role TEXT, student_id TEXT, created_at TEXT, updated_at TEXT)')
+    raw.exec('CREATE TABLE users (id TEXT, username TEXT, password_hash TEXT, role TEXT, student_id TEXT, created_at TEXT, updated_at TEXT, token_version INTEGER DEFAULT 0)')
     db = { query: async (sql, p = []) => raw.prepare(sql).all(...p), queryOne: async (sql, p = []) => raw.prepare(sql).get(...p), run: async (sql, p = []) => raw.prepare(sql).run(...p) }
   })
 
@@ -83,7 +83,7 @@ describe('the first admin', () => {
 
   it('keeps its password when the new one is weak or the name is wrong', async () => {
     add(NEW)
-    raw.prepare("INSERT INTO users VALUES ('s', 'mai', 'hash', 'student', 's1', '', '')").run()
+    raw.prepare("INSERT INTO users (id, username, password_hash, role, student_id, created_at, updated_at) VALUES ('s', 'mai', 'hash', 'student', 's1', '', '')").run()
     const before = raw.prepare('SELECT * FROM users').all()
     for (const password of ['', 'Short-1', 'no-capital-letter-1', PUBLIC_PASSWORD]) await expect(setAdminPassword(db, { password })).rejects.toThrow()
     await expect(setAdminPassword(db, { username: 'mai', password: NEW })).rejects.toThrow('not an admin')
@@ -97,13 +97,13 @@ describe('an installation that lost its last admin', () => {
   let raw, db
   beforeEach(() => {
     raw = new Database(':memory:')
-    raw.exec('CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT UNIQUE, password_hash TEXT, role TEXT, student_id TEXT, created_at TEXT, updated_at TEXT)')
+    raw.exec('CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT UNIQUE, password_hash TEXT, role TEXT, student_id TEXT, created_at TEXT, updated_at TEXT, token_version INTEGER DEFAULT 0)')
     db = { query: async (sql, p = []) => raw.prepare(sql).all(...p), queryOne: async (sql, p = []) => raw.prepare(sql).get(...p), run: async (sql, p = []) => raw.prepare(sql).run(...p) }
   })
   const admins = () => raw.prepare("SELECT username, student_id FROM users WHERE role = 'admin'").all()
 
   it.each(['admin', 'renamed'])('gets "admin" back when the first account is now the student "%s"', async (name) => {
-    raw.prepare("INSERT INTO users VALUES (?, ?, 'hash', 'student', 's1', '', '')").run(FIRST_ADMIN_ID, name)
+    raw.prepare("INSERT INTO users (id, username, password_hash, role, student_id, created_at, updated_at) VALUES (?, ?, 'hash', 'student', 's1', '', '')").run(FIRST_ADMIN_ID, name)
     await setAdminPassword(db, { password: PASSWORD })
     expect(admins()).toEqual([{ username: 'admin', student_id: null }])
   })
