@@ -160,47 +160,6 @@ function createApp(role = 'admin', studentId = null) {
     }
   })
 
-  app.get('/my/courses/:id', (c) => {
-    const user = c.get('user')
-    if (!user?.student_id) return c.json({ success: false, error: 'Student account required' }, 403)
-    try {
-      const course = mockRepo.findCourseById(c.req.param('id'))
-      if (!course) return c.json({ success: false, error: 'Course not found' }, 404)
-      const lessons = mockRepo.findLessonsByCourse(course.id)
-      return c.json({ success: true, data: { ...course, lessons } })
-    } catch (error) {
-      return c.json({ success: false, error: error.message }, 500)
-    }
-  })
-
-  app.put('/my/content/:id/complete', async (c) => {
-    const user = c.get('user')
-    if (!user?.student_id) return c.json({ success: false, error: 'Student account required' }, 403)
-    try {
-      const body = await c.req.json()
-      const content = mockRepo.findContentById(c.req.param('id'))
-      if (!content) return c.json({ success: false, error: 'Content not found' }, 404)
-      const xpReward = content.xp_reward || 10
-      mockRepo.markContentComplete(user.student_id, c.req.param('id'), { puzzle_result: body.puzzle_result || null, xp_earned: xpReward })
-      mockRepo.addXP(user.student_id, xpReward)
-      const newBadges = mockRepo.checkAndAwardBadges(user.student_id, body.course_id || null)
-      return c.json({ success: true, xp_earned: xpReward, new_badges: newBadges })
-    } catch (error) {
-      return c.json({ success: false, error: error.message }, 500)
-    }
-  })
-
-  app.put('/my/content/:id/reset', async (c) => {
-    const user = c.get('user')
-    if (!user?.student_id) return c.json({ success: false, error: 'Student account required' }, 403)
-    try {
-      mockRepo.resetContentProgress(user.student_id, c.req.param('id'))
-      return c.json({ success: true })
-    } catch (error) {
-      return c.json({ success: false, error: error.message }, 500)
-    }
-  })
-
   app.get('/my/gamification', (c) => {
     const user = c.get('user')
     if (!user?.student_id) return c.json({ success: false, error: 'Student account required' }, 403)
@@ -280,11 +239,6 @@ describe('GET /lessons/:id/content', () => {
     const res = await createApp().request('/lessons/empty/content')
     expect(res.status).toBe(200)
     expect((await res.json()).data).toHaveLength(0)
-  })
-
-  it('accessible by any authenticated user (no role guard)', async () => {
-    const res = await createApp('student', 's1').request('/lessons/l1/content')
-    expect(res.status).toBe(200)
   })
 })
 
@@ -459,79 +413,6 @@ describe('GET /my/courses', () => {
     const res = await createApp('student', 's1').request('/my/courses')
     expect(res.status).toBe(200)
     expect((await res.json()).data).toHaveLength(0)
-  })
-})
-
-describe('GET /my/courses/:id', () => {
-  it('200 — returns course with lessons and progress', async () => {
-    mockRepo.findCourseById.mockReturnValueOnce({ id: 'c1', title: 'Italian' })
-    mockRepo.findLessonsByCourse.mockReturnValueOnce([{ id: 'l1', title: 'Lesson 1' }])
-    const res = await createApp('student', 's1').request('/my/courses/c1')
-    expect(res.status).toBe(200)
-    const body = await res.json()
-    expect(body.data.title).toBe('Italian')
-    expect(body.data.lessons).toHaveLength(1)
-  })
-
-  it('404 — course not found', async () => {
-    mockRepo.findCourseById.mockReturnValueOnce(null)
-    const res = await createApp('student', 's1').request('/my/courses/bad')
-    expect(res.status).toBe(404)
-  })
-
-  it('403 — no student_id', async () => {
-    const res = await createApp('admin', null).request('/my/courses/c1')
-    expect(res.status).toBe(403)
-  })
-})
-
-describe('PUT /my/content/:id/complete', () => {
-  it('200 — marks complete, returns XP and badges', async () => {
-    mockRepo.findContentById.mockReturnValueOnce({ id: 'lc1', xp_reward: 20 })
-    mockRepo.checkAndAwardBadges.mockReturnValueOnce(['first-course'])
-    const res = await createApp('student', 's1').request('/my/content/lc1/complete', jsonPut({ course_id: 'c1' }))
-    expect(res.status).toBe(200)
-    const body = await res.json()
-    expect(body.xp_earned).toBe(20)
-    expect(body.new_badges).toContain('first-course')
-    expect(mockRepo.markContentComplete).toHaveBeenCalledWith('s1', 'lc1', expect.objectContaining({ xp_earned: 20 }))
-    expect(mockRepo.addXP).toHaveBeenCalledWith('s1', 20)
-  })
-
-  it('200 — defaults to 10 XP when content has no xp_reward', async () => {
-    mockRepo.findContentById.mockReturnValueOnce({ id: 'lc2', xp_reward: null })
-    const res = await createApp('student', 's1').request('/my/content/lc2/complete', jsonPut({}))
-    expect(res.status).toBe(200)
-    expect((await res.json()).xp_earned).toBe(10)
-  })
-
-  it('404 — content not found', async () => {
-    mockRepo.findContentById.mockReturnValueOnce(null)
-    const res = await createApp('student', 's1').request('/my/content/bad/complete', jsonPut({}))
-    expect(res.status).toBe(404)
-  })
-
-  it('passes puzzle_result through', async () => {
-    await createApp('student', 's1').request('/my/content/lc1/complete', jsonPut({ puzzle_result: '1' }))
-    expect(mockRepo.markContentComplete).toHaveBeenCalledWith('s1', 'lc1', expect.objectContaining({ puzzle_result: '1' }))
-  })
-
-  it('403 — no student_id', async () => {
-    const res = await createApp('admin', null).request('/my/content/lc1/complete', jsonPut({}))
-    expect(res.status).toBe(403)
-  })
-})
-
-describe('PUT /my/content/:id/reset', () => {
-  it('200 — resets progress', async () => {
-    const res = await createApp('student', 's1').request('/my/content/lc1/reset', jsonPut({}))
-    expect(res.status).toBe(200)
-    expect(mockRepo.resetContentProgress).toHaveBeenCalledWith('s1', 'lc1')
-  })
-
-  it('403 — no student_id', async () => {
-    const res = await createApp('admin', null).request('/my/content/lc1/reset', jsonPut({}))
-    expect(res.status).toBe(403)
   })
 })
 

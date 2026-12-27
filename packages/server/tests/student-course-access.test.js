@@ -1,0 +1,113 @@
+/** Which course content a student account gets: only courses assigned to the student, and only the fields the screens read. */
+import Database from 'better-sqlite3'
+import { Hono } from 'hono'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { runMigrations } from '../src/database/migration-runner.js'
+import { SqliteDriver } from '../src/database/drivers/sqlite-driver.js'
+
+const holder = vi.hoisted(() => ({ db: null }))
+vi.mock('../src/database/SqliteDatabase.js', () => ({ database: new Proxy({}, { get: (_t, key) => (typeof holder.db[key] === 'function' ? holder.db[key].bind(holder.db) : holder.db[key]) }) }))
+const { default: courses } = await import('../src/routes/courses.js')
+const { default: lessonContent } = await import('../src/routes/lesson-content.js')
+
+let raw
+beforeEach(async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  holder.db = new SqliteDriver()
+  raw = holder.db.db = new Database(':memory:')
+  raw.pragma('foreign_keys = ON')
+  await runMigrations(holder.db)
+  raw.exec(`
+    INSERT INTO students (id, name, created_at, updated_at) VALUES ('s1', 'Mai', '', ''), ('s2', 'An', '', '');
+    INSERT INTO courses (id, title, description, created_at, updated_at) VALUES ('mine', 'Forks', 'About forks', '', ''), ('other', 'Pins', NULL, '', '');
+    INSERT INTO lessons (id, course_id, title, created_at) VALUES ('l1', 'mine', 'One', ''), ('l2', 'other', 'Two', '');
+    INSERT INTO lesson_content (id, lesson_id, content_type, title, created_at) VALUES ('i1', 'l1', 'puzzle', 'Fork it', ''), ('i2', 'l2', 'puzzle', 'Pin it', '');
+    INSERT INTO course_assignments VALUES ('a1', 'mine', 's1', '2026-01-01'), ('a2', 'other', 's2', '2026-01-01');
+  `)
+})
+
+async function call(user, method, url, body) {
+  const app = new Hono()
+  app.use('*', async (c, next) => { c.set('user', { id: 'u', ...user }); await next() })
+  app.route('/courses', courses)
+  app.route('/', lessonContent)
+  const res = await app.request(url, { method, headers: { 'Content-Type': 'application/json' }, body: method === 'GET' ? undefined : JSON.stringify(body ?? {}) })
+  return { status: res.status, ...(await res.json()) }
+}
+const mai = { role: 'student', student_id: 's1' }
+const admin = { role: 'admin', student_id: null }
+const count = (table) => raw.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n
+
+describe('the teacher routes', () => {
+  it.each(['/courses', '/courses/mine', '/courses/mine/lessons', '/lessons/l1/content', '/courses/mine/preview', '/courses/mine/assignments'])('%s is for admins only', async (url) => {
+    expect((await call(mai, 'GET', url)).status).toBe(403)
+    expect((await call(admin, 'GET', url)).status).toBe(200)
+  })
+})
+
+describe('a student', () => {
+  it('opens an assigned course and no other', async () => {
+    expect((await call(mai, 'GET', '/my/courses')).data.map((c) => c.course_id)).toEqual(['mine'])
+    expect((await call(mai, 'GET', '/my/courses/mine')).status).toBe(200)
+    const other = await call(mai, 'GET', '/my/courses/other')
+    expect(other.status).toBe(403)
+    expect(other.data).toBeUndefined()
+    expect(await call(mai, 'GET', '/my/courses/unknown')).toEqual(other)
+  })
+
+  it('completes and resets items of assigned courses only', async () => {
+    for (const item of ['i2', 'unknown']) {
+      expect((await call(mai, 'PUT', `/my/content/${item}/complete`, { course_id: 'mine' })).status).toBe(403)
+      expect((await call(mai, 'PUT', `/my/content/${item}/reset`)).status).toBe(403)
+    }
+    expect(count('lesson_progress')).toBe(0)
+    expect(count('student_gamification')).toBe(0)
+
+    expect((await call(mai, 'PUT', '/my/content/i1/complete')).status).toBe(200)
+    expect((await call(mai, 'GET', '/my/courses/mine')).data.lessons[0].completed_items).toBe(1)
+    expect((await call(mai, 'PUT', '/my/content/i1/reset')).status).toBe(200)
+    expect(count('lesson_progress')).toBe(0)
+  })
+
+  it('gets the points of the item, 10 when it has none, and keeps the puzzle result', async () => {
+    raw.exec("UPDATE lesson_content SET xp_reward = 25 WHERE id = 'i1'")
+    expect((await call(mai, 'PUT', '/my/content/i1/complete', { puzzle_result: '1' })).xp_earned).toBe(25)
+    expect(raw.prepare('SELECT puzzle_result, xp_earned FROM lesson_progress').get()).toEqual({ puzzle_result: '1', xp_earned: 25 })
+    raw.exec("UPDATE lesson_content SET xp_reward = NULL WHERE id = 'i1'")
+    expect((await call(mai, 'PUT', '/my/content/i1/complete')).xp_earned).toBe(10)
+  })
+
+  it('gets the badge of the course the item belongs to, whatever the request names', async () => {
+    const { new_badges: badges } = await call(mai, 'PUT', '/my/content/i1/complete', { course_id: 'other' })
+    expect(badges).toEqual(expect.arrayContaining(['course-mine', 'first-course']))
+    expect(badges).not.toContain('course-other')
+  })
+
+  it('gets the fields the screens read and no more', async () => {
+    const [card] = (await call(mai, 'GET', '/my/courses')).data
+    expect(Object.keys(card).sort()).toEqual(['completed_items', 'course_id', 'cover_fen', 'lesson_count', 'skill_level', 'title', 'total_items'])
+    const { lessons, ...course } = (await call(mai, 'GET', '/my/courses/mine')).data
+    expect(Object.keys(course).sort()).toEqual(['id', 'title'])
+    const { content, ...lesson } = lessons[0]
+    expect(Object.keys(lesson).sort()).toEqual(['completed_items', 'id', 'title'])
+    expect(Object.keys(content[0]).sort()).toEqual(['completed', 'content_type', 'description', 'file_path', 'id', 'puzzle_challenges', 'puzzle_fen', 'puzzle_hints',
+      'puzzle_instruction', 'puzzle_moves', 'puzzle_video_url', 'quiz_data', 'title', 'video_url', 'xp_reward'])
+  })
+})
+
+it('gets the content of an item as the teacher saved it', async () => {
+  const saved = {
+    content_type: 'puzzle', title: 'All fields', description: '## Notes', xp_reward: 20, video_url: 'https://example.com/v', file_path: '/uploads/courses/a.pdf',
+    quiz_data: '[{"question":"?"}]', puzzle_fen: 'fen', puzzle_moves: 'Qxf7#', puzzle_hints: '[{"move":"Qxf7#","hint":"Look at f7"}]',
+    puzzle_instruction: 'Mate in one', puzzle_video_url: 'https://example.com/p', puzzle_challenges: '[{"title":"One"},{"title":"Two"}]'
+  }
+  const { id } = (await call(admin, 'POST', '/lessons/l1/content', { ...saved, quiz_data: JSON.parse(saved.quiz_data) })).data
+  const item = (await call(mai, 'GET', '/my/courses/mine')).data.lessons[0].content.find((i) => i.id === id)
+  expect(item).toEqual({ id, ...saved, completed: 0 })
+})
+
+it('an account without a student record gets nothing', async () => {
+  for (const nobody of [{ role: 'student', student_id: null }, admin]) for (const [method, url] of [['GET', '/my/courses'], ['GET', '/my/courses/mine'], ['PUT', '/my/content/i1/complete'], ['PUT', '/my/content/i1/reset']]) {
+    expect(await call(nobody, method, url)).toEqual({ status: 403, success: false, error: 'Student account required' }) // the courses page looks for this text
+  }
+})

@@ -181,6 +181,21 @@ export class CourseRepository {
     }
   }
 
+  async isAssigned(courseId, studentId) {
+    return Boolean(await database.queryOne('SELECT id FROM course_assignments WHERE course_id = ? AND student_id = ?', [courseId, studentId]))
+  }
+
+  /** @returns {Promise<object|null>} the item with its course_id, when its course is assigned to the student */
+  async findAssignedContent(contentId, studentId) {
+    return database.queryOne(`
+      SELECT lc.*, l.course_id
+      FROM lesson_content lc
+      JOIN lessons l ON l.id = lc.lesson_id
+      JOIN course_assignments ca ON ca.course_id = l.course_id
+      WHERE lc.id = ? AND ca.student_id = ?
+    `, [contentId, studentId])
+  }
+
   async findAssignmentsByStudent(studentId) {
     return database.query(`
       SELECT ca.*, c.title, c.description, c.thumbnail_url, c.skill_level,

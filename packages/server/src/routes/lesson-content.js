@@ -4,6 +4,7 @@
 
 import { Hono } from 'hono'
 import { courseRepository } from '../lessons/CourseRepository.js'
+import { studentCourse, studentCourseCard } from '../lessons/student-course-view.js'
 import { requireRole } from '../middleware/roleMiddleware.js'
 import fs from 'fs'
 import path from 'path'
@@ -13,6 +14,9 @@ import { emptiedFieldProblem, emptyNumbersAsNull, wholeNumberProblem } from '../
 /** A file of the video library or of a course, as the picker returns it. */
 const LIBRARY_FILE = /^\/uploads\/(videos|courses)\/[\w-][\w.-]*$/
 const WHOLE_NUMBERS = ['order_index', 'file_size', 'duration_min', 'xp_reward']
+
+/** The same answer for courses of others and for unknown ids. */
+const notAssigned = (c) => c.json({ success: false, error: 'This course is not assigned to you' }, 403)
 
 const lessonContent = new Hono()
 
@@ -43,7 +47,7 @@ lessonContent.delete('/lessons/:id', requireRole('admin'), async (c) => {
 
 // ==================== Admin: Content Items ====================
 
-lessonContent.get('/lessons/:id/content', async (c) => {
+lessonContent.get('/lessons/:id/content', requireRole('admin'), async (c) => {
   try {
     const content = await courseRepository.findContentByLesson(c.req.param('id'))
     return c.json({ success: true, data: content })
@@ -154,11 +158,7 @@ lessonContent.get('/my/courses', async (c) => {
     const assignments = await courseRepository.findAssignmentsByStudent(user.student_id)
 
     const coursesWithProgress = await Promise.all(assignments.map(async a => {
-      const progress = await courseRepository.getStudentCourseProgress(user.student_id, a.course_id)
-      const total = progress.length
-      const completed = progress.filter(p => p.completed).length
-      const totalXP = progress.reduce((sum, p) => sum + (p.xp_earned || 0), 0)
-      return { ...a, total_items: total, completed_items: completed, progress_pct: total > 0 ? Math.round((completed / total) * 100) : 0, total_xp: totalXP, cover_fen: progress.find(p => p.puzzle_fen)?.puzzle_fen || null }
+      return studentCourseCard(a, await courseRepository.getStudentCourseProgress(user.student_id, a.course_id))
     }))
 
     return c.json({ success: true, data: coursesWithProgress })
@@ -171,25 +171,14 @@ lessonContent.get('/my/courses/:id', async (c) => {
   try {
     const user = c.get('user')
     if (!user?.student_id) return c.json({ success: false, error: 'Student account required' }, 403)
+    if (!(await courseRepository.isAssigned(c.req.param('id'), user.student_id))) return notAssigned(c)
     const course = await courseRepository.findCourseById(c.req.param('id'))
-    if (!course) return c.json({ success: false, error: 'Course not found' }, 404)
+    if (!course) return notAssigned(c) // deleted a moment ago
 
     const lessons = await courseRepository.findLessonsByCourse(course.id)
     const progress = await courseRepository.getStudentCourseProgress(user.student_id, course.id)
-    const progressMap = new Map(progress.map(p => [p.content_id, p]))
-
-    const lessonsWithProgress = await Promise.all(lessons.map(async lesson => {
-      const content = (await courseRepository.findContentByLesson(lesson.id)).map(item => ({
-        ...item,
-        completed: progressMap.get(item.id)?.completed || 0,
-        puzzle_result: progressMap.get(item.id)?.puzzle_result || null
-      }))
-      const total = content.length
-      const done = content.filter(c => c.completed).length
-      return { ...lesson, content, total_items: total, completed_items: done }
-    }))
-
-    return c.json({ success: true, data: { ...course, lessons: lessonsWithProgress } })
+    const withContent = await Promise.all(lessons.map(async lesson => ({ ...lesson, content: await courseRepository.findContentByLesson(lesson.id) })))
+    return c.json({ success: true, data: studentCourse(course, withContent, progress) })
   } catch (error) {
     return c.json({ success: false, error: error.message }, 500)
   }
@@ -199,11 +188,10 @@ lessonContent.put('/my/content/:id/complete', async (c) => {
   try {
     const user = c.get('user')
     if (!user?.student_id) return c.json({ success: false, error: 'Student account required' }, 403)
-    const body = await c.req.json()
     const contentId = c.req.param('id')
-
-    const content = await courseRepository.findContentById(contentId)
-    if (!content) return c.json({ success: false, error: 'Content not found' }, 404)
+    const content = await courseRepository.findAssignedContent(contentId, user.student_id)
+    if (!content) return notAssigned(c)
+    const body = await c.req.json()
     const xpReward = content.xp_reward || 10
 
     await courseRepository.markContentComplete(user.student_id, contentId, {
@@ -212,7 +200,7 @@ lessonContent.put('/my/content/:id/complete', async (c) => {
     })
 
     await courseRepository.addXP(user.student_id, xpReward)
-    const newBadges = await courseRepository.checkAndAwardBadges(user.student_id, body.course_id || null)
+    const newBadges = await courseRepository.checkAndAwardBadges(user.student_id, content.course_id)
 
     return c.json({ success: true, xp_earned: xpReward, new_badges: newBadges })
   } catch (error) {
@@ -225,6 +213,7 @@ lessonContent.put('/my/content/:id/reset', async (c) => {
     const user = c.get('user')
     if (!user?.student_id) return c.json({ success: false, error: 'Student account required' }, 403)
     const contentId = c.req.param('id')
+    if (!(await courseRepository.findAssignedContent(contentId, user.student_id))) return notAssigned(c)
     await courseRepository.resetContentProgress(user.student_id, contentId)
     return c.json({ success: true })
   } catch (error) {
