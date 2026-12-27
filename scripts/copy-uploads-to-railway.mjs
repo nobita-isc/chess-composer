@@ -38,4 +38,5 @@ for (const folder of FOLDERS) {
   }
 }
 console.log(`From ${UPLOADS_DIR}: ${Object.entries(counts).map(([what, n]) => `${n} ${what}`).join(', ')}.`)
+if (counts.copied > 0) console.log('The app finds new files when it starts. Restart it now: railway restart --service web')
 if (counts.failed > 0) process.exitCode = 1

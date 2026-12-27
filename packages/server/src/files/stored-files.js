@@ -26,10 +26,22 @@ export const recordFile = (key, size) => database.run(
 /** @param {string} key @param {Buffer} body */
 export async function saveFile(key, body) {
   await fileStore.put(key, body)
-  await recordFile(key, body.length)
+  try {
+    await recordFile(key, body.length)
+  } catch (error) { // otherwise the next start would find a file that nobody was told about
+    await fileStore.remove(key).catch(() => {})
+    throw error
+  }
 }
 
-export const markFileDeleted = (key) => database.run('UPDATE stored_files SET deleted_at = ? WHERE key = ? AND deleted_at IS NULL', [now(), key])
+/** Also for a file the table does not know: the next start would add it as one that exists. */
+export async function markFileDeleted(key) {
+  const { size = 0 } = await fileStore.stat(key).catch(() => null) ?? {}
+  await database.run(
+    `INSERT INTO stored_files (key, size, created_at, deleted_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT (key) DO UPDATE SET deleted_at = COALESCE(stored_files.deleted_at, excluded.deleted_at)`, [key, size, now(), now()]
+  )
+}
 
 /** For a file nothing refers to. */
 export async function discardFile(key) {
@@ -37,10 +49,21 @@ export async function discardFile(key) {
   await fileStore.remove(key)
 }
 
-/** Adds the files the table does not know yet. A deleted file stays deleted. @returns {Promise<number>} how many */
+/**
+ * Adds the files the table does not know yet; a deleted file stays deleted.
+ * For a folder, where people remove files by hand, it also forgets those that are gone. It does not mark them as
+ * deleted: when the folder was only missing, they are all there again after the next start.
+ * @returns {Promise<{ added: number, gone: number }>}
+ */
 export async function recordUnknownFiles() {
-  const known = new Set((await database.query('SELECT key FROM stored_files')).map((row) => row.key))
-  const unknown = (await fileStore.list()).filter(({ key }) => !known.has(key))
+  const rows = await database.query('SELECT key, deleted_at FROM stored_files')
+  const files = await fileStore.list()
+  const known = new Set(rows.map((row) => row.key))
+  const unknown = files.filter(({ key }) => !known.has(key))
   for (const { key, size } of unknown) await recordFile(key, size)
-  return unknown.length
+
+  const there = new Set(files.map(({ key }) => key))
+  const gone = fileStore.kind === 'disk' ? rows.filter((row) => !row.deleted_at && !there.has(row.key)) : []
+  for (const { key } of gone) await database.run('DELETE FROM stored_files WHERE key = ?', [key])
+  return { added: unknown.length, gone: gone.length }
 }

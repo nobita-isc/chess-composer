@@ -1,5 +1,7 @@
 /** Uploaded files in a private S3 bucket. Browsers read them through links that end, straight from the bucket. */
 
+import http from 'http'
+import https from 'https'
 import { Readable } from 'stream'
 import { Client } from 'minio'
 import { checkedKey, contentTypeOf, FOLDERS, splitKey } from './file-keys.js'
@@ -8,14 +10,26 @@ const NOT_FOUND = new Set(['NotFound', 'NoSuchKey'])
 /** The browser asks us again this long before its link to the bucket ends. */
 const SPARE_SECONDS = 60
 
-/** @param {{ endpoint: string, region?: string, bucket: string, accessKey: string, secretKey: string }} settings */
-export function bucketStore({ endpoint, region = 'auto', bucket, accessKey, secretKey }) {
+/** The client itself waits forever for a server that does not answer. */
+const endingRequests = (protocol, idleMs) => ({
+  request(options, onResponse) {
+    const request = protocol.request(options, onResponse)
+    request.setTimeout(idleMs, () => request.destroy(new Error('The bucket does not answer')))
+    return request
+  }
+})
+
+/** @param {{ endpoint: string, region?: string, bucket: string, accessKey: string, secretKey: string, idleMs?: number }} settings */
+export function bucketStore({ endpoint, region = 'auto', bucket, accessKey, secretKey, idleMs = 60_000 }) {
   let client
   const s3 = () => { // on first use: the server first checks its settings and names what is missing
     if (client) return client
     const url = new URL(endpoint)
     const useSSL = url.protocol === 'https:'
-    client = new Client({ endPoint: url.hostname, port: Number(url.port) || (useSSL ? 443 : 80), useSSL, region, accessKey, secretKey })
+    client = new Client({
+      endPoint: url.hostname, port: Number(url.port) || (useSSL ? 443 : 80), useSSL, region, accessKey, secretKey,
+      transport: endingRequests(useSSL ? https : http, idleMs)
+    })
     return client
   }
 

@@ -67,6 +67,7 @@ All steps run from the project folder. `npm run railway` lists the commands; the
    npm run railway -- copy-uploads
    ```
 
+   Then restart the app, which finds the new files when it starts: `railway restart --service web`.
    `copy-uploads` can be repeated: it copies what is missing or was cut off.
 
 6. Give the app an address, then go through [Verify](#verify). Log in and set new passwords for student accounts that still have the default one; those cannot log in.

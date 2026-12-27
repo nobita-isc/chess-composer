@@ -67,8 +67,8 @@ Model: `sjp-one` (`docker/Caddyfile`, `docker/web.Dockerfile`, `.railway/railway
 
 | Phase | Title | User's step | Status | Size | Depends on |
 |---|---|---|---|---|---|
-| 01 | [Backups and safe deploys](phase-01-backups-and-safe-deploys.md) | 1 | in-progress | S | - |
-| 02 | [File store in the server](phase-02-file-store-in-the-server.md) | 2 | pending | L | 01 |
+| 01 | [Backups and safe deploys](phase-01-backups-and-safe-deploys.md) | 1 | completed | S | - |
+| 02 | [File store in the server](phase-02-file-store-in-the-server.md) | 2 | in-progress | L | 01 |
 | 03 | [Uploads straight to the store](phase-03-uploads-straight-to-the-store.md) | 2 | pending | M | 02 |
 | 04 | [Backup of the files](phase-04-backup-of-the-files.md) | 2 | pending | S | 02 |
 | 05 | [Move production files](phase-05-move-production-files.md) | 2 | pending | M | 03, 04 |
@@ -107,6 +107,11 @@ Code phases change nothing for users until a variable or `apply` switches it. **
 - Chosen: `minio` 8, one dependency
 - Alternatives: `@aws-sdk/client-s3` with its presigner
 - Why: `sjp-one` already uses it with Railway buckets. The client library is still published; only the server image is gone
+- Review later: no
+### Files that are gone from the folder
+- Chosen: forget their rows at start
+- Alternatives: mark them as deleted
+- Why: with a wrong or missing folder every file would be marked, and removed for good after 30 days; a forgotten file is found again at the next start
 - Review later: no
 ### Backup of the files
 - Chosen: a second bucket with its own keys, copied nightly by the API

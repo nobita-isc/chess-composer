@@ -1,4 +1,6 @@
 /** Uploaded files in a real bucket. */
+import { once } from 'events'
+import { createServer } from 'net'
 import { Hono } from 'hono'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { bucketStore } from '../../src/files/bucket-store.js'
@@ -30,4 +32,12 @@ describe('a bucket', () => {
     await new Promise((resolve) => setTimeout(resolve, 2500))
     expect((await fetch(link)).status).toBe(403)
   })
+})
+
+it('a server that never answers ends in an error', async () => {
+  const silent = createServer(() => {}).listen(0, '127.0.0.1')
+  await once(silent, 'listening')
+  const store = bucketStore({ ...(await newBucket()).settings, endpoint: `http://127.0.0.1:${silent.address().port}`, idleMs: 100 })
+  await expect(store.list()).rejects.toThrow('The bucket does not answer')
+  silent.close()
 })

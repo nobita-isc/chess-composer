@@ -94,9 +94,10 @@ async function initializeServices() {
   await ensureAdmin(database, { production: isProduction(), password: process.env.ADMIN_PASSWORD });
 
   // The app works without this; only links to files the table does not know yet would be missing.
-  await recordUnknownFiles()
-    .then((added) => console.log(`Uploaded files: ${fileStore.kind}, ${added} new in the table`))
+  const recorded = recordUnknownFiles()
+    .then(({ added, gone }) => console.log(`Uploaded files: ${fileStore.kind}, ${added} new in the table, ${gone} gone`))
     .catch((error) => console.error('Could not list the uploaded files:', error.message));
+  if (fileStore.kind === 'disk') await recorded; // a slow bucket must not keep the server from starting
 
   console.log('Initializing report manager...');
   await reportManager.initialize();

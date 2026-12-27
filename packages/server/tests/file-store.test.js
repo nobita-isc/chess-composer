@@ -29,6 +29,9 @@ describe('a folder', () => {
 
 it('a bucket needs its settings, by name', () => {
   expect(fileStoreProblems({})).toEqual([])
+  const complete = { FILE_STORE: 'bucket', S3_BUCKET: 'b', S3_ACCESS_KEY: 'a', S3_SECRET_KEY: 's' }
+  expect(fileStoreProblems({ ...complete, S3_ENDPOINT: 'https://bucket.example' })).toEqual([])
+  expect(fileStoreProblems({ ...complete, S3_ENDPOINT: 'bucket.example' })).toEqual(['S3_ENDPOINT must begin with https://'])
   expect(fileStoreProblems({ FILE_STORE: 'cloud' })).toEqual(['FILE_STORE must be disk or bucket'])
   expect(fileStoreProblems({ FILE_STORE: 'bucket', S3_BUCKET: 'b', S3_SECRET_KEY: 'hidden' }))
     .toEqual(['FILE_STORE=bucket needs S3_ENDPOINT', 'FILE_STORE=bucket needs S3_ACCESS_KEY'])

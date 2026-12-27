@@ -13,7 +13,9 @@ export const bucketSettings = (prefix = 'S3_', env = process.env) =>
 export function fileStoreProblems(env = process.env) {
   if (!['disk', 'bucket', undefined, ''].includes(env.FILE_STORE)) return ['FILE_STORE must be disk or bucket']
   if (env.FILE_STORE !== 'bucket') return []
-  return Object.values(SETTINGS).filter((name) => name !== 'REGION' && !env[`S3_${name}`]).map((name) => `FILE_STORE=bucket needs S3_${name}`)
+  const problems = Object.values(SETTINGS).filter((name) => name !== 'REGION' && !env[`S3_${name}`]).map((name) => `FILE_STORE=bucket needs S3_${name}`)
+  if (env.S3_ENDPOINT && !/^https?:\/\/[^/]/.test(env.S3_ENDPOINT)) problems.push('S3_ENDPOINT must begin with https://')
+  return problems
 }
 
 export const fileStore = process.env.FILE_STORE === 'bucket' ? bucketStore(bucketSettings()) : diskStore(UPLOADS_DIR)

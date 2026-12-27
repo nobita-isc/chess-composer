@@ -11,6 +11,16 @@ export async function newBucket() {
     endPoint: url.hostname, port: Number(url.port), useSSL: url.protocol === 'https:', region: settings.region,
     accessKey: settings.accessKey, secretKey: settings.secretKey
   })
-  await client.makeBucket(settings.bucket, settings.region)
+  for (let attempt = 1; ; attempt += 1) { // a server that has just started answers before it can store anything
+    try {
+      if (!await client.bucketExists(settings.bucket)) await client.makeBucket(settings.bucket, settings.region)
+      await client.putObject(settings.bucket, 'ready', 'x')
+      await client.removeObject(settings.bucket, 'ready')
+      break
+    } catch (error) {
+      if (attempt === 20) throw error
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+    }
+  }
   return { settings, client }
 }

@@ -1,7 +1,7 @@
 ---
 phase: 02
 title: "File store in the server"
-status: pending
+status: in-progress
 size: L
 human_effort: 1-2h
 dependencies: [01]
@@ -42,7 +42,7 @@ Covers R3, R4, R5, R6.
 | `list()` | keys with size under `videos/`, `courses/` and `answers/`; never `incoming/` |
 | `respond(c, key, { headers, seconds, stream })` | disk: today's `sendStoredFile`, ranges included. Bucket: 302 to a presigned link valid for `seconds`, or the bytes when `stream` is set |
 
-The table `stored_files (key PRIMARY KEY, size, created_at, deleted_at)` says which files exist. At start the server lists the store and adds what the table lacks, so existing files need no extra step; it never clears a mark. With the folder store it also marks files that are gone from the disk. Deleting in the app only sets `deleted_at`; phase 04 removes the file after 30 days.
+The table `stored_files (key PRIMARY KEY, size, created_at, deleted_at)` says which files exist. At start the server lists the store and adds what the table lacks, so existing files need no extra step; it never clears a mark. With the folder store it also drops the rows of files that are gone from the disk; it does not mark them as deleted, see Decisions in `plan.md`. Deleting in the app only sets `deleted_at`; phase 04 removes the file after 30 days.
 
 Invariants:
 - Only a file in `stored_files` that is not deleted gets a signed link. An address on another host whose name we do not have stays as written.
@@ -53,7 +53,7 @@ Invariants:
 
 ## Changes
 - `packages/server/src/files/file-store.js`, `disk-store.js`, `bucket-store.js` (create)
-- `packages/server/src/files/stored-files-repository.js` (create): find many keys in one query, add, mark deleted, sync with the store
+- `packages/server/src/files/stored-files.js` (create): find many keys in one query, add, mark deleted, sync with the store
 - `packages/server/src/database/migrations/016_add_stored_files.js` (create): the table, for SQLite and Postgres
 - `packages/server/src/lessons/file-links.js` (modify): signing becomes async. Collect the candidate names (also the one without closing underscores), one query, then replace as today
 - `packages/server/src/lessons/student-course-view.js`, `routes/courses.js`, `routes/lesson-content.js` (modify): await it, with one query per course and not per field
@@ -66,13 +66,13 @@ Invariants:
 - `.env.example` (modify): names of the new variables
 
 ## Implementation Steps
-- [ ] 1. Start the S3 test server from an empty Docker cache and check presigned PUT and GET, ranges and a copy inside the bucket.
-- [ ] 2. Gate, before the rest: write the bucket store and `check-bucket.js`. It uploads a small file and checks: whole and ranged GET (206 and `Content-Range`), content type and disposition set through the link, browser preflight for PUT, a wrong signature refused, an ended link refused. It prints headers that forbid framing and removes its file.
+- [x] 1. Start the S3 test server from an empty Docker cache and check presigned PUT and GET, ranges and a copy inside the bucket.
+- [x] 2. Gate, before the rest: write the bucket store and `check-bucket.js`. It uploads a small file and checks: whole and ranged GET (206 and `Content-Range`), content type and disposition set through the link, browser preflight for PUT, a wrong signature refused, an ended link refused. It prints headers that forbid framing and removes its file.
 - [ ] 3. Pass it against the test server, then merge step 2 together with the bucket in `railway.ts`. (P) `plan` must show only the bucket and the variables; `apply`; run the check inside the `web` container with `railway ssh`.
 - [ ] 4. When ranges, the content type or framing fail on Railway: stop and report. The fallback, streaming everything through the API, changes R5 and is the user's call. When only the preflight fails, use path-style addresses as `sjp-one` does.
-- [ ] 5. Table, repository and sync at start.
-- [ ] 6. Move the routes to the store; `sendStoredFile` stays inside the disk store.
-- [ ] 7. Async signing. The expected results in `file-links.test.js` and `student-course-access.test.js` stay the same. Both put files on disk only today: their setup gets a database and runs the start sync.
+- [x] 5. Table, repository and sync at start.
+- [x] 6. Move the routes to the store; `sendStoredFile` stays inside the disk store.
+- [x] 7. Async signing. The expected results in `file-links.test.js` and `student-course-access.test.js` stay the same. Both put files on disk only today: their setup gets a database and runs the start sync.
 - [ ] 8. Run all suites and merge. Production still uses the folder.
 
 ## Tests
@@ -84,8 +84,8 @@ Invariants:
 
 ## Success Criteria
 - [ ] The check passes on the real bucket.
-- [ ] No route or lesson module imports `fs`.
-- [ ] Local development works without new settings.
+- [x] No route or lesson module imports `fs`.
+- [x] Local development works without new settings.
 
 ## Risk Assessment
 - The lesson PDF is shown in an `<iframe>` and then comes from the bucket's host. The gate looks at the headers, phase 05 looks at it in a browser.

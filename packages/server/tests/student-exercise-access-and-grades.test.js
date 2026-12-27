@@ -111,3 +111,11 @@ describe('a grade', () => {
     expect((await as('student', 's1')('/a1/attempt', 'PUT', ANSWERS)).status).toBe(200)
   })
 })
+
+it('sends an answer PDF itself, never as a link that works without a login', async () => {
+  const { fileStore } = await import('../src/files/file-store.js')
+  const respond = vi.spyOn(fileStore, 'respond')
+  shared.db.prepare("UPDATE student_exercises SET answer_pdf_path = 'answer_a1_1.pdf'").run()
+  await as('student', 's1')('/a1/download')
+  expect(respond).toHaveBeenCalledWith(expect.anything(), 'answers/answer_a1_1.pdf', expect.objectContaining({ stream: true }))
+})

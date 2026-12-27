@@ -125,10 +125,11 @@ videos.put('/:id', async (c) => {
 // DELETE /:id — remove the row; the file is only marked and can come back for a while
 videos.delete('/:id', async (c) => {
   try {
-    const result = await repo.deleteVideo(c.req.param('id'))
-    if (!result) return c.json({ success: false, error: 'Video not found' }, 404)
+    const video = await repo.findVideoById(c.req.param('id'))
+    if (!video) return c.json({ success: false, error: 'Video not found' }, 404)
 
-    await markFileDeleted(`videos/${path.basename(result.file_path)}`)
+    await markFileDeleted(`videos/${path.basename(video.file_path)}`) // first: when it fails, the video is still there to delete again
+    await repo.deleteVideo(video.id)
     return c.json({ success: true })
   } catch (err) {
     return c.json({ success: false, error: err.message }, 500)

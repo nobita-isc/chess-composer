@@ -1,6 +1,6 @@
 /** Uploaded lesson files are sent only for a link the server signed. */
 import Database from 'better-sqlite3'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import path from 'path'
 import { marked } from 'marked'
@@ -144,6 +144,37 @@ describe('which files get a link', () => {
     expect((await get(link)).status).toBe(404)
     await stored.recordUnknownFiles() // a restart does not bring it back
     expect((await get(link)).status).toBe(404)
+  })
+})
+
+describe('the table of stored files', () => {
+  const file = (key) => path.join(root, key)
+  const has = async (key) => (await stored.existingFiles([key])).has(key)
+
+  it('keeps a video deleted that it did not know', async () => {
+    writeFileSync(file('videos/30_x.mp4'), 'late')
+    await stored.markFileDeleted('videos/30_x.mp4')
+    await stored.recordUnknownFiles()
+    expect(await has('videos/30_x.mp4')).toBe(false)
+  })
+
+  it('forgets a file that is gone from the folder, until it is back', async () => {
+    writeFileSync(file('videos/31_x.mp4'), 'a')
+    expect((await stored.recordUnknownFiles()).added).toBe(1)
+    rmSync(file('videos/31_x.mp4'))
+    expect(await stored.recordUnknownFiles()).toEqual({ added: 0, gone: 1 })
+    expect(await has('videos/31_x.mp4')).toBe(false)
+    writeFileSync(file('videos/31_x.mp4'), 'a')
+    await stored.recordUnknownFiles()
+    expect(await has('videos/31_x.mp4')).toBe(true)
+  })
+
+  it('keeps no file that it could not record', async () => {
+    const { run } = holder.db
+    holder.db.run = async () => { throw new Error('database gone') }
+    await expect(stored.saveFile('videos/32_x.mp4', Buffer.from('a'))).rejects.toThrow('database gone')
+    holder.db.run = run
+    expect(existsSync(file('videos/32_x.mp4'))).toBe(false)
   })
 })
 

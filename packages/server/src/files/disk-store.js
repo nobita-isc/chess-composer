@@ -46,7 +46,10 @@ export function diskStore(root) {
     async list() {
       const found = []
       for (const folder of FOLDERS) {
-        const entries = await fs.promises.readdir(dirOf(folder), { withFileTypes: true }).catch(() => [])
+        const entries = await fs.promises.readdir(dirOf(folder), { withFileTypes: true }).catch((error) => {
+          if (error.code === 'ENOENT') return []
+          throw error // a folder that cannot be read is not an empty one
+        })
         for (const entry of entries) {
           const key = `${folder}/${entry.name}`
           if (entry.isFile() && splitKey(key)) found.push({ key, size: (await fs.promises.stat(fileOf(key))).size })
