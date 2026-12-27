@@ -4,7 +4,7 @@ import { openExercisePuzzleViewer } from '../exercises/ExercisePuzzleViewer.js'
 import { addToSyncQueue, clearSyncQueueItem, getSyncQueue } from '../shared/offline-storage.js'
 import { flushSyncQueue, holdUrl } from '../shared/sync-manager.js'
 import { showToast } from '../shared/toast.js'
-import { createSolveProgress, isLocked, nextUnsolved } from './solve-progress.js'
+import { createSolveProgress, isLocked, nextOpen, withAnswers } from './solve-progress.js'
 
 /** The last save of the exercise that was open before; the next one must not start from older results. */
 let closing = Promise.resolve()
@@ -19,6 +19,8 @@ async function waitingSaves(url) {
 }
 
 const drop = async (items) => { for (const item of items) await clearSyncQueueItem(item.id) }
+
+const refused = (error) => [400, 404].includes(error?.status)
 
 /**
  * @param {object} apiClient
@@ -38,32 +40,38 @@ export async function openStudentExercise(apiClient, assignment, { backLabel = '
 
   const url = `${apiClient.baseUrl}/student-exercises/${row.id}/attempt`
   const waiting = await waitingSaves(url)
-  const newest = waiting.at(-1)?.body
   const closed = isLocked(row)
-  if (newest && closed) {
+  if (waiting.length && closed) {
     await drop(waiting)
     showToast('This exercise is closed. Answers that were not sent in time are not counted.', 'error')
   }
-  const current = newest && !closed ? { ...row, puzzle_results: newest.puzzleResults, puzzle_hints: newest.puzzleHints } : row
+  const count = exercise.puzzles.length
+  const current = closed ? row : waiting.reduce((shown, { body }) => withAnswers(shown, body, count), row)
 
   // While the exercise is open only this screen sends its results, so an older one can never land last.
   const release = holdUrl(url)
   let warned = false
+  let queued = null // what this visit has put in the queue; every new failure holds at least the same answers
   const progress = createSolveProgress({
     assignment: current,
-    count: exercise.puzzles.length,
-    save: async (id, score, puzzleResults, puzzleHints) => {
-      const older = await waitingSaves(url)
+    count,
+    save: async (id, answers) => {
+      const send = ({ puzzleResults, puzzleHints }) => apiClient.saveStudentAttempt(id, puzzleResults, puzzleHints)
       try {
-        await apiClient.saveStudentAttempt(id, score, puzzleResults, puzzleHints)
+        // Older answers first, and each leaves the device only when the server has taken or refused it.
+        for (const item of await waitingSaves(url)) {
+          await send(item.body).catch((error) => { if (!refused(error)) throw error })
+          await clearSyncQueueItem(item.id)
+        }
+        return await send(answers)
       } catch (error) {
         // Kept on the device at once: the tab may close before the connection is back.
-        await addToSyncQueue({ url, method: 'PUT', body: { score, puzzleResults, puzzleHints } })
-          .then(() => drop(older))
-          .catch(() => showToast('Your last answers could not be saved', 'error'))
+        await addToSyncQueue({ url, method: 'PUT', body: answers }).then(async (added) => {
+          if (queued !== null) await clearSyncQueueItem(queued)
+          queued = added
+        }).catch(() => showToast('Your last answers could not be saved', 'error'))
         throw error
       }
-      await drop(older).catch(() => {})
     },
     onState: (state) => {
       if (state === 'failed' && !warned) showToast('Your progress is not saved yet. Keep going, we will try again.', 'error')
@@ -77,12 +85,12 @@ export async function openStudentExercise(apiClient, assignment, { backLabel = '
   openExercisePuzzleViewer({ ...exercise, name: row.exercise_name || exercise.name, week_start: row.week_start }, {
     progress,
     backLabel,
-    startIndex: progress.locked ? 0 : Math.max(0, nextUnsolved(progress.results)),
+    startIndex: progress.locked ? 0 : Math.max(0, nextOpen(progress.results)),
     onClose: () => {
       window.removeEventListener('online', retry)
       closing = progress.retry().finally(release)
       return closing.then(() => {
-        if (progress.unsaved()) flushSyncQueue() // shows what is unsaved and keeps trying
+        flushSyncQueue() // sends what still waits, or shows it and keeps trying
         onClose?.()
       })
     }

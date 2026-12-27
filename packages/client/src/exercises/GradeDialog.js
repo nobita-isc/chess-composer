@@ -44,8 +44,9 @@ export function showGradeDialog(apiClient, assignment) {
           <div class="form-group">
             <label for="score">Score (0 - ${assignment.total_puzzles})</label>
             <input type="number" id="score" min="0" max="${assignment.total_puzzles}"
-              value="${assignment.score !== null ? assignment.score : ''}"
-              placeholder="Enter number of correct answers">
+              step="0.25"
+              value="${assignment.score ?? ''}"
+              placeholder="Points, in steps of 0.25">
           </div>
 
           <div class="form-group">
@@ -107,7 +108,7 @@ export function showGradeDialog(apiClient, assignment) {
       e.preventDefault();
 
       const scoreInput = dialog.querySelector('#score');
-      const score = parseInt(scoreInput.value, 10);
+      const score = parseFloat(scoreInput.value);
       const notes = dialog.querySelector('#notes').value.trim();
 
       const errorEl = dialog.querySelector('#form-error');
@@ -120,6 +121,11 @@ export function showGradeDialog(apiClient, assignment) {
 
       if (score < 0 || score > assignment.total_puzzles) {
         errorEl.textContent = `Score must be between 0 and ${assignment.total_puzzles}`;
+        return;
+      }
+
+      if (!Number.isInteger(score * 4)) {
+        errorEl.textContent = 'Use steps of 0.25';
         return;
       }
 

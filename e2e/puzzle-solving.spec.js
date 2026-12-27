@@ -148,10 +148,12 @@ test('solving all moves shows solved banner and hides hint', async ({ page }) =>
 // ── Spec 7: Hint button → hint status banner ───────────────────────────────────
 
 test('hint button shows hint status and disables itself', async ({ page }) => {
-  await openExerciseViewer(page, simpleExercise.studentToken, simpleExercise.exerciseId);
+  const fresh = await seedExercise(getAdminToken(), { puzzleIds: [PUZZLE_IDS.SIMPLE], name: 'Hint' });
+  await openExerciseViewer(page, fresh.studentToken, fresh.exerciseId);
   await page.waitForTimeout(OPPONENT_DELAY);
   await waitForBoardReady(page);
   await page.locator('[data-action="hint"]').click();
+  await page.locator('[data-action="confirm"]').click(); // it costs points
   await expect(page.locator('#epv-status.pv-status-hint')).toBeVisible({ timeout: 3000 });
   await expect(page.locator('[data-action="hint"]')).toBeDisabled();
 });
@@ -159,10 +161,12 @@ test('hint button shows hint status and disables itself', async ({ page }) => {
 // ── Spec 8: Solution button → solution status ──────────────────────────────────
 
 test('solution button reveals answer and disables itself', async ({ page }) => {
-  await openExerciseViewer(page, simpleExercise.studentToken, simpleExercise.exerciseId);
+  const fresh = await seedExercise(getAdminToken(), { puzzleIds: [PUZZLE_IDS.SIMPLE], name: 'Solution' });
+  await openExerciseViewer(page, fresh.studentToken, fresh.exerciseId);
   await page.waitForTimeout(OPPONENT_DELAY);
   await waitForBoardReady(page);
   await page.locator('[data-action="solution"]').click();
+  await page.locator('[data-action="confirm"]').click();
   await expect(page.locator('#epv-status.pv-status-solution')).toBeVisible({ timeout: 3000 });
   await expect(page.locator('[data-action="solution"]')).toBeDisabled();
 });

@@ -494,22 +494,20 @@ export class ApiClient {
     return response.data;
   }
 
+  /** The points so far become the grade. */
+  async finalizeExerciseScore(studentExerciseId) {
+    return (await this.put(`/student-exercises/${studentExerciseId}/finalize`)).data;
+  }
+
   /**
-   * Save a student's puzzle attempt (temporary score, not final grade)
-   * @param {string} studentExerciseId - Student exercise ID
-   * @param {number} score - Number of correct answers
-   * @param {string} puzzleResults - Comma-separated results (1=correct, 0=wrong)
+   * Save what a student did; the server works out the score.
+   * @param {string} studentExerciseId
+   * @param {string} puzzleResults - per puzzle 1 solved, 0 wrong, empty unchanged, comma separated
+   * @param {string} puzzleHints - per puzzle 1 hint, 2 solution opened
+   * @returns {Promise<object>} the row as it is stored now
    */
-  async saveStudentAttempt(studentExerciseId, score, puzzleResults = null, puzzleHints = null) {
-    const body = { score };
-    if (puzzleResults !== null) {
-      body.puzzleResults = puzzleResults;
-    }
-    if (puzzleHints !== null) {
-      body.puzzleHints = puzzleHints;
-    }
-    const response = await this.put(`/student-exercises/${studentExerciseId}/attempt`, body);
-    return response.data;
+  async saveStudentAttempt(studentExerciseId, puzzleResults, puzzleHints) {
+    return (await this.put(`/student-exercises/${studentExerciseId}/attempt`, { puzzleResults, puzzleHints })).data;
   }
 
   /**

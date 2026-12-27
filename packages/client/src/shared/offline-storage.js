@@ -45,17 +45,18 @@ function openDB() {
 /**
  * Add a failed API request to the sync queue.
  * @param {object} request - { url, method, body }
+ * @returns {Promise<number>} its key in the queue
  */
 export async function addToSyncQueue(request) {
   const db = await openDB()
   return new Promise((resolve, reject) => {
     const tx = db.transaction(SYNC_QUEUE_STORE, 'readwrite')
-    tx.objectStore(SYNC_QUEUE_STORE).add({
+    const added = tx.objectStore(SYNC_QUEUE_STORE).add({
       ...request,
       timestamp: Date.now(),
       retryCount: 0
     })
-    tx.oncomplete = () => resolve()
+    tx.oncomplete = () => resolve(added.result)
     tx.onerror = () => reject(tx.error)
   })
 }

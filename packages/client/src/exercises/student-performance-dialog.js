@@ -2,6 +2,7 @@
 
 import { openDialog } from '../shared/dialog.js'
 import { emptyState, errorState, escapeHtml, loadingState, statCard, table } from '../shared/ui-parts.js'
+import { scoreText } from '../student/puzzle-points.js'
 import { shortDate } from '../shared/week-format.js'
 
 const COLUMNS = [
@@ -20,7 +21,7 @@ export async function showStudentPerformance(apiClient, studentId, { openDialogs
     dialog.body.innerHTML = `
       <div class="ct-grid" style="--min: 140px; --gap: 12px">
         ${statCard('Exercises', p.total_exercises, 'Graded')}
-        ${statCard('Average score', p.average_score == null ? 'None' : `${p.average_score}%`, `${p.total_puzzles_solved} of ${p.total_puzzles} correct`)}
+        ${statCard('Average score', p.average_score == null ? 'None' : `${p.average_score}%`, scoreText(p.total_puzzles_solved, p.total_puzzles))}
         ${statCard('Puzzle rating', p.avg_rating == null ? 'None' : p.avg_rating, 'Average')}
       </div>
       ${p.history.length

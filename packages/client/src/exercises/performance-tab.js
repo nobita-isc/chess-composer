@@ -10,7 +10,7 @@ const COLUMNS = [
   { label: 'Student', width: 28 },
   { label: 'Level', width: 16 },
   { label: 'Exercises', width: 12, end: true },
-  { label: 'Correct', width: 16, end: true },
+  { label: 'Points', width: 16, end: true },
   { label: 'Average score', width: 14, end: true },
   { label: 'Average rating', width: 14, end: true }
 ]
