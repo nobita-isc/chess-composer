@@ -102,7 +102,7 @@ describe('admin-password', () => {
   it('takes another account name, and says when the server refused', () => {
     const input = 'long enough 1\nlong enough 1\n'
     expect(run(['admin-password', 'teacher'], { input }).calls[0]).toMatch(/ teacher$/)
-    expect(run(['admin-password'], { input, env: { SSH: '1' } })).toMatchObject({ status: 1, output: expect.stringContaining('was not changed') })
+    expect(run(['admin-password'], { input, env: { SSH: '1' } })).toMatchObject({ status: 1, output: expect.stringContaining('Not confirmed') })
   })
 
   it('refuses a name that a shell would read as a command', () => {

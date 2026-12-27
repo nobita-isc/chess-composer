@@ -84,13 +84,13 @@ copy_data() {
 admin_password() {
   local first second username=${1:-admin}
   [[ $username =~ ^[A-Za-z0-9._@-]+$ ]] || fail "This name cannot be used here: $username"
-  IFS= read -rsp "New password for $username (12 characters or more): " first; echo
+  IFS= read -rsp "New password for $username (12 characters or more, with a capital, a small letter and a number): " first; echo
   [ "${#first}" -ge 12 ] || fail "Too short. Nothing was changed."
   IFS= read -rsp "Again: " second; echo
   [ "$first" = "$second" ] || fail "The two are different. Nothing was changed."
   # Through ssh to the running server, never into a variable: those can be read by everybody in the project.
   printf %s "$first" | railway ssh --service api -- node packages/server/src/cli/set-admin-password.js "$username" ||
-    fail "The password was not changed. The service api must run: railway service status --all"
+    fail "Not confirmed. The reason is above; if there is none, check that api runs: railway service status --all"
 }
 
 need_current_main() {

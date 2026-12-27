@@ -92,6 +92,28 @@ describe('the first admin', () => {
   })
 })
 
+describe('an installation that lost its last admin', () => {
+  const PASSWORD = 'A-long-new-password-1'
+  let raw, db
+  beforeEach(() => {
+    raw = new Database(':memory:')
+    raw.exec('CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT UNIQUE, password_hash TEXT, role TEXT, student_id TEXT, created_at TEXT, updated_at TEXT)')
+    db = { query: async (sql, p = []) => raw.prepare(sql).all(...p), queryOne: async (sql, p = []) => raw.prepare(sql).get(...p), run: async (sql, p = []) => raw.prepare(sql).run(...p) }
+  })
+  const admins = () => raw.prepare("SELECT username, student_id FROM users WHERE role = 'admin'").all()
+
+  it.each(['admin', 'renamed'])('gets "admin" back when the first account is now the student "%s"', async (name) => {
+    raw.prepare("INSERT INTO users VALUES (?, ?, 'hash', 'student', 's1', '', '')").run(FIRST_ADMIN_ID, name)
+    await setAdminPassword(db, { password: PASSWORD })
+    expect(admins()).toEqual([{ username: 'admin', student_id: null }])
+  })
+
+  it('makes no account with a mistyped name', async () => {
+    await expect(setAdminPassword(db, { username: 'amdin', password: PASSWORD })).rejects.toThrow('called "admin"')
+    expect(admins()).toEqual([])
+  })
+})
+
 describe('the public default password', () => {
   it('opens no account in production, and still works in development', async () => {
     const user = { id: 's', username: 'mai', role: 'student', student_id: 's1', password_hash: bcrypt.hashSync(PUBLIC_PASSWORD, 4) }
