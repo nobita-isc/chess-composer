@@ -161,11 +161,22 @@ describe('the app on an empty Postgres', () => {
 
     const done = (item) => ok('student', 'PUT', `/api/my/content/${item}/complete`, { puzzle_result: '1', course_id: id.course })
     await Promise.all(items.map(done)) // the first completions arrive together: one gamification row, no error
-    await done(items[0])
+    await Promise.all([done(items[0]), done(items[0])])
     await ok('student', 'GET', '/api/my/courses')
     expect((await ok('student', 'GET', `/api/my/courses/${id.course}`)).data.lessons[0].completed_items).toBe(3)
-    expect((await ok('student', 'GET', '/api/my/gamification')).data.total_xp).toBeGreaterThan(0)
+    expect((await ok('student', 'GET', '/api/my/gamification')).data.total_xp).toBe(40)
     await ok('student', 'PUT', `/api/my/content/${items[0]}/reset`)
+    expect((await ok('student', 'GET', `/api/my/courses/${id.course}`)).data.lessons[0].completed_items).toBe(2)
+    expect((await done(items[0])).json.xp_earned).toBe(0)
+
+    const extra = await add({ xp_reward: 5 })
+    expect((await Promise.all([done(extra), done(extra)])).map((r) => r.json.xp_earned).sort()).toEqual([0, 5])
+    expect((await ok('student', 'GET', '/api/my/gamification')).data.total_xp).toBe(45)
+
+    await ok('admin', 'DELETE', `/api/courses/${id.course}/assignments/${id.student}`)
+    expect((await call('student', 'GET', `/api/my/courses/${id.course}`)).status).toBe(403)
+    await ok('admin', 'POST', `/api/courses/${id.course}/assign`, { studentIds: [id.student] })
+    expect((await ok('student', 'GET', `/api/my/courses/${id.course}`)).data.lessons[0].completed_items).toBe(4)
   })
 
   it('stores videos and course files, and serves parts of them', async () => {

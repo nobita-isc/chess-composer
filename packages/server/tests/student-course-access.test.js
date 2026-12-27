@@ -101,6 +101,16 @@ describe('a student', () => {
     expect((await call(mai, 'GET', '/my/gamification')).data.current_streak).toBe(1) // repeating still counts as activity
   })
 
+  it('still gets the points with a second try when saving them failed', async () => {
+    raw.exec("INSERT INTO student_gamification (student_id) VALUES ('s1')")
+    raw.exec("CREATE TRIGGER no_points BEFORE UPDATE OF total_xp ON student_gamification BEGIN SELECT RAISE(ABORT, 'not now'); END")
+    expect((await call(mai, 'PUT', '/my/content/i1/complete')).status).toBe(500)
+    expect(count('lesson_progress')).toBe(0)
+    raw.exec('DROP TRIGGER no_points')
+    expect((await call(mai, 'PUT', '/my/content/i1/complete')).xp_earned).toBe(10)
+    expect((await call(mai, 'GET', '/my/gamification')).data.total_xp).toBe(10)
+  })
+
   it('gets the badge of the course the item belongs to, whatever the request names', async () => {
     const { new_badges: badges } = await call(mai, 'PUT', '/my/content/i1/complete', { course_id: 'other' })
     expect(badges).toEqual(expect.arrayContaining(['course-mine', 'first-course']))

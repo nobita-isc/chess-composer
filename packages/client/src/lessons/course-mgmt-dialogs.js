@@ -42,7 +42,7 @@ export async function showAssignDialog(apiClient, courseId) {
   const dialog = openDialog({ title: 'Assign course', width: 480, bodyHtml: loadingState('Loading students…') })
   try {
     const [students, assignments] = await Promise.all([apiClient.getStudents(), apiClient.getCourseAssignments(courseId)])
-    const assigned = new Set(assignments.map((a) => a.student_id))
+    let assigned = new Set(assignments.map((a) => a.student_id))
     if (!students.length) {
       dialog.body.innerHTML = emptyState('No students yet', 'Add students under Exercises, Students.')
       return
@@ -66,15 +66,19 @@ export async function showAssignDialog(apiClient, courseId) {
         message: `${students.filter((s) => remove.includes(s.id)).map((s) => s.name).join(', ')} can no longer open this course. Their progress is kept and comes back if you assign it again.`,
         confirmLabel: 'Remove course'
       }))) return
-      saveBtn.disabled = true
+      for (const el of [saveBtn, ...boxes]) el.disabled = true
       try {
         if (add.length) await apiClient.assignCourse(courseId, add)
         await Promise.all(remove.map((id) => apiClient.unassignCourse(courseId, id)))
         showToast('Assignments saved')
         dialog.close()
       } catch (error) {
-        saveBtn.disabled = false // saving again repeats only what is harmless to repeat
         showToast(error.message, 'error')
+        const now = await apiClient.getCourseAssignments(courseId).catch(() => null) // a part may have been saved
+        if (!now) return dialog.close()
+        assigned = new Set(now.map((a) => a.student_id))
+        for (const box of boxes) box.disabled = false
+        update()
       }
     })
   } catch (error) {
