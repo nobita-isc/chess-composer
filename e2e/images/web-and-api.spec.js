@@ -1,6 +1,6 @@
 /** What the front end answers itself, what it passes on, and that a new api takes over without an error. */
 import { expect, test } from '@playwright/test'
-import { ADMIN_PASSWORD, BASE, startApi, stopApi } from './containers.js'
+import { ADMIN_PASSWORD, BASE, releaseNewPage, startApi, stopApi } from './containers.js'
 
 const get = (path, options) => fetch(`${BASE}${path}`, { redirect: 'manual', ...options })
 const login = (username, password, headers) => fetch(`${BASE}/api/auth/login`, {
@@ -71,6 +71,18 @@ test('a lesson file of 100 MB passes whole and opens by a link to the bucket', a
 
   const { url } = await post('/file-uploads', { kind: 'video', name: 'a.mp4', type: 'video/mp4', size: 5 })
   expect(url).toMatch(/^http:\/\/s3:8333\/files\/incoming\//)
+})
+
+test('a browser that has the app cached gets the next version', async ({ page }) => {
+  await page.goto('/')
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  await page.reload()
+  releaseNewPage('Next version')
+  await expect(async () => {
+    const response = await page.reload()
+    expect(response.fromServiceWorker()).toBe(true)
+    await expect(page).toHaveTitle('Next version', { timeout: 1000 })
+  }).toPass({ timeout: 20000 })
 })
 
 test('a new api takes over without an error', async () => {

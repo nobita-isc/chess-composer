@@ -33,6 +33,9 @@ export async function startApi(name) {
   })], `${RUN}-api`)
   await until(name, () => succeeds('exec', `${RUN}-${name}`, 'wget', '-qO-', 'http://127.0.0.1:3001/health'))
 }
+/** Changes the page the way a new version does: other content, and another revision in the service worker's list. */
+export const releaseNewPage = (title) => docker('exec', `${RUN}-web`, 'sh', '-c',
+  `sed -i 's#<title>.*</title>#<title>${title}</title>#' /srv/index.html && sed -i 's#url:"index.html",revision:"[^"]*"#url:"index.html",revision:"next"#' /srv/sw.js && grep -q 'revision:"next"' /srv/sw.js`)
 export const stopApi = (name) => docker('stop', `${RUN}-${name}`)
 
 function removeAll() {
