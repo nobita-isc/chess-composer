@@ -1,8 +1,6 @@
 /**
  * DatabaseGenerator.js (Server Version)
- * Generate puzzles from the SQLite database by theme
- *
- * Port of client-side version to work with better-sqlite3.
+ * Generate puzzles from the database by theme
  */
 
 import { Chess } from 'chess.js';
@@ -25,6 +23,7 @@ export class DatabaseGenerator {
       this.initialized = true;
       return true;
     } catch (error) {
+      console.error(error.message);
       return false;
     }
   }

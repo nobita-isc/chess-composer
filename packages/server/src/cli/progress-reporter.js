@@ -20,9 +20,10 @@ export function report(table, done, total) {
  * @param {string} table
  * @param {number} inserted - rows actually inserted (ON CONFLICT DO NOTHING may reduce this)
  * @param {number} total - total rows in source
+ * @param {number} orphans - rows left out because their parent row is gone
  */
-export function complete(table, inserted, total) {
-  process.stderr.write(`\r  [${table}] done — ${inserted} inserted, ${total} source rows\n`);
+export function complete(table, inserted, total, orphans = 0) {
+  process.stderr.write(`\r  [${table}] done — ${inserted} inserted, ${total} source rows${orphans ? `, ${orphans} left out: their parent row is gone` : ''}\n`);
 }
 
 /**

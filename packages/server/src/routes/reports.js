@@ -3,11 +3,12 @@
  */
 
 import { Hono } from 'hono';
+import { requireRole } from '../middleware/roleMiddleware.js';
 import { reportManager, REPORT_REASONS } from '../reports/PuzzleReportManager.js';
 
 const reports = new Hono();
 
-reports.post('/', async (c) => {
+reports.post('/', requireRole('admin'), async (c) => {
   try {
     const body = await c.req.json();
     const { puzzleId, reason, notes = '' } = body;
@@ -33,10 +34,10 @@ reports.post('/', async (c) => {
   }
 });
 
-reports.get('/', async (c) => {
+reports.get('/', requireRole('admin'), async (c) => {
   try {
-    const page = parseInt(c.req.query('page') || '1');
-    const pageSize = parseInt(c.req.query('pageSize') || '20');
+    const page = parseInt(c.req.query('page'), 10) || 1;
+    const pageSize = parseInt(c.req.query('pageSize'), 10) || 20;
     const includeDismissed = c.req.query('includeDismissed') === 'true';
 
     const result = await reportManager.getReports({ page, pageSize, includeDismissed });
@@ -46,7 +47,7 @@ reports.get('/', async (c) => {
   }
 });
 
-reports.get('/stats', async (c) => {
+reports.get('/stats', requireRole('admin'), async (c) => {
   try {
     const stats = await reportManager.getStats();
     return c.json({ success: true, data: stats });
@@ -55,7 +56,7 @@ reports.get('/stats', async (c) => {
   }
 });
 
-reports.put('/:id/dismiss', async (c) => {
+reports.put('/:id/dismiss', requireRole('admin'), async (c) => {
   try {
     const id = parseInt(c.req.param('id'));
     const result = await reportManager.dismissReport(id);
@@ -70,7 +71,7 @@ reports.put('/:id/dismiss', async (c) => {
   }
 });
 
-reports.delete('/:id', async (c) => {
+reports.delete('/:id', requireRole('admin'), async (c) => {
   try {
     const id = parseInt(c.req.param('id'));
     const result = await reportManager.deleteReport(id);

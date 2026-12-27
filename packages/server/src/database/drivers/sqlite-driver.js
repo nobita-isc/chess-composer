@@ -10,6 +10,7 @@ import Database from 'better-sqlite3';
 
 export class SqliteDriver {
   constructor() {
+    this.name = 'sqlite';
     /** @type {import('better-sqlite3').Database|null} */
     this.db = null;
   }

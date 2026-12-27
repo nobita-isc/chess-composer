@@ -4,6 +4,7 @@
  */
 
 import { database } from '../database/SqliteDatabase.js'
+import { isUniqueViolation } from '../database/unique-violation.js'
 
 function generateId(prefix) {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 8)}`
@@ -152,11 +153,14 @@ export class CourseRepository {
   }
 
   async reorderContent(lessonId, orderedIds) {
-    // Use raw better-sqlite3 prepare for batch update (sqlite path only)
-    const db = database.db
-    if (!db) return { success: false, error: 'DB not ready' }
-    const stmt = db.prepare('UPDATE lesson_content SET order_index = ? WHERE id = ? AND lesson_id = ?')
-    orderedIds.forEach((id, index) => stmt.run(index, id, lessonId))
+    if (orderedIds.length === 0) return { success: true }
+    // One statement, so the order is never half changed.
+    const cases = orderedIds.map(() => 'WHEN ? THEN CAST(? AS INTEGER)').join(' ')
+    await database.run(
+      `UPDATE lesson_content SET order_index = CASE id ${cases} END
+       WHERE lesson_id = ? AND id IN (${orderedIds.map(() => '?').join(', ')})`,
+      [...orderedIds.flatMap((id, index) => [id, index]), lessonId, ...orderedIds]
+    )
     return { success: true }
   }
 
@@ -172,7 +176,7 @@ export class CourseRepository {
       )
       return { success: true }
     } catch (err) {
-      if (err.message?.includes('UNIQUE')) return { success: false, error: 'Already assigned' }
+      if (isUniqueViolation(err)) return { success: false, error: 'Already assigned' }
       throw err
     }
   }
@@ -208,7 +212,7 @@ export class CourseRepository {
         [id, studentId, contentId, data.puzzle_result || null, now, data.xp_earned || 0]
       )
     } catch (err) {
-      if (err.message?.includes('UNIQUE')) {
+      if (isUniqueViolation(err)) {
         await database.run(
           'UPDATE lesson_progress SET completed = 1, completed_at = ?, xp_earned = ? WHERE student_id = ? AND content_id = ?',
           [now, data.xp_earned || 0, studentId, contentId]
@@ -242,7 +246,7 @@ export class CourseRepository {
   async getOrCreateGamification(studentId) {
     let gam = await database.queryOne('SELECT * FROM student_gamification WHERE student_id = ?', [studentId])
     if (!gam) {
-      await database.run('INSERT INTO student_gamification (student_id) VALUES (?)', [studentId])
+      await database.run('INSERT INTO student_gamification (student_id) VALUES (?) ON CONFLICT (student_id) DO NOTHING', [studentId])
       gam = { student_id: studentId, total_xp: 0, current_streak: 0, longest_streak: 0, last_activity_date: null, badges: '[]' }
     }
     return { ...gam, badges: JSON.parse(gam.badges || '[]') }

@@ -1,15 +1,11 @@
 /**
  * Chess Composer Server
- * Hono-based REST API with better-sqlite3 database
+ * Hono-based REST API on Postgres or SQLite; also serves the uploads and the built client
  */
-
-import fs from 'fs'
-import path from 'path'
-import { fileURLToPath } from 'url'
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 
@@ -17,6 +13,12 @@ import { databaseGenerator } from './database/DatabaseGenerator.js';
 import { database } from './database/SqliteDatabase.js';
 import { reportManager } from './reports/PuzzleReportManager.js';
 import { runMigrations } from './database/migration-runner.js';
+import { getDatabaseConfig, redactUrl } from './database/database-config.js';
+import { ensureAdmin } from './auth/first-admin.js';
+import { isProduction, productionProblems } from './config/production-checks.js';
+import { COURSES_DIR, VIDEOS_DIR, createUploadFolders } from './config/uploads-dir.js';
+import { sendStoredFile } from './uploaded-files.js';
+import { serveClient } from './client-files.js';
 
 import { authRequired } from './middleware/authMiddleware.js';
 import auth from './routes/auth.js';
@@ -35,45 +37,57 @@ import gameAnalysesRoute from './routes/game-analyses.js';
 
 const app = new Hono();
 
+const MB = 1024 * 1024;
+/** Largest request body by path; the routes check the exact file size. */
+const BODY_LIMITS = [
+  [/^\/api\/videos\/upload$/, 510 * MB],
+  [/^\/api\/content\/upload$/, 110 * MB],
+  [/.*/, 12 * MB]
+];
+
 // Middleware
-app.use('*', logger());
-app.use('*', cors({
-  origin: ['http://localhost:3000', 'http://localhost:5173'],
-  credentials: true
-}));
+app.use('*', logger((line) => console.log(line.replace(/([?&]token=)[^&\s]+/g, '$1***')))); // downloads carry a token
+app.use('*', async (c, next) => {
+  await next();
+  c.header('X-Content-Type-Options', 'nosniff');
+  c.header('X-Frame-Options', 'SAMEORIGIN'); // PDFs open in a frame of the app
+  c.header('Referrer-Policy', 'strict-origin-when-cross-origin'); // YouTube needs the origin
+  if (isProduction()) c.header('Strict-Transport-Security', 'max-age=31536000');
+});
+if (!isProduction()) { // in production the client comes from this server
+  app.use('*', cors({ origin: ['http://localhost:3000', 'http://localhost:5173'], credentials: true }));
+}
+const limits = BODY_LIMITS.map(([pattern, maxSize]) => [pattern, bodyLimit({
+  maxSize,
+  onError: (c) => c.json({ success: false, error: 'The request is too large' }, 413)
+})]);
+app.use('/api/*', (c, next) => limits.find(([pattern]) => pattern.test(c.req.path))[1](c, next));
 
 // Initialize database and services
 async function initializeServices() {
+  if (isProduction()) {
+    const problems = productionProblems();
+    if (problems.length > 0) throw new Error(`Not ready for production:\n  - ${problems.join('\n  - ')}`);
+  }
+
   // Banner: surface the active DB target loud and early so accidental main-DB writes from e2e are obvious.
-  const driver = (process.env.DATABASE_DRIVER || 'sqlite').toLowerCase();
-  const dbTarget = driver === 'postgres'
-    ? (process.env.DATABASE_URL || '').replace(/:([^@]+)@/, ':***@')
-    : (process.env.SQLITE_PATH || 'packages/server/data/puzzles.db (default)');
-  const envBadge = process.env.NODE_ENV === 'test' ? '🧪 TEST' : '🟢 DEV/PROD';
+  const { driver, databaseUrl, sqlitePath } = getDatabaseConfig();
+  const dbTarget = driver === 'postgres' ? redactUrl(databaseUrl) : (sqlitePath || 'packages/server/data/puzzles.db (default)');
+  const envBadge = isProduction() ? '🟢 PRODUCTION' : process.env.NODE_ENV === 'test' ? '🧪 TEST' : '🛠  DEV';
   console.log('═══════════════════════════════════════════════════════════════');
   console.log(`  ${envBadge}  driver=${driver}  db=${dbTarget}`);
   console.log('═══════════════════════════════════════════════════════════════');
 
+  createUploadFolders();
+
   console.log('Initializing database...');
-  const dbInitialized = databaseGenerator.initialize();
-
-  if (!dbInitialized) {
-    console.error('Failed to initialize database');
-    process.exit(1);
-  }
-
-  // For postgres path: wait for async driver connect before proceeding.
-  await database.initAsync();
+  if (!databaseGenerator.initialize()) throw new Error('Failed to initialize database');
+  await database.initAsync(); // the Postgres connection
   console.log('Database initialized successfully');
 
-  // Run migrations
   console.log('Running database migrations...');
-  try {
-    await runMigrations(database);
-    console.log('Migrations completed');
-  } catch (error) {
-    console.error('Migration error:', error.message);
-  }
+  await runMigrations(database);
+  await ensureAdmin(database, { production: isProduction(), password: process.env.ADMIN_PASSWORD });
 
   console.log('Initializing report manager...');
   await reportManager.initialize();
@@ -87,8 +101,13 @@ async function initializeServices() {
   console.log(`Loaded ${stats.totalPuzzles.toLocaleString()} puzzles with ${stats.totalThemes} themes`);
 }
 
-// Initialize on startup
-await initializeServices();
+// Initialize on startup. A server without its schema would only fail later, one request at a time.
+try {
+  await initializeServices();
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
 
 // Auth routes (public - no middleware)
 app.route('/api/auth', auth);
@@ -108,61 +127,9 @@ app.route('/api', lessonContentRoute);
 app.route('/api/videos', videosRoute);
 app.route('/api/game-analyses', gameAnalysesRoute);
 
-// Serve uploaded video library files with range request support
-app.get('/uploads/videos/:filename', (c) => {
-  const filename = c.req.param('filename')
-  const baseDir = path.resolve(path.join(__dirname, '../uploads/videos'))
-  const filePath = path.resolve(path.join(baseDir, filename))
-  if (!filePath.startsWith(baseDir + path.sep)) return c.json({ error: 'Forbidden' }, 403)
-  if (!fs.existsSync(filePath)) return c.json({ error: 'Not found' }, 404)
-  const ext = path.extname(filename).toLowerCase()
-  const mimeTypes = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime' }
-  const stat = fs.statSync(filePath)
-  const range = c.req.header('Range')
-
-  if (range && (ext === '.mp4' || ext === '.webm' || ext === '.mov')) {
-    const parts = range.replace(/bytes=/, '').split('-')
-    const start = parseInt(parts[0], 10)
-    const end = parts[1] ? parseInt(parts[1], 10) : stat.size - 1
-    const chunk = end - start + 1
-    const stream = fs.createReadStream(filePath, { start, end })
-    return new Response(stream, {
-      status: 206,
-      headers: { 'Content-Range': `bytes ${start}-${end}/${stat.size}`, 'Accept-Ranges': 'bytes', 'Content-Length': chunk.toString(), 'Content-Type': mimeTypes[ext] || 'video/mp4' }
-    })
-  }
-
-  const data = fs.readFileSync(filePath)
-  return new Response(data, { headers: { 'Content-Type': mimeTypes[ext] || 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Content-Length': stat.size.toString() } })
-})
-
-// Serve uploaded course files with range request support (for video seeking)
-app.get('/uploads/courses/:filename', (c) => {
-  const filename = c.req.param('filename')
-  const baseDir = path.resolve(path.join(__dirname, '../uploads/courses'))
-  const filePath = path.resolve(path.join(baseDir, filename))
-  if (!filePath.startsWith(baseDir + path.sep)) return c.json({ error: 'Forbidden' }, 403)
-  if (!fs.existsSync(filePath)) return c.json({ error: 'Not found' }, 404)
-  const ext = path.extname(filename).toLowerCase()
-  const mimeTypes = { '.mp4': 'video/mp4', '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webm': 'video/webm' }
-  const stat = fs.statSync(filePath)
-  const range = c.req.header('Range')
-
-  if (range && (ext === '.mp4' || ext === '.webm')) {
-    const parts = range.replace(/bytes=/, '').split('-')
-    const start = parseInt(parts[0], 10)
-    const end = parts[1] ? parseInt(parts[1], 10) : stat.size - 1
-    const chunk = end - start + 1
-    const stream = fs.createReadStream(filePath, { start, end })
-    return new Response(stream, {
-      status: 206,
-      headers: { 'Content-Range': `bytes ${start}-${end}/${stat.size}`, 'Accept-Ranges': 'bytes', 'Content-Length': chunk.toString(), 'Content-Type': mimeTypes[ext] }
-    })
-  }
-
-  const data = fs.readFileSync(filePath)
-  return new Response(data, { headers: { 'Content-Type': mimeTypes[ext] || 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Content-Length': stat.size.toString() } })
-})
+// Uploaded files, in parts for video seeking
+app.get('/uploads/videos/:filename', (c) => sendStoredFile(c, VIDEOS_DIR, c.req.param('filename')));
+app.get('/uploads/courses/:filename', (c) => sendStoredFile(c, COURSES_DIR, c.req.param('filename')));
 
 // Health check
 app.get('/health', (c) => {
@@ -171,6 +138,8 @@ app.get('/health', (c) => {
     timestamp: new Date().toISOString()
   });
 });
+
+serveClient(app);
 
 // 404 handler
 app.notFound((c) => {
@@ -188,9 +157,25 @@ const port = parseInt(process.env.PORT || '3001');
 
 console.log(`Starting server on http://localhost:${port}`);
 
-serve({
+const server = serve({
   fetch: app.fetch,
   port
 });
 
 console.log(`Server running at http://localhost:${port}`);
+
+// Finish running requests, then close the database. A deploy sends SIGTERM and kills the process soon after.
+const SHUTDOWN_LIMIT_MS = 5000;
+let stopping = false;
+function stop() {
+  if (stopping) return;
+  stopping = true;
+  setTimeout(() => server.closeAllConnections(), SHUTDOWN_LIMIT_MS).unref();
+  server.close(async () => {
+    await database.close();
+    process.exit(0);
+  });
+  server.closeIdleConnections();
+}
+process.on('SIGTERM', stop);
+process.on('SIGINT', stop);

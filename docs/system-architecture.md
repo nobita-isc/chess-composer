@@ -347,7 +347,7 @@ class PuzzleRepository {
 ### Database Drivers
 
 The server exposes a pluggable async `DatabaseDriver` interface so the same
-business logic runs on both SQLite (dev default) and Postgres (production opt-in).
+business logic runs on both SQLite (dev default) and Postgres (required in production).
 
 ```
 ┌────────────────────────────────────┐
@@ -372,12 +372,7 @@ business logic runs on both SQLite (dev default) and Postgres (production opt-in
 └─────────────────┘  └──────────────────┘
 ```
 
-**Driver selection** is controlled by the `DATABASE_DRIVER` environment variable:
-
-| `DATABASE_DRIVER` | Driver used | Extra env required |
-|---|---|---|
-| `sqlite` (default) | `SqliteDriver` | `SQLITE_PATH` (optional) |
-| `postgres` | `PostgresDriver` | `DATABASE_URL` (required) |
+**Driver selection:** `DATABASE_URL` selects Postgres, otherwise SQLite is used; `DATABASE_DRIVER` overrules both.
 
 Key design points:
 - All methods return Promises — callers use `await` regardless of driver.
@@ -390,7 +385,7 @@ Key design points:
 See `docs/database-driver.md` for switching drivers, running the migration CLI, and
 production deployment guidance.
 
-**In-Memory Theme Index**
+**In-Memory Theme Index** (SQLite only; Postgres searches in SQL, see `docs/database-driver.md`)
 - Loaded at startup from database
 - `Map<theme, Array<puzzleIds>>`
 - Used for fast theme lookups
@@ -939,24 +934,11 @@ Errors don't expose sensitive info:
 
 ## Deployment Architecture
 
-### Current
-
 ```
-Single server:
-├─ Node.js runtime
-├─ Client (SPA files, Vite build)
-├─ Server (Hono API)
-└─ SQLite database
+Railway project (.railway/railway.ts):
+├─ web       one image: Hono API, uploads and the built client on one address
+├─ postgres  private network only
+└─ uploads   volume, UPLOADS_DIR
 ```
 
-### Recommended (Future)
-
-```
-Docker + Container Orchestration:
-├─ Client image (nginx + static assets)
-├─ Server image (Node.js + Hono)
-├─ Database (SQLite volume or PostgreSQL)
-└─ Reverse proxy (Nginx)
-```
-
-See [Deployment Guide](./deployment-guide.md) for setup.
+See [Deployment](./conventions/deployment.md).

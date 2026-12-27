@@ -7,7 +7,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { cleanTestDb } from '../packages/server/test-utils/seed-test-db.js';
+import { removeTestDatabase } from './helpers/test-database.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const AUTH_DIR = path.join(__dirname, '.auth');
@@ -15,7 +15,7 @@ const AUTH_DIR = path.join(__dirname, '.auth');
 export default async function globalTeardown() {
   // Remove cloned DB files
   console.log('[e2e teardown] Removing cloned DB files...');
-  cleanTestDb();
+  removeTestDatabase();
 
   // Remove auth state directory
   if (fs.existsSync(AUTH_DIR)) {

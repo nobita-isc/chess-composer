@@ -4,6 +4,7 @@
  */
 
 import { database } from '../database/SqliteDatabase.js';
+import { isUniqueViolation } from '../database/unique-violation.js';
 
 export class UserRepository {
   generateId() {
@@ -28,10 +29,10 @@ export class UserRepository {
         data: { id, username, role, student_id, created_at: now, updated_at: now }
       };
     } catch (error) {
-      if (error.message.includes('UNIQUE constraint failed: users.username')) {
+      if (isUniqueViolation(error, 'username')) {
         return { success: false, error: 'Username already exists' };
       }
-      if (error.message.includes('UNIQUE constraint failed: users.student_id')) {
+      if (isUniqueViolation(error, 'student_id')) {
         return { success: false, error: 'This student already has an account' };
       }
       return { success: false, error: error.message };
@@ -101,10 +102,10 @@ export class UserRepository {
         data: { id, ...updated }
       };
     } catch (error) {
-      if (error.message.includes('UNIQUE constraint failed: users.username')) {
+      if (isUniqueViolation(error, 'username')) {
         return { success: false, error: 'Username already exists' };
       }
-      if (error.message.includes('UNIQUE constraint failed: users.student_id')) {
+      if (isUniqueViolation(error, 'student_id')) {
         return { success: false, error: 'This student already has an account' };
       }
       return { success: false, error: error.message };

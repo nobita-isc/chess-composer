@@ -4,6 +4,7 @@
  */
 
 import { database } from '../database/SqliteDatabase.js';
+import { isUniqueViolation } from '../database/unique-violation.js';
 
 export class ExerciseRepository {
   generateExerciseId() {
@@ -132,7 +133,7 @@ export class ExerciseRepository {
         }
       };
     } catch (error) {
-      return { success: false, error: error.message };
+      return { success: false, duplicate: isUniqueViolation(error), error: error.message };
     }
   }
 

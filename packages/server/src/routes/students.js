@@ -5,13 +5,23 @@
 import { Hono } from 'hono';
 import { studentRepository } from '../students/StudentRepository.js';
 import { exerciseRepository } from '../exercises/ExerciseRepository.js';
+import { requireRole } from '../middleware/roleMiddleware.js';
 import { themeAnalyticsService } from '../exercises/ThemeAnalyticsService.js';
 
 const students = new Hono();
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-students.get('/', async (c) => {
+/** A student sees their own exercises and results; admins see everybody's. */
+const ownOnly = async (c, next) => {
+  const user = c.get('user');
+  if (user?.role !== 'admin' && (!user?.student_id || user.student_id !== c.req.param('id'))) {
+    return c.json({ success: false, error: 'Forbidden: insufficient permissions' }, 403);
+  }
+  await next();
+};
+
+students.get('/', requireRole('admin'), async (c) => {
   try {
     const studentList = await studentRepository.findAll();
     return c.json({ success: true, data: studentList });
@@ -20,7 +30,7 @@ students.get('/', async (c) => {
   }
 });
 
-students.post('/', async (c) => {
+students.post('/', requireRole('admin'), async (c) => {
   try {
     const body = await c.req.json();
     const { name, email, skill_level, notes } = body;
@@ -52,7 +62,7 @@ students.post('/', async (c) => {
   }
 });
 
-students.get('/:id', async (c) => {
+students.get('/:id', requireRole('admin'), async (c) => {
   try {
     const id = c.req.param('id');
     const student = await studentRepository.findById(id);
@@ -64,7 +74,7 @@ students.get('/:id', async (c) => {
   }
 });
 
-students.put('/:id', async (c) => {
+students.put('/:id', requireRole('admin'), async (c) => {
   try {
     const id = c.req.param('id');
     const body = await c.req.json();
@@ -93,7 +103,7 @@ students.put('/:id', async (c) => {
   }
 });
 
-students.delete('/:id', async (c) => {
+students.delete('/:id', requireRole('admin'), async (c) => {
   try {
     const id = c.req.param('id');
     const result = await studentRepository.delete(id);
@@ -105,7 +115,7 @@ students.delete('/:id', async (c) => {
   }
 });
 
-students.get('/:id/exercises', async (c) => {
+students.get('/:id/exercises', ownOnly, async (c) => {
   try {
     const id = c.req.param('id');
     const student = await studentRepository.findById(id);
@@ -119,7 +129,7 @@ students.get('/:id/exercises', async (c) => {
   }
 });
 
-students.get('/:id/performance', async (c) => {
+students.get('/:id/performance', requireRole('admin'), async (c) => {
   try {
     const id = c.req.param('id');
     const student = await studentRepository.findById(id);
@@ -133,7 +143,7 @@ students.get('/:id/performance', async (c) => {
   }
 });
 
-students.get('/:id/theme-analytics', async (c) => {
+students.get('/:id/theme-analytics', ownOnly, async (c) => {
   try {
     const id = c.req.param('id');
     const student = await studentRepository.findById(id);

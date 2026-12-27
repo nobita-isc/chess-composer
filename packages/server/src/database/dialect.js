@@ -53,13 +53,19 @@ export function getDialect(driverName) {
 }
 
 /**
- * Get dialect from a db instance (reads db.driver?.constructor?.name or db.driverName).
- * Falls back to 'sqlite' when no driver is set.
+ * Name of the driver behind a db handle: the database object, a driver or a transaction handle.
+ * @param {object} db
+ * @returns {'postgres'|'sqlite'}
+ */
+export function driverNameOf(db) {
+  return db.name === 'postgres' ? 'postgres' : 'sqlite';
+}
+
+/**
+ * Get dialect from a db handle.
  * @param {object} db
  * @returns {{ autoIncrementPk(): string, upsert(opts): string }}
  */
 export function getDialectForDb(db) {
-  const name = db.driverName
-    || (db.driver ? 'postgres' : 'sqlite');
-  return getDialect(name);
+  return getDialect(driverNameOf(db));
 }

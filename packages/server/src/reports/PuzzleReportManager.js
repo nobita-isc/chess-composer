@@ -48,61 +48,17 @@ export class PuzzleReportManager {
       throw new Error('Database not initialized');
     }
 
-    await this.createTables();
     await this.rebuildBlockedCache();
 
     this.initialized = true;
   }
 
   /**
-   * Create tables for reports and modifications (portable: SQLite + Postgres)
-   */
-  async createTables() {
-    const dialect = getDialectForDb(this.db);
-    try {
-      // BIGINT for millisecond timestamps: PG INT4 max ~2.1e9 < Date.now() ~1.7e12.
-      // SQLite stores BIGINT as 8-byte integer — fully compatible.
-      const isPostgres = Boolean(this.db.driver);
-      const bigintType = isPostgres ? 'BIGINT' : 'INTEGER';
-      await this.db.exec(`
-        CREATE TABLE IF NOT EXISTS puzzle_reports (
-          id ${dialect.autoIncrementPk()},
-          puzzle_id TEXT NOT NULL,
-          reason TEXT NOT NULL,
-          notes TEXT,
-          dismissed INTEGER DEFAULT 0,
-          reported_at ${bigintType} NOT NULL
-        )
-      `);
-
-      await this.db.exec(`
-        CREATE TABLE IF NOT EXISTS puzzle_modifications (
-          puzzle_id TEXT PRIMARY KEY,
-          blocked INTEGER DEFAULT 0,
-          modified_fen TEXT,
-          modified_at ${bigintType} NOT NULL
-        )
-      `);
-
-      await this.db.exec(`CREATE INDEX IF NOT EXISTS idx_reports_puzzle ON puzzle_reports(puzzle_id)`);
-      await this.db.exec(`CREATE INDEX IF NOT EXISTS idx_mods_blocked ON puzzle_modifications(blocked)`);
-    } catch (error) {
-      if (!error.message?.includes('already exists')) {
-        throw error;
-      }
-    }
-  }
-
-  /**
    * Rebuild the blocked IDs cache
    */
   async rebuildBlockedCache() {
-    try {
-      const rows = await this.db.query('SELECT puzzle_id FROM puzzle_modifications WHERE blocked = 1');
-      this.blockedIdsCache = new Set(rows.map(r => r.puzzle_id));
-    } catch (error) {
-      this.blockedIdsCache = new Set();
-    }
+    const rows = await this.db.query('SELECT puzzle_id FROM puzzle_modifications WHERE blocked = 1');
+    this.blockedIdsCache = new Set(rows.map(r => r.puzzle_id));
   }
 
   /**
@@ -133,15 +89,13 @@ export class PuzzleReportManager {
         reported_at: Date.now()
       };
 
-      const result = await this.db.run(
+      const row = await this.db.queryOne(
         `INSERT INTO puzzle_reports (puzzle_id, reason, notes, dismissed, reported_at)
-         VALUES (?, ?, ?, 0, ?)`,
+         VALUES (?, ?, ?, 0, ?) RETURNING id`,
         [reportData.puzzle_id, reportData.reason, reportData.notes, reportData.reported_at]
       );
 
-      // lastInsertRowid from better-sqlite3; postgres driver returns lastInsertId
-      const reportId = Number(result.lastInsertRowid ?? result.lastInsertId ?? 0);
-      return { success: true, reportId };
+      return { success: true, reportId: row.id };
     } catch (error) {
       return { success: false, error: error.message };
     }

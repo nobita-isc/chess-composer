@@ -7,13 +7,12 @@ import { courseRepository } from '../lessons/CourseRepository.js'
 import { requireRole } from '../middleware/roleMiddleware.js'
 import fs from 'fs'
 import path from 'path'
-import { fileURLToPath } from 'url'
+import { COURSES_DIR } from '../config/uploads-dir.js'
+import { emptiedFieldProblem, emptyNumbersAsNull, wholeNumberProblem } from '../shared/whole-numbers.js'
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
 /** A file of the video library or of a course, as the picker returns it. */
 const LIBRARY_FILE = /^\/uploads\/(videos|courses)\/[\w-][\w.-]*$/
-const courseUploadsDir = path.join(__dirname, '../../uploads/courses')
-if (!fs.existsSync(courseUploadsDir)) fs.mkdirSync(courseUploadsDir, { recursive: true })
+const WHOLE_NUMBERS = ['order_index', 'file_size', 'duration_min', 'xp_reward']
 
 const lessonContent = new Hono()
 
@@ -22,6 +21,8 @@ const lessonContent = new Hono()
 lessonContent.put('/lessons/:id', requireRole('admin'), async (c) => {
   try {
     const data = await c.req.json()
+    const problem = wholeNumberProblem(data, ['order_index']) ?? emptiedFieldProblem(data, 'order_index')
+    if (problem) return c.json({ success: false, error: problem }, 400)
     const result = await courseRepository.updateLesson(c.req.param('id'), data)
     if (!result.success) return c.json(result, 404)
     return c.json({ success: true })
@@ -53,7 +54,9 @@ lessonContent.get('/lessons/:id/content', async (c) => {
 
 lessonContent.post('/lessons/:id/content', requireRole('admin'), async (c) => {
   try {
-    const data = await c.req.json()
+    const data = emptyNumbersAsNull(await c.req.json(), WHOLE_NUMBERS)
+    const problem = wholeNumberProblem(data, WHOLE_NUMBERS)
+    if (problem) return c.json({ success: false, error: problem }, 400)
     if (!data.content_type) return c.json({ success: false, error: 'content_type required' }, 400)
     if (!data.title?.trim()) return c.json({ success: false, error: 'title required' }, 400)
     const valid = ['video', 'pdf', 'puzzle', 'quiz']
@@ -70,7 +73,9 @@ lessonContent.post('/lessons/:id/content', requireRole('admin'), async (c) => {
 
 lessonContent.put('/content/:id', requireRole('admin'), async (c) => {
   try {
-    const data = await c.req.json()
+    const data = emptyNumbersAsNull(await c.req.json(), WHOLE_NUMBERS)
+    const problem = wholeNumberProblem(data, WHOLE_NUMBERS) ?? emptiedFieldProblem(data, 'order_index')
+    if (problem) return c.json({ success: false, error: problem }, 400)
     if (data.description && typeof data.description === 'string' && data.description.length > 10000) {
       return c.json({ success: false, error: 'Description too long (max 10,000 characters)' }, 400)
     }
@@ -128,7 +133,7 @@ lessonContent.post('/content/upload', requireRole('admin'), async (c) => {
     if (!allowed.includes(ext)) return c.json({ success: false, error: `File type ${ext} not allowed` }, 400)
 
     const filename = `${Date.now()}_${Math.random().toString(36).substring(2, 8)}${ext}`
-    const filePath = path.join(courseUploadsDir, filename)
+    const filePath = path.join(COURSES_DIR, filename)
     fs.writeFileSync(filePath, buffer)
 
     return c.json({

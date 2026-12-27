@@ -10,11 +10,7 @@ import { VideoLibraryRepository } from '../lessons/VideoLibraryRepository.js'
 import { database } from '../database/SqliteDatabase.js'
 import fs from 'fs'
 import path from 'path'
-import { fileURLToPath } from 'url'
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const VIDEOS_DIR = path.join(__dirname, '../../uploads/videos')
-if (!fs.existsSync(VIDEOS_DIR)) fs.mkdirSync(VIDEOS_DIR, { recursive: true })
+import { VIDEOS_DIR } from '../config/uploads-dir.js'
 
 const ALLOWED_MIMES = new Set(['video/mp4', 'video/webm', 'video/quicktime'])
 const ALLOWED_EXTS = { 'video/mp4': '.mp4', 'video/webm': '.webm', 'video/quicktime': '.mov' }
@@ -138,14 +134,10 @@ videos.delete('/:id', async (c) => {
     const result = await repo.deleteVideo(c.req.param('id'))
     if (!result) return c.json({ success: false, error: 'Video not found' }, 404)
 
-    // Resolve absolute disk path; guard against traversal
-    const absPath = path.resolve(path.join(__dirname, '../..', result.file_path))
-    if (absPath.startsWith(path.resolve(VIDEOS_DIR))) {
-      try {
-        fs.unlinkSync(absPath)
-      } catch (unlinkErr) {
-        console.error('[videos] unlink failed:', unlinkErr.message)
-      }
+    try {
+      fs.unlinkSync(path.join(VIDEOS_DIR, path.basename(result.file_path)))
+    } catch (unlinkErr) {
+      console.error('[videos] unlink failed:', unlinkErr.message)
     }
 
     return c.json({ success: true })

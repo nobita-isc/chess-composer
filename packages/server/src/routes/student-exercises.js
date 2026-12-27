@@ -8,14 +8,12 @@ import { exerciseRepository } from '../exercises/ExerciseRepository.js';
 import { requireRole } from '../middleware/roleMiddleware.js';
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import { UPLOADS_DIR as uploadsDir } from '../config/uploads-dir.js';
+import { sendStoredFile } from '../uploaded-files.js';
+import { wholeNumberProblem } from '../shared/whole-numbers.js';
 
 const studentExercises = new Hono();
 
-const uploadsDir = path.join(__dirname, '../../uploads');
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 const PDF_MAGIC_BYTES = Buffer.from([0x25, 0x50, 0x44, 0x46]); // %PDF
 
@@ -53,6 +51,7 @@ studentExercises.put('/:id/grade', requireRole('admin'), async (c) => {
 
     if (score === undefined || score === null) return c.json({ success: false, error: 'Score is required' }, 400);
     if (typeof score !== 'number' || score < 0) return c.json({ success: false, error: 'Score must be a non-negative number' }, 400);
+    if (wholeNumberProblem(body, ['score'])) return c.json({ success: false, error: 'Score must be a whole number' }, 400);
 
     if (puzzleResults !== undefined && puzzleResults !== null) {
       if (typeof puzzleResults !== 'string' || !/^[01,]*$/.test(puzzleResults)) {
@@ -77,6 +76,7 @@ studentExercises.put('/:id/attempt', async (c) => {
 
     if (score === undefined || score === null) return c.json({ success: false, error: 'Score is required' }, 400);
     if (typeof score !== 'number' || score < 0) return c.json({ success: false, error: 'Score must be a non-negative number' }, 400);
+    if (wholeNumberProblem(body, ['score'])) return c.json({ success: false, error: 'Score must be a whole number' }, 400);
 
     if (puzzleResults !== undefined && puzzleResults !== null) {
       if (typeof puzzleResults !== 'string' || !/^[01,]*$/.test(puzzleResults)) {
@@ -115,8 +115,6 @@ studentExercises.post('/:id/upload', async (c) => {
       return c.json({ success: false, error: `File size exceeds maximum allowed (${MAX_FILE_SIZE / 1024 / 1024}MB)` }, 400);
     }
 
-    if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
-
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
@@ -151,24 +149,9 @@ studentExercises.get('/:id/download', async (c) => {
     if (!assignment) return c.json({ success: false, error: 'Assignment not found' }, 404);
     if (!assignment.answer_pdf_path) return c.json({ success: false, error: 'No answer PDF uploaded' }, 404);
 
-    const filepath = path.join(uploadsDir, assignment.answer_pdf_path);
-    const resolvedPath = path.resolve(filepath);
-
-    if (!resolvedPath.startsWith(path.resolve(uploadsDir))) {
-      return c.json({ success: false, error: 'Invalid file path' }, 400);
-    }
-
-    if (!fs.existsSync(resolvedPath)) return c.json({ success: false, error: 'PDF file not found' }, 404);
-
-    const fileBuffer = fs.readFileSync(resolvedPath);
-    const sanitizedFilename = path.basename(assignment.answer_pdf_path).replace(/[^a-zA-Z0-9._-]/g, '_');
-
-    return new Response(fileBuffer, {
-      headers: {
-        'Content-Type': 'application/pdf',
-        'Content-Disposition': `attachment; filename="${sanitizedFilename}"`,
-        'Content-Length': fileBuffer.length.toString()
-      }
+    const name = path.basename(assignment.answer_pdf_path);
+    return sendStoredFile(c, uploadsDir, name, {
+      'Content-Disposition': `attachment; filename="${name.replace(/[^a-zA-Z0-9._-]/g, '_')}"`
     });
   } catch (error) {
     return c.json({ success: false, error: error.message }, 500);

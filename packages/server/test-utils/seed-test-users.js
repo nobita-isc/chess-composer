@@ -1,12 +1,11 @@
 /**
  * seed-test-users.js
  * Ensures test admin + student users exist in the cloned e2e DB.
- * Uses INSERT OR IGNORE — idempotent, safe to call multiple times.
- * Opens its own better-sqlite3 connection; caller must pass the DB path.
+ * Safe to call multiple times. Works on SQLite and Postgres.
  */
 
-import Database from 'better-sqlite3';
 import bcrypt from 'bcrypt';
+import { createDriver } from '../src/database/DatabaseDriver.js';
 
 const BCRYPT_ROUNDS = 10;
 
@@ -27,29 +26,23 @@ export const TEST_STUDENT = {
 };
 
 /**
- * Insert test users into the cloned DB if they don't exist.
- * @param {string} dbPath - absolute path to puzzles-e2e.db
- * @returns {{ adminId: string, studentId: string }}
+ * Insert test users into the e2e database if they don't exist.
+ * @param {{ driver: 'sqlite', sqlitePath: string } | { driver: 'postgres', databaseUrl: string }} config
+ * @returns {Promise<{ adminId: string, studentId: string }>}
  */
-export async function seedTestUsers(dbPath) {
-  const db = new Database(dbPath, { readonly: false, fileMustExist: true });
-
+export async function seedTestUsers(config) {
+  const db = await createDriver(config);
   try {
     const now = new Date().toISOString();
-
-    const insert = db.prepare(`
-      INSERT OR IGNORE INTO users (id, username, password_hash, role, student_id, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `);
-
-    // Hash passwords
-    const adminHash = bcrypt.hashSync(TEST_ADMIN.password, BCRYPT_ROUNDS);
-    const studentHash = bcrypt.hashSync(TEST_STUDENT.password, BCRYPT_ROUNDS);
-
-    insert.run(TEST_ADMIN.id, TEST_ADMIN.username, adminHash, TEST_ADMIN.role, TEST_ADMIN.student_id, now, now);
-    insert.run(TEST_STUDENT.id, TEST_STUDENT.username, studentHash, TEST_STUDENT.role, TEST_STUDENT.student_id, now, now);
+    for (const user of [TEST_ADMIN, TEST_STUDENT]) {
+      await db.run(
+        `INSERT INTO users (id, username, password_hash, role, student_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+        [user.id, user.username, bcrypt.hashSync(user.password, BCRYPT_ROUNDS), user.role, user.student_id, now, now]
+      );
+    }
   } finally {
-    db.close();
+    await db.close();
   }
 
   return { adminId: TEST_ADMIN.id, studentId: TEST_STUDENT.id };

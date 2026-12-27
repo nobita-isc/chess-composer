@@ -4,6 +4,7 @@
  */
 
 import { database } from '../database/SqliteDatabase.js';
+import { isUniqueViolation } from '../database/unique-violation.js';
 
 export class PuzzleRepository {
   /**
@@ -38,7 +39,7 @@ export class PuzzleRepository {
 
       return { success: true };
     } catch (error) {
-      return { success: false, error: error.message };
+      return { success: false, duplicate: isUniqueViolation(error), error: error.message };
     }
   }
 

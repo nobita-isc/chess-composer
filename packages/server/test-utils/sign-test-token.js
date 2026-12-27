@@ -5,9 +5,10 @@
  */
 
 import jwt from 'jsonwebtoken';
+import { PUBLIC_JWT_SECRET } from '../src/auth/public-defaults.js';
 
 // Mirror AuthService.js: same env var + same fallback secret
-const JWT_SECRET = process.env.JWT_SECRET || 'chess-composer-dev-secret-change-in-production';
+const JWT_SECRET = process.env.JWT_SECRET || PUBLIC_JWT_SECRET;
 const ACCESS_TOKEN_EXPIRY = '1h'; // longer than 15m so e2e tests don't expire mid-run
 
 /**

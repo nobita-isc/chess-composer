@@ -6,6 +6,7 @@
 import { Hono } from 'hono'
 import { database } from '../database/SqliteDatabase.js'
 import { GameAnalysisRepository } from '../analysis/game-analysis-repository.js'
+import { wholeNumberProblem } from '../shared/whole-numbers.js'
 import { parsePgnText } from '../analysis/pgn-header-parser.js'
 
 const MAX_PGN_BYTES = 2 * 1024 * 1024 // 2 MB of PGN text per request
@@ -84,8 +85,8 @@ games.get('/', async (c) => {
   const rows = await repo.listByOwner({
     ownerId: user.id,
     isAdmin: user.role === 'admin',
-    limit: limit ? parseInt(limit, 10) : 100,
-    offset: offset ? parseInt(offset, 10) : 0
+    limit: parseInt(limit, 10) || 100,
+    offset: parseInt(offset, 10) || 0
   })
   return c.json({ success: true, data: rows })
 })
@@ -107,6 +108,8 @@ games.put('/:id/analysis', async (c) => {
   } catch {
     return c.json({ success: false, error: 'Invalid body' }, 400)
   }
+  const problem = wholeNumberProblem(body, ['depth'])
+  if (problem) return c.json({ success: false, error: problem }, 400)
   const analysisJson = typeof body.analysis === 'string' ? body.analysis : JSON.stringify(body.analysis || {})
   if (analysisJson.length > MAX_ANALYSIS_BYTES) {
     return c.json({ success: false, error: 'Analysis payload too large' }, 400)

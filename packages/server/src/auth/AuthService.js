@@ -6,9 +6,11 @@
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { userRepository } from '../users/UserRepository.js';
+import { isProduction } from '../config/production-checks.js';
+import { PUBLIC_JWT_SECRET, PUBLIC_PASSWORD } from './public-defaults.js';
 
 const BCRYPT_ROUNDS = 10;
-const JWT_SECRET = process.env.JWT_SECRET || 'chess-composer-dev-secret-change-in-production';
+const JWT_SECRET = process.env.JWT_SECRET || PUBLIC_JWT_SECRET;
 const ACCESS_TOKEN_EXPIRY = '15m';
 const REFRESH_TOKEN_EXPIRY = '7d';
 
@@ -32,6 +34,11 @@ export class AuthService {
 
     if (!passwordValid) {
       return { success: false, error: 'Invalid username or password' };
+    }
+
+    // Checked on the stored hash: other texts than the default can have the same hash.
+    if (isProduction() && await bcrypt.compare(PUBLIC_PASSWORD, user.password_hash)) {
+      return { success: false, error: 'This account needs a new password. Ask your teacher to set one.' };
     }
 
     const tokenPayload = {
@@ -129,6 +136,12 @@ export class AuthService {
     }
     if (password && !/[0-9]/.test(password)) {
       errors.push('Password must contain at least one number');
+    }
+    if (password?.includes('\0')) {
+      errors.push('Password contains a character that is not allowed');
+    }
+    if (isProduction() && password === PUBLIC_PASSWORD) {
+      errors.push('This password is publicly known. Choose another one');
     }
 
     return {

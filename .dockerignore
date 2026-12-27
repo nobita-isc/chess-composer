@@ -1,0 +1,13 @@
+# Only what the image needs. New files stay out until they are named here.
+*
+!package.json
+!package-lock.json
+!packages
+packages/*/node_modules
+packages/*/tests
+packages/*/dist
+packages/server/data
+packages/server/uploads
+packages/server/test-utils
+**/.env*
+**/*.db*

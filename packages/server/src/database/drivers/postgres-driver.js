@@ -13,8 +13,16 @@ import { adaptParams } from './param-adapter.js';
 
 const { Pool } = pg;
 
+const INT8 = 20;
+/** COUNT(*) and BIGINT columns as numbers, like SQLite. The values here stay far below 2^53. */
+const types = {
+  getTypeParser: (oid, format) => (oid === INT8 ? Number : pg.types.getTypeParser(oid, format))
+};
+const CONNECT_TIMEOUT_MS = 10_000;
+
 export class PostgresDriver {
   constructor() {
+    this.name = 'postgres';
     /** @type {pg.Pool|null} */
     this.pool = null;
   }
@@ -22,13 +30,17 @@ export class PostgresDriver {
   /**
    * Create the connection pool and verify connectivity.
    * Fails loudly if the database is unreachable.
-   * @param {{ databaseUrl: string }} config
+   * @param {{ databaseUrl: string, poolMax?: number }} config
    */
   async connect(config) {
     this.pool = new Pool({
       connectionString: config.databaseUrl,
-      max: 10
+      max: config.poolMax ?? 10,
+      connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
+      types
     });
+    // Without a listener a dropped idle connection would end the process; the pool opens a new one.
+    this.pool.on('error', (err) => console.error('Postgres connection lost:', err.message));
 
     // Verify connectivity at startup — fail fast.
     try {
@@ -110,6 +122,7 @@ export class PostgresDriver {
 
     // Thin wrapper so fn() calls route through the dedicated client.
     const clientDriver = {
+      name: 'postgres',
       query: async (sql, params = []) => {
         const { sql: pgSql } = adaptParams(sql);
         const res = await client.query(pgSql, params);
