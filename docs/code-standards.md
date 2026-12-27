@@ -19,17 +19,14 @@ Chess Composer follows consistent patterns for code organization, error handling
 - **Target**: 200-400 lines per file
 - **Maximum**: 800 lines (triggers refactoring review)
 - **Large files marked for modularization** (priority order):
-  1. ExercisePanel.js (1546 LOC) → Split into components
-  2. PuzzlePlayer.js (1492 LOC) → Split into modules
-  3. CreatePuzzleDialog.js (785 LOC) → Extract forms, validation
-  4. PrintPreview.js (751 LOC) → Extract controls, content
-  5. GenerateView.js (~683 LOC) → Extract panels, filters
-  6. AdminPanel.js (678 LOC) → Extract sub-sections
+  1. PrintPreview.js (794 LOC) → Extract controls, content
+  2. CreatePuzzleDialog.js (737 LOC) → Extract forms, validation
+  3. puzzle-composer.js (474 LOC) → Extract the move editor
 
-**Last refactored**: 2026-04-18
-- ExercisePanel & AdminPanel: Modern UI patterns added (ep-table, gd-dropdown)
-- PuzzlePlayer: Compatible with new grading mode
-- lesson-puzzle-player.js (387 LOC): chess.com-style puzzle player (dark theme)
+**Last refactored**: 2026-12-27
+- Screens use the shared parts in `src/shared/` and the tokens in `docs/design/design-system.md`
+- ExercisePuzzleViewer: one puzzle screen for solving, reviewing and grading
+- lesson-puzzle-player.js: puzzle solving inside a lesson
 - puzzle-composer.js (558 LOC): full-screen admin composer (multi-puzzle batch)
 - lesson-content-editor.js (326 LOC): rich editor with Preview button + markdown
 - CourseRepository.js: column allowlist for dynamic UPDATE (includes description column)

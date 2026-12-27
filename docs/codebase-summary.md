@@ -84,27 +84,23 @@ chess_composer/
 - **routeConfig.js** - Route definitions with guards (requireAdmin, requireStudent)
 - **ChessEngineV2.js** - Stockfish integration (optional)
 
-### Exercises Module: `src/exercises/` (9 files, ~6,000 LOC)
-Handles puzzle solving, grading, PDF export, student management.
+### Shared parts: `src/shared/`
+Buttons, tables, dialogs, menus, toasts, icons and boards used by every screen. See `docs/design/design-system.md`.
 
-**Key components (2026-03-28)**
-- **ExercisePanel.js** (1546 LOC) - Main exercise display, modern `ep-table` pattern
-  - Could split: PuzzleGrid, ExerciseHeader, ExerciseFooter
-- **ExercisePuzzleViewer.js** (400+ LOC) - Read-only puzzle display + inline grading mode
-  - New: gradingMode option with C/X keyboard shortcuts
-  - New: auto-advance and progress tracking
-- **PuzzlePlayer.js** (1492 LOC) - Interactive puzzle solver
-  - Could split: BoardDisplay, MoveValidator, SolutionDisplay
-- **PrintPreview.js** (751 LOC) - PDF preview/printing
-  - Could split: PreviewControls, PreviewContent
-- **GradeDialog.js** - Grading modal (enhanced z-index handling)
-- **CreateExerciseDialog.js** - Exercise creation (sticky footer, scrollable grid)
-- **StudentDialog.js** - Student management modal + inline create
+### Student Module: `src/student/`
+- **exercises-page.js**, **performance-page.js** - the student's pages; the shell is `src/auth/StudentDashboard.js`
+- **open-exercise.js** - opens an exercise, continues from saved answers, queues answers while offline
+- **solve-progress.js** - results and hints per puzzle, saved after each solved puzzle
+- **performance-stats.js** - score by week, trend and average
 
-**UI Improvements**
-- Modern styled buttons (btn-outline, btn-sm)
-- Dropdown menus with position:fixed to escape overflow
-- Password toggle component on all password inputs
+### Exercises Module: `src/exercises/`
+Exercise management, puzzle solving, grading and printing.
+
+- **ExercisePanel.js** - page with three tabs: `weekly-exercises-tab.js`, `students-tab.js`, `performance-tab.js`
+- **ExercisePuzzleViewer.js** - puzzle screen for solving, reviewing and grading (one or several students, keys C and X); its markup is in `solve-screen.js`
+- **exercise-assignments-dialog.js** - who has the exercise, with grading, final and reset actions
+- **CreateExerciseDialog.js**, **StudentDialog.js**, **GradeDialog.js**, **assign-exercise-dialog.js**, **student-performance-dialog.js**
+- **PrintPreview.js** - printed puzzles and solutions, a page of its own
 
 ### Lessons Module: `src/lessons/` (~20 files, ~4,000 LOC)
 
@@ -113,40 +109,33 @@ Chess lessons platform — 3-pane workspace for course/lesson/content CRUD, inli
 **Key components (2026-05-04)**
 
 **Video Library (Admin)**
-- **video-library-page.js** - Upload, organize, search, copy URLs for mp4/webm/mov (max 500MB)
-- Content-item-video.js picker integration: reference library videos or external URLs
+- **video-manager-page.js** - Upload, organize, search, copy URLs for mp4/webm/mov (max 500MB)
+- `video-picker-dialog.js` picks a library video for a lesson
 - Auto-detect YouTube URLs for iframe embed vs. `<video>` tag rendering
 
 **Admin Course Management (3-Pane Workspace)**
-- **CourseManagementPage.js** (~600 LOC) - Main coordinator: loads 3-pane layout, manages state, handles splitter/breadcrumb
+- **CourseManagementPage.js** (~600 LOC) - Main coordinator: loads 3-pane layout, manages state
 - **course-list-pane.js** (~150 LOC) - LEFT: Courses table, create/delete, selection tracking
 - **lesson-list-pane.js** (~150 LOC) - CENTER: Lessons table, create/delete, selection tracking
 - **lesson-editor-pane.js** (~200 LOC) - RIGHT: Main content editor (lesson meta + content list)
-- **course-mgmt-breadcrumb.js** (~80 LOC) - Breadcrumb showing course → lesson → content path
 - **course-mgmt-dialogs.js** (~100 LOC) - Create course/lesson modals
-- **lesson-meta-editor.js** (~120 LOC) - Inline lesson title + description editor (debounced auto-save, Edit/Preview tabs for markdown)
-- **lesson-content-list.js** (~200 LOC) - Editable content items with per-type inline editors
-- **content-item-video.js** (~100 LOC) - Video picker (library or external), auto-detect YouTube, editable metadata
-- **content-item-pdf.js** (~100 LOC) - PDF file selection
-- **content-item-quiz.js** (~100 LOC) - Quiz config
-- **content-item-puzzle.js** (~100 LOC) - Puzzle challenges launcher (opens puzzle-composer.js)
+- **lesson-content-list.js** - Content items with drag and arrow-key order; each row and its editor is `lesson-content-item.js`
 - **lesson-content-upload-dialog.js** (~150 LOC) - File upload for video/PDF
 
 **Shared Utilities (Workspace Support)**
-- **shared/pane-splitter.js** (~100 LOC) - Resizable pane divider, persist widths in localStorage
 - **shared/debounce.js** (~30 LOC) - Debounce function for auto-save patterns
 - **shared/selection-store.js** (~80 LOC) - URL hash + localStorage state persistence
 - **shared/video-url-resolver.js** (~50 LOC) - YouTube embed vs. video tag auto-detection
 
 **Student-Facing Components**
-- **lesson-player.js** (320 LOC) - Coursera-style student lesson player: sidebar nav, description rendering, collapsible panels, Notes tab, download buttons (uses pane-splitter)
-- **lesson-puzzle-player.js** (387 LOC) - chess.com-style dark-theme puzzle player: interactive solving, per-move hints, computer auto-play, timeline feedback
+- **lesson-player.js** - Student lesson player: course contents, video, PDF, quiz (`lesson-quiz.js`), puzzle and notes; markup in `lesson-player-view.js`
+- **lesson-puzzle-player.js** - Puzzle solving inside a lesson, with per-move hints and automatic replies
 - **puzzle-composer.js** (580 LOC) - Full-screen admin puzzle composer: board preview, per-move hint editor, multi-puzzle batch creation, move validation, description field
 - **student-courses-page.js** (164 LOC) - Student course listing and assignment view
 
 **State Management & Persistence**
 - URL hash: `#/courses/{courseId}/lessons/{lessonId}/content/{contentId}`
-- localStorage backup: selection state + splitter widths
+- localStorage backup: selection state
 - Scroll position: restored per content item after puzzle composer round-trips
 
 **Inline Editing Features**
