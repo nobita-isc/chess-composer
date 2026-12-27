@@ -169,7 +169,13 @@ export class ExerciseRepository {
     );
   }
 
-  async updateStudentExercise(id, data) {
+  /**
+   * @param {string} id
+   * @param {object} data
+   * @param {{ onlyOpen?: boolean }} [opts] - onlyOpen: change nothing once it is graded or final.
+   *   Checked in the UPDATE itself, so a grade saved at the same moment is safe too.
+   */
+  async updateStudentExercise(id, data, { onlyOpen = false } = {}) {
     try {
       const existing = await this.findStudentExerciseById(id);
       if (!existing) {
@@ -193,10 +199,14 @@ export class ExerciseRepository {
       }
 
       params.push(id);
-      await database.run(
-        `UPDATE student_exercises SET ${updates.join(', ')} WHERE id = ?`,
+      const open = onlyOpen ? " AND COALESCE(status, 'assigned') <> 'graded' AND COALESCE(is_final, 0) = 0" : '';
+      const { changes } = await database.run(
+        `UPDATE student_exercises SET ${updates.join(', ')} WHERE id = ?${open}`,
         params
       );
+      if (onlyOpen && !changes) {
+        return { success: false, error: 'This exercise is already graded and can no longer be changed' };
+      }
 
       return {
         success: true,
@@ -262,7 +272,7 @@ export class ExerciseRepository {
 
       await database.run(
         `UPDATE student_exercises
-         SET score = 0, puzzle_results = NULL, puzzle_hints = NULL, is_final = 0
+         SET status = 'assigned', graded_at = NULL, score = 0, puzzle_results = NULL, puzzle_hints = NULL, is_final = 0
          WHERE id = ?`,
         [id]
       );

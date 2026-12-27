@@ -150,6 +150,7 @@ export class PuzzleReportManager {
   /**
    * Get all reports with pagination
    * @param {object} options - { page, pageSize, includeDismissed }
+   * Each report says whether its puzzle is blocked right now.
    * @returns {object} - { reports, total, page, pageSize, hasMore }
    */
   async getReports({ page = 1, pageSize = 20, includeDismissed = false } = {}) {
@@ -170,7 +171,7 @@ export class PuzzleReportManager {
       const reports = await this.db.query(sql);
 
       return {
-        reports,
+        reports: reports.map(r => ({ ...r, blocked: this.blockedIdsCache.has(r.puzzle_id) })),
         total,
         page,
         pageSize,

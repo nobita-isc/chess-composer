@@ -170,10 +170,6 @@ export class ExerciseService {
       return { success: false, error: 'Assignment not found' };
     }
 
-    if (assignment.is_final) {
-      return { success: false, error: 'This exercise has been marked as final and can no longer be modified' };
-    }
-
     if (score < 0 || score > assignment.total_puzzles) {
       return { success: false, error: `Score must be between 0 and ${assignment.total_puzzles}` };
     }
@@ -182,7 +178,8 @@ export class ExerciseService {
     if (puzzleResults !== null) updateData.puzzle_results = puzzleResults;
     if (puzzleHints !== null) updateData.puzzle_hints = puzzleHints;
 
-    return exerciseRepository.updateStudentExercise(studentExerciseId, updateData);
+    // Answers sent late, for example after being offline, must not replace the grade.
+    return exerciseRepository.updateStudentExercise(studentExerciseId, updateData, { onlyOpen: true });
   }
 
   async markExerciseAsFinal(studentExerciseId) {
@@ -199,11 +196,12 @@ export class ExerciseService {
     return exerciseRepository.resetStudentExerciseScore(studentExerciseId);
   }
 
-  async uploadAnswerPdf(studentExerciseId, pdfPath) {
-    return exerciseRepository.updateStudentExercise(studentExerciseId, {
-      answer_pdf_path: pdfPath,
-      status: 'submitted'
-    });
+  /** A teacher may add the PDF to a graded exercise, which stays graded; a student may not. */
+  async uploadAnswerPdf(studentExerciseId, pdfPath, { byStudent = false } = {}) {
+    const assignment = await exerciseRepository.findStudentExerciseById(studentExerciseId);
+    const data = { answer_pdf_path: pdfPath };
+    if (assignment?.status !== 'graded') data.status = 'submitted';
+    return exerciseRepository.updateStudentExercise(studentExerciseId, data, { onlyOpen: byStudent });
   }
 
   async getAllExercisesWithStats() {

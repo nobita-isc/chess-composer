@@ -227,7 +227,7 @@ export class CourseRepository {
 
   async getStudentCourseProgress(studentId, courseId) {
     return database.query(`
-      SELECT lc.id as content_id, lc.content_type, lc.title, lc.lesson_id, lc.order_index, lc.xp_reward,
+      SELECT lc.id as content_id, lc.content_type, lc.title, lc.lesson_id, lc.order_index, lc.xp_reward, lc.puzzle_fen,
         COALESCE(lp.completed, 0) as completed, lp.puzzle_result, lp.completed_at, lp.xp_earned
       FROM lesson_content lc
       JOIN lessons l ON lc.lesson_id = l.id
