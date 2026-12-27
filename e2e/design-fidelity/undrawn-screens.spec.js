@@ -80,10 +80,18 @@ ON_PHONES.push(
     await page.screenshot({ path: test.info().outputPath('menu.png') })
     await page.getByRole('menuitem', { name: 'Reports' }).click()
     await expect(page.getByRole('heading', { name: 'Puzzle reports' })).toBeVisible()
+    await expect(page.locator('[data-more]')).toHaveAttribute('aria-current', 'true')
   }, { view: PHONE, api: { ...drawn('Users').api, ...drawn('Reports').api } }],
   ['chosen-lesson-admin-phone', 'Courses', { 'GET /lessons/l1/content': [] }, async (page) => {
     await page.locator('.ct-pane--lessons .ct-pane-link').first().click()
     await expect(page.getByLabel('Lesson title')).toBeInViewport()
+  }, { view: PHONE }],
+  ['failed-course-admin-phone', 'Courses', {}, async (page) => {
+    await page.route('**/api/courses/*', (route) => route.fulfill({ status: 500, json: { success: false, error: 'No connection' } }))
+    await page.locator('.ct-pane--courses .ct-pane-item:not([data-selected]) .ct-pane-link').first().click()
+    await expect(page.getByText('No connection')).toBeInViewport()
+    await page.waitForTimeout(500) // a scroll away would have ended by now
+    await expect(page.getByText('No connection')).toBeInViewport()
   }, { view: PHONE }]
 )
 
@@ -95,10 +103,21 @@ const outside = (page) => page.evaluate(() => {
     .map((el) => `${el.tagName}.${el.className} ${(el.getAttribute('aria-label') || el.textContent).trim().slice(0, 30)}`)
 })
 
+/** An iPhone zooms into a field with smaller text. */
+const smallFields = (page) => page.evaluate(() => [...document.querySelectorAll('input:not([type="radio"], [type="checkbox"], [type="range"], [type="file"]), select, textarea')]
+  .filter((el) => el.checkVisibility({ visibilityProperty: true }) && parseFloat(getComputedStyle(el).fontSize) < 16)
+  .map((el) => `${el.tagName}#${el.id}.${el.className} ${getComputedStyle(el).fontSize}`))
+
+/** Row menus that lie on the text of their row. */
+const coveredTitles = (page) => page.evaluate(() => [...document.querySelectorAll('.ct-pane-item')].filter((row) => {
+  const menu = row.querySelector('.ct-more')
+  return menu && getComputedStyle(menu).opacity !== '0' && row.querySelector('.ct-pane-text').getBoundingClientRect().right > menu.getBoundingClientRect().left
+}).map((row) => row.textContent.trim().slice(0, 30)))
+
 for (const [name, board, api, prepare, more = {}] of [...OPEN, ...ON_PHONES]) {
   test(`${name} opens @undrawn`, async ({ browser }, info) => {
     const screen = { ...drawn(board), ...more }
-    const context = await browser.newContext({ viewport: screen.view || DESKTOP, baseURL: info.project.use.baseURL })
+    const context = await browser.newContext({ viewport: screen.view || DESKTOP, hasTouch: name.endsWith('admin-phone'), baseURL: info.project.use.baseURL })
     const page = await context.newPage()
     page.setDefaultTimeout(6000)
     await page.route(/youtube/, (route) => route.fulfill({ contentType: 'text/html', body: '' }))
@@ -113,6 +132,10 @@ for (const [name, board, api, prepare, more = {}] of [...OPEN, ...ON_PHONES]) {
       if (screen.view === PHONE) {
         expect.soft(await outside(page), 'outside the screen').toEqual([])
         expect.soft(await page.evaluate(() => document.scrollingElement.scrollWidth), 'width of the page').toBeLessThanOrEqual(PHONE.width)
+      }
+      if (name.endsWith('admin-phone')) {
+        expect.soft(await smallFields(page), 'fields an iPhone zooms into').toEqual([])
+        expect.soft(await coveredTitles(page), 'titles under a row menu').toEqual([])
       }
       expect(await page.locator('body').innerText()).not.toMatch(/undefined|\[object Object\]|NaN/)
     } finally {

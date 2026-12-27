@@ -64,7 +64,7 @@ export function renderCoursesPage(container, apiClient) {
     })
   }
 
-  /** Fetch the lists again; answers that a newer request overtook are dropped. */
+  /** Fetch the lists again; answers that a newer request overtook are dropped. Resolves to true once shown. */
   const load = async ({ keepEditor = false } = {}) => {
     if (left) return // a late answer must not touch the address of the next page
     const mine = ++request
@@ -80,6 +80,7 @@ export function renderCoursesPage(container, apiClient) {
       selectionStore.write({ courseId, lessonId })
       renderLists()
       if (!keepEditor) renderEditor()
+      return true
     } catch (error) {
       if (mine === request) coursesEl.innerHTML = errorState(error.message)
     }
@@ -121,7 +122,7 @@ export function renderCoursesPage(container, apiClient) {
     if (id === courseId) return showOnPhone(lessonsEl)
     courseId = id
     lessonId = null
-    load().then(() => showOnPhone(lessonsEl))
+    load().then((shown) => shown && showOnPhone(lessonsEl))
   })
 
   lessonsEl.addEventListener('click', async (e) => {

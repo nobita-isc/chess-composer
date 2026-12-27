@@ -1,8 +1,11 @@
 /* The admin's screens on a phone, and tables as cards for both roles. Loaded last. */
 .ct-nav-more { display: none; }
 
-/* No pointer to hover with: row menus stay visible. */
-@media (hover: none) { .ct-pane-item > .ct-more { opacity: 1; background: transparent; } }
+/* No pointer to hover with: row menus stay visible, beside the text. */
+@media (hover: none) {
+  .ct-pane-item > .ct-more { opacity: 1; background: transparent; }
+  .ct-pane-item > .ct-pane-link { padding-right: 52px; }
+}
 
 @media (max-width: 767px) {
   /* Sidebar: name and account at the top, the sections as tabs at the bottom */
@@ -18,8 +21,8 @@
   .ct-nav-item, .ct-nav-more { display: flex; flex-direction: column; justify-content: center; gap: 4px; min-height: 56px; padding: 0; color: var(--text-2); font-size: 12px; }
   .ct-nav-item--more { display: none; }
   .ct-nav-item:hover { background: transparent; }
-  .ct-nav-item[aria-current="page"], .ct-nav:has(.ct-nav-item--more[aria-current="page"]) > .ct-nav-more { background: var(--accent-soft); color: var(--accent-text); }
-  .ct-toasts { bottom: calc(88px + env(safe-area-inset-bottom)); }
+  .ct-nav-item[aria-current] { background: var(--accent-soft); color: var(--accent-text); }
+  :root:not(.role-student) .ct-toasts { bottom: calc(88px + env(safe-area-inset-bottom)); }
 
   /* Statistics side by side */
   .ct-grid:not(.ct-student-stats):has(> .ct-stat) { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
@@ -41,17 +44,18 @@
   .ct-table-wrap--cards .ct-row-actions { flex-wrap: wrap; justify-content: flex-start; }
   .ct-table-wrap--cards .ct-row-actions > .ct-btn { flex: 1 1 auto; }
   .ct-table-wrap--cards .ct-row-actions > .ct-btn--icon { flex: 0 0 44px; }
-  .ct-table-wrap--cards .ct-row-actions > .ct-more { position: static; order: 1; margin: 0; }
+  .ct-table-wrap--cards .ct-row-actions > .ct-more { position: static; margin: 0; }
 
   /* Big enough for a finger */
-  .ct-app:not(.ct-app--student) .ct-btn, .ct-table-wrap--cards .ct-btn, .ct-dialog .ct-btn, .ct-menu button { min-height: 44px; }
-  .ct-app:not(.ct-app--student) .ct-btn--icon, .ct-dialog .ct-btn--icon { min-width: 44px; }
+  .ct-app:not(.ct-app--student) .ct-btn, .ct-table-wrap--cards .ct-btn, .ct-composer .ct-btn, :root:not(.role-student) .ct-dialog .ct-btn, :root:not(.role-student) .ct-menu button { min-height: 44px; }
+  .ct-app:not(.ct-app--student) .ct-btn--icon, .ct-composer .ct-btn--icon, :root:not(.role-student) .ct-dialog .ct-btn--icon { min-width: 44px; }
   .ct-pane-item > .ct-more { top: 6px; }
 
   /* Room for dialogs; 16px text keeps an iPhone from zooming into a field */
-  .ct-overlay { padding: 12px; }
-  .ct-dialog-head { padding-left: 16px; }
-  .ct-dialog-body { padding: 12px 16px 16px; }
-  .ct-dialog-foot { padding: 12px 16px; }
-  .ct-dialog .ct-input, .ct-app:not(.ct-app--student) .ct-input { font-size: 16px; }
+  :root:not(.role-student) .ct-overlay { padding: 12px; }
+  :root:not(.role-student) .ct-dialog-head { padding-left: 16px; }
+  :root:not(.role-student) .ct-dialog-body { padding: 12px 16px 16px; }
+  :root:not(.role-student) .ct-dialog-foot { padding: 12px 16px; }
+  .ct-app:not(.ct-app--student) .ct-input, .ct-composer .ct-input, .ct-md-pane textarea, :root:not(.role-student) .ct-dialog .ct-input { font-size: 16px; }
+  :root:not(.role-student) .ct-dialog .form-group :is(input:not([type="radio"], [type="checkbox"]), select, textarea) { min-height: 44px; font-size: 16px; }
 }

@@ -40,7 +40,7 @@ export function sidebarHtml({ items, active, username, roleLabel }) {
     <div class="ct-brand">${crownMark(28)}Chess Trainer</div>
     <nav class="ct-nav" aria-label="Main">${items
       .map((it) => `<button type="button" class="ct-nav-item${it.more ? ' ct-nav-item--more' : ''}"${it.id ? ` id="${it.id}"` : ''} data-route="${it.route}"${current(it, active)}>${icon(it.icon, 20)}${it.label}</button>`)
-      .join('')}${items.some((it) => it.more) ? `<button type="button" class="ct-nav-item ct-nav-more" data-more aria-haspopup="menu" aria-expanded="false">${icon('more', 20)}More</button>` : ''}</nav>
+      .join('')}${items.some((it) => it.more) ? `<button type="button" class="ct-nav-item ct-nav-more" data-more${items.some((it) => it.more && it.route === active) ? ' aria-current="true"' : ''} aria-haspopup="menu" aria-expanded="false">${icon('more', 20)}More</button>` : ''}</nav>
     <div class="ct-sidebar-user">
       <button type="button" class="ct-me" data-route="profile"${current(PROFILE, active)} title="My profile">
         ${myAvatar(username)}
@@ -67,6 +67,9 @@ export function setCurrentRoute(rootEl, route) {
     if (el.dataset.route === route) el.setAttribute('aria-current', 'page')
     else el.removeAttribute('aria-current')
   })
+  const more = rootEl.querySelector('[data-more]')
+  if (rootEl.querySelector('.ct-nav-item--more[aria-current]')) more?.setAttribute('aria-current', 'true')
+  else more?.removeAttribute('aria-current')
 }
 
 /**
