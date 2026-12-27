@@ -5,6 +5,8 @@
  * This replaces the direct database access with server API calls.
  */
 
+import { uploadFile } from './file-upload.js'
+
 export class ApiError extends Error {
   constructor(message, status, data) {
     super(message);
@@ -562,38 +564,18 @@ export class ApiClient {
   }
 
   /**
-   * Upload a video file (with XHR for progress callback).
+   * Upload a video for the library.
    * @param {File} file
    * @param {string} [folder]
    * @param {(pct: number) => void} [onProgress]
    */
   uploadVideo(file, folder, onProgress) {
-    return new Promise((resolve, reject) => {
-      const formData = new FormData()
-      formData.append('file', file)
-      if (folder) formData.append('folder', folder)
+    return uploadFile(this, 'video', file, { onProgress, finish: (id) => this.post('/videos', { id, folder }) })
+  }
 
-      const xhr = new XMLHttpRequest()
-      xhr.open('POST', `${this.baseUrl}/videos/upload`)
-      const token = this._authManager?.getAccessToken()
-      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
-
-      if (onProgress) {
-        xhr.upload.addEventListener('progress', (e) => {
-          if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100))
-        })
-      }
-
-      xhr.onload = () => {
-        try {
-          const data = JSON.parse(xhr.responseText)
-          if (xhr.status >= 200 && xhr.status < 300) resolve(data.data || data)
-          else reject(new Error(data.error || `Upload failed (${xhr.status})`))
-        } catch { reject(new Error('Invalid server response')) }
-      }
-      xhr.onerror = () => reject(new Error('Network error during upload'))
-      xhr.send(formData)
-    })
+  /** Upload a video or PDF for a lesson. @returns {Promise<{ file_path, file_name, file_size }>} */
+  uploadLessonFile(file, onProgress) {
+    return uploadFile(this, 'lesson', file, { onProgress, finish: (id) => this.post('/content/files', { id }) })
   }
 
   /** Update video fields. fields: { title?, description?, folder? } */

@@ -23,7 +23,7 @@ export function diskStore(root) {
       await fs.promises.mkdir(path.dirname(file), { recursive: true })
       const part = path.join(path.dirname(file), `.part-${path.basename(file)}`) // a cut-off upload never looks complete
       try {
-        await pipeline(body instanceof Readable ? body : Readable.from([body]), fs.createWriteStream(part))
+        await pipeline(Buffer.isBuffer(body) ? Readable.from([body]) : body, fs.createWriteStream(part))
         await fs.promises.rename(part, file)
       } catch (error) {
         await fs.promises.rm(part, { force: true })
@@ -41,7 +41,24 @@ export function diskStore(root) {
       return file.createReadStream()
     },
 
+    /** Replaces a file with the name `to`. */
+    async move(from, to) {
+      await fs.promises.mkdir(path.dirname(fileOf(to)), { recursive: true })
+      await fs.promises.rename(fileOf(from), fileOf(to))
+    },
+
     remove: (key) => fs.promises.rm(fileOf(key), { force: true }),
+
+    /** Uploads that nobody finished. */
+    async removeUnfinished(before) {
+      for (const folder of [...FOLDERS, 'incoming']) {
+        for (const name of await fs.promises.readdir(dirOf(folder)).catch(() => [])) {
+          if (folder !== 'incoming' && !name.startsWith('.part-')) continue
+          const file = path.join(dirOf(folder), name)
+          if ((await fs.promises.stat(file)).mtime < before) await fs.promises.rm(file, { force: true })
+        }
+      }
+    },
 
     async list() {
       const found = []

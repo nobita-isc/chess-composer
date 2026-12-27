@@ -35,6 +35,7 @@ import coursesRoute from './routes/courses.js';
 import lessonFilesRoute from './routes/lesson-files.js';
 import { hideKeys } from './lessons/file-links.js';
 import lessonContentRoute from './routes/lesson-content.js';
+import fileUploadsRoute, { uploadContent } from './routes/file-uploads.js';
 import videosRoute from './routes/videos.js';
 import gameAnalysesRoute from './routes/game-analyses.js';
 
@@ -45,6 +46,7 @@ const MB = 1024 * 1024;
 const BODY_LIMITS = [
   [/^\/api\/videos\/upload$/, 510 * MB],
   [/^\/api\/content\/upload$/, 110 * MB],
+  [/^\/api\/file-uploads\/content$/, 510 * MB],
   [/.*/, 12 * MB]
 ];
 
@@ -99,6 +101,9 @@ async function initializeServices() {
     .catch((error) => console.error('Could not list the uploaded files:', error.message));
   if (fileStore.kind === 'disk') await recorded; // a slow bucket must not keep the server from starting
 
+  await fileStore.removeUnfinished(new Date(Date.now() - 24 * 3600 * 1000))
+    .catch((error) => console.error('Could not remove unfinished uploads:', error.message));
+
   console.log('Initializing report manager...');
   await reportManager.initialize();
   console.log('Report manager initialized');
@@ -122,6 +127,8 @@ try {
 // Auth routes (public - no middleware)
 app.route('/api/auth', auth);
 
+app.put('/api/file-uploads/content', uploadContent); // its address holds the permission
+
 // Protected routes (require authentication)
 app.use('/api/*', authRequired());
 app.route('/api/users', usersRoute);
@@ -134,6 +141,7 @@ app.route('/api/exercises', exercises);
 app.route('/api/student-exercises', studentExercises);
 app.route('/api/courses', coursesRoute);
 app.route('/api', lessonContentRoute);
+app.route('/api/file-uploads', fileUploadsRoute);
 app.route('/api/videos', videosRoute);
 app.route('/api/game-analyses', gameAnalysesRoute);
 

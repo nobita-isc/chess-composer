@@ -11,16 +11,6 @@ import { button, setActiveTab, tabs } from '../shared/ui-parts.js'
 
 const SOURCES = [{ id: 'url', label: 'Video address' }, { id: 'file', label: 'Upload file' }]
 
-async function uploadFile(apiClient, file) {
-  const formData = new FormData()
-  formData.append('file', file)
-  const token = apiClient._authManager?.getAccessToken() || ''
-  const response = await fetch('/api/content/upload', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: formData })
-  const result = await response.json()
-  if (!result.success) throw new Error(result.error)
-  return result.data
-}
-
 /**
  * @param {object} opts
  * @param {object} opts.apiClient
@@ -88,7 +78,7 @@ export function showUploadDialog({ apiClient, contentType = 'video', replacing =
       submit.disabled = true
       submit.textContent = 'Uploading…'
       try {
-        const { file_path, file_size } = await uploadFile(apiClient, file)
+        const { file_path, file_size } = await apiClient.uploadLessonFile(file, (percent) => { submit.textContent = percent < 100 ? `Uploading… ${percent}%` : 'Processing…' })
         const isPdf = file.name.toLowerCase().endsWith('.pdf')
         result = { content_type: isPdf ? 'pdf' : 'video', title: name, file_path, file_size, description, xp_reward: isPdf ? 5 : 10 }
         dialog.close()

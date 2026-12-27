@@ -78,6 +78,11 @@ export class VideoLibraryRepository {
     return this.db.queryOne('SELECT * FROM videos WHERE id = ?', [id])
   }
 
+  /** @param {string} filePath @returns {Promise<object|null>} */
+  async findVideoByFile(filePath) {
+    return this.db.queryOne('SELECT * FROM videos WHERE file_path = ?', [filePath])
+  }
+
   /**
    * Return distinct non-empty folder strings sorted alphabetically.
    * @returns {Promise<string[]>}

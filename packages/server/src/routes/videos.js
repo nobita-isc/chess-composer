@@ -9,6 +9,9 @@ import { requireRole } from '../middleware/roleMiddleware.js'
 import { VideoLibraryRepository } from '../lessons/VideoLibraryRepository.js'
 import { database } from '../database/SqliteDatabase.js'
 import path from 'path'
+import { finishUpload } from '../files/uploads.js'
+import { uploadProblem } from './file-uploads.js'
+import { oneAtATime } from '../database/one-at-a-time.js'
 import { markFileDeleted, saveFile } from '../files/stored-files.js'
 
 const ALLOWED_MIMES = new Set(['video/mp4', 'video/webm', 'video/quicktime'])
@@ -76,6 +79,28 @@ videos.post('/upload', async (c) => {
     return c.json({ success: true, data: { ...row, url: relativePath } }, 201)
   } catch (err) {
     return c.json({ success: false, error: err.message }, 500)
+  }
+})
+
+// POST / — adds the video of an upload that has arrived (files/uploads.js). Repeated, it answers with the same video.
+const inTurn = oneAtATime()
+videos.post('/', async (c) => {
+  try {
+    const { id, title, folder, description } = await c.req.json()
+    const row = await inTurn(async () => {
+      const file = await finishUpload('video', id)
+      return await repo.findVideoByFile(file.address) ?? repo.createVideo({
+        title: (typeof title === 'string' && title.trim()) || file.name || path.basename(file.key),
+        description: typeof description === 'string' ? description : '',
+        file_path: file.address,
+        file_size: file.size,
+        mime_type: file.type,
+        folder: sanitizeFolder(folder)
+      })
+    })
+    return c.json({ success: true, data: { ...row, url: row.file_path } }, 201)
+  } catch (error) {
+    return uploadProblem(c, error)
   }
 })
 
