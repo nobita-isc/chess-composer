@@ -8,6 +8,7 @@ import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTemporaryDatabase } from '../../test-utils/temporary-postgres.js'
 import { startServer } from '../../test-utils/server-process.js'
+import { jpegOf } from '../../test-utils/small-jpeg.js'
 import { PUBLIC_PASSWORD } from '../../src/auth/public-defaults.js'
 
 const ADMIN_PASSWORD = 'Admin-for-this-test-1'
@@ -254,6 +255,21 @@ describe('the app on an empty Postgres', () => {
     await client.query('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()')
     await client.end()
     await expect.poll(async () => (await call('admin', 'GET', '/api/students')).status).toBe(200)
+  })
+
+  it('lets people change their name, photo and password', async () => {
+    const image = jpegOf(256, 256)
+    await ok('admin', 'POST', '/api/users', { username: 'second_admin', password: ADMIN_PASSWORD, role: 'admin' })
+    const session = async (password) => (await ok(null, 'POST', '/api/auth/login', { username: 'second_admin', password })).data
+    const before = await session(ADMIN_PASSWORD)
+    token.second = before.access_token
+    await ok('second', 'PUT', '/api/profile', { display_name: 'Hà' })
+    await ok('second', 'PUT', '/api/profile/avatar', { image })
+    expect((await ok('second', 'GET', '/api/profile')).data).toMatchObject({ username: 'second_admin', display_name: 'Hà', avatar: image })
+    const { data } = await ok('second', 'PUT', '/api/auth/password', { current_password: ADMIN_PASSWORD, new_password: 'Changed-by-me-1' })
+    expect((await call(null, 'POST', '/api/auth/refresh', { refresh_token: before.refresh_token })).status).toBe(401)
+    await ok(null, 'POST', '/api/auth/refresh', { refresh_token: data.refresh_token })
+    await session('Changed-by-me-1')
   })
 
   it('keeps tokens out of the log and sends the safety headers', async () => {

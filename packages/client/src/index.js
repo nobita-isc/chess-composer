@@ -12,6 +12,7 @@ import { renderLoginView } from './auth/LoginView.js'
 import { renderStudentDashboard } from './auth/StudentDashboard.js'
 import { renderUsersPage } from './auth/UserManagementPanel.js'
 import { renderCoursesPage } from './lessons/CourseManagementPage.js'
+import { renderProfilePage } from './profile/profile-page.js'
 import { renderVideoManagerPage } from './lessons/video-manager-page.js'
 import { renderAnalysisPage } from './analysis/analysis-page.js'
 import { HashRouter } from './core/HashRouter.js'
@@ -23,7 +24,7 @@ import {
   STUDENT_DEFAULT_PATH,
   LOGIN_PATH
 } from './core/routeConfig.js'
-import { ADMIN_NAV, bindFrame, setCurrentRoute, sidebarHtml } from './core/app-frame.js'
+import { ADMIN_NAV, bindFrame, setCurrentRoute, showMyProfile, sidebarHtml } from './core/app-frame.js'
 import { ChessQuizComposer } from './views/GenerateView.js'
 import { initSyncManager } from './shared/sync-manager.js'
 
@@ -86,6 +87,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       },
       renderAnalysis: (container) => {
         return renderStudentDashboard(container, apiClient, { initialTab: 'analysis' })
+      },
+      renderProfile: (container) => {
+        return renderStudentDashboard(container, apiClient, { initialTab: 'profile' })
       }
     })
 
@@ -115,6 +119,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     onNavigate: (path) => { window.location.hash = path },
     onLogout: () => authManager.logout()
   })
+  showMyProfile(sidebar, apiClient)
 
   // Initialize puzzle generator
   const app = new ChessQuizComposer()
@@ -140,7 +145,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderCourses: (container) => renderCoursesPage(container, apiClient),
     renderUsers: (container) => renderUsersPage(container, apiClient),
     renderVideos: (container) => renderVideoManagerPage(container),
-    renderAnalysis: (container) => renderAnalysisPage(container, apiClient)
+    renderAnalysis: (container) => renderAnalysisPage(container, apiClient),
+    renderProfile: (container) => { renderProfilePage(container, apiClient, authManager) }
   })
 
   const router = new HashRouter({

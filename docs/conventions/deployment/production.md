@@ -108,7 +108,7 @@ The old version answers until the new one is ready, and `web` waits up to 10 sec
 
 All belong to `api`, except `API_UPSTREAM` and `PORT` of `web`. Neither starts with a missing value; the log says which one.
 
-**The admin password is no variable**, because everybody with access to the Railway project can read those. Change it in the app under User Management. Forgotten: `npm run railway -- admin-password` (another account: `admin-password <name>`) asks for a new one and sends it through ssh to `api`, which stores only its hash. It needs the SSH key from the first setup. Run it again after `copy-data` into a running installation: the copy replaces the first admin. A new password does not end sessions that are already open; generate a new `JWT_SECRET` for `api` when somebody else may have signed in (everybody signs in again). Never set `ADMIN_PASSWORD`; the server ignores it and says so in the log.
+**The admin password is no variable**, because everybody with access to the Railway project can read those. Change it in the app under My profile. Forgotten: `npm run railway -- admin-password` (another account: `admin-password <name>`) asks for a new one and sends it through ssh to `api`, which stores only its hash. It needs the SSH key from the first setup. Run it again after `copy-data` into a running installation: the copy replaces the first admin. A new password signs that account out everywhere within 15 minutes. Never set `ADMIN_PASSWORD`; the server ignores it and says so in the log.
 
 ## Database and migrations
 

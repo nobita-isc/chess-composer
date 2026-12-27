@@ -588,6 +588,26 @@ export class ApiClient {
     return this.delete(`/videos/${id}`)
   }
 
+  // ==================== Own profile ====================
+  // The password: AuthManager.changePassword, because it replaces the tokens.
+
+  async getProfile() {
+    return (await this.get('/profile')).data
+  }
+
+  async updateProfile(data) {
+    return (await this.put('/profile', data)).data
+  }
+
+  /** @param {string} image - JPEG as data URL */
+  async setAvatar(image) {
+    return (await this.put('/profile/avatar', { image })).data
+  }
+
+  async removeAvatar() {
+    return (await this.delete('/profile/avatar')).data
+  }
+
   // ==================== User Management API (Admin) ====================
 
   async getUsers() {

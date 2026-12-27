@@ -1,0 +1,20 @@
+/* My profile, and photos in place of a letter */
+.ct-avatar { overflow: hidden; }
+.ct-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ct-avatar--96 { width: 96px; height: 96px; font-size: 36px; font-weight: 600; }
+.ct-profile { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 640px; }
+.ct-profile [hidden] { display: none; }
+.ct-profile-card { display: flex; flex-direction: column; gap: 20px; }
+.ct-profile-form { display: flex; flex-direction: column; gap: 16px; margin: 0; }
+.ct-profile-photo { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
+.ct-profile-facts { display: grid; gap: 12px; margin: 0; }
+.ct-profile-facts > div { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.ct-profile-facts dt { width: 140px; color: var(--text-2); }
+.ct-profile-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+
+/* The way to it: the person in the sidebar, the photo in the phone header */
+.ct-me { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0; border: 0; border-radius: var(--radius-8); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ct-me:hover .ct-sidebar-name, .ct-me[aria-current="page"] .ct-sidebar-name { text-decoration: underline; text-underline-offset: 3px; }
+.ct-me .ct-sidebar-name > * { display: block; }
+.ct-phone-head > .ct-actions { flex-wrap: nowrap; align-items: center; gap: 4px; }
+.ct-phone-me { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--radius-round); background: none; cursor: pointer; }

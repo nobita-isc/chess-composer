@@ -3,6 +3,7 @@
  * Data access layer for user management
  */
 
+import { newTokenVersion } from '../auth/token-version.js';
 import { database } from '../database/SqliteDatabase.js';
 import { isUniqueViolation } from '../database/unique-violation.js';
 
@@ -19,9 +20,9 @@ export class UserRepository {
       const now = new Date().toISOString();
 
       await database.run(
-        `INSERT INTO users (id, username, password_hash, role, student_id, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [id, username, password_hash, role, student_id, now, now]
+        `INSERT INTO users (id, username, password_hash, token_version, role, student_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, username, password_hash, newTokenVersion(), role, student_id, now, now]
       );
 
       return {
@@ -53,6 +54,46 @@ export class UserRepository {
     );
   }
 
+  /** With the version that refresh tokens are compared with. */
+  async findForToken(id) {
+    return database.queryOne('SELECT id, username, role, student_id, token_version FROM users WHERE id = ?', [id]);
+  }
+
+  async findPassword(id) {
+    return database.queryOne('SELECT id, username, role, student_id, password_hash FROM users WHERE id = ?', [id]);
+  }
+
+  /**
+   * Ends all sessions of the account.
+   * @returns {Promise<number|null>} the new token version; null when the password was changed in the meantime
+   */
+  async replacePassword(id, { oldHash, newHash }) {
+    const version = newTokenVersion();
+    const { changes } = await database.run(
+      'UPDATE users SET password_hash = ?, token_version = ?, updated_at = ? WHERE id = ? AND password_hash = ?',
+      [newHash, version, new Date().toISOString(), id, oldHash]
+    );
+    return changes === 1 ? version : null;
+  }
+
+  async findProfile(id) {
+    return database.queryOne(
+      `SELECT u.username, u.role, u.display_name, u.avatar, s.name as student_name
+       FROM users u
+       LEFT JOIN students s ON u.student_id = s.id
+       WHERE u.id = ?`,
+      [id]
+    );
+  }
+
+  async setDisplayName(id, name) {
+    await database.run('UPDATE users SET display_name = ?, updated_at = ? WHERE id = ?', [name, new Date().toISOString(), id]);
+  }
+
+  async setAvatar(id, image) {
+    await database.run('UPDATE users SET avatar = ?, updated_at = ? WHERE id = ?', [image, new Date().toISOString(), id]);
+  }
+
   async findByStudentId(studentId) {
     return database.queryOne(
       'SELECT id, username, role, student_id, created_at, updated_at FROM users WHERE student_id = ?',
@@ -63,7 +104,7 @@ export class UserRepository {
   async findAll() {
     return database.query(
       `SELECT u.id, u.username, u.role, u.student_id, u.created_at, u.updated_at,
-              s.name as student_name
+              u.display_name, u.avatar, s.name as student_name
        FROM users u
        LEFT JOIN students s ON u.student_id = s.id
        ORDER BY u.created_at ASC`
@@ -87,8 +128,8 @@ export class UserRepository {
 
       if (data.password_hash) {
         await database.run(
-          `UPDATE users SET username = ?, password_hash = ?, role = ?, student_id = ?, updated_at = ? WHERE id = ?`,
-          [updated.username, data.password_hash, updated.role, updated.student_id, updated.updated_at, id]
+          `UPDATE users SET username = ?, password_hash = ?, token_version = ?, role = ?, student_id = ?, updated_at = ? WHERE id = ?`,
+          [updated.username, data.password_hash, newTokenVersion(), updated.role, updated.student_id, updated.updated_at, id]
         );
       } else {
         await database.run(

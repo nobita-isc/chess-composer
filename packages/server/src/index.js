@@ -26,6 +26,7 @@ import { serveClient } from './client-files.js';
 import { authRequired } from './middleware/authMiddleware.js';
 import auth from './routes/auth.js';
 import usersRoute from './routes/users.js';
+import profileRoute from './routes/profile.js';
 import puzzles from './routes/puzzles.js';
 import themes from './routes/themes.js';
 import reports from './routes/reports.js';
@@ -135,6 +136,7 @@ app.route('/api/auth', auth);
 // Protected routes (require authentication)
 app.use('/api/*', authRequired());
 app.route('/api/users', usersRoute);
+app.route('/api/profile', profileRoute);
 app.route('/api/puzzles', puzzles);
 app.route('/api/themes', themes);
 app.route('/api/reports', reports);

@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 vi.mock('../src/users/UserRepository.js', () => ({
   userRepository: {
     findByUsername: vi.fn(),
-    findById: vi.fn()
+    findForToken: vi.fn()
   }
 }))
 
@@ -58,7 +58,7 @@ describe('AuthService', () => {
   describe('refreshAccessToken', () => {
     it('issues new tokens from valid refresh token', async () => {
       const refreshToken = service.generateRefreshToken({ id: 'u1', username: 'test', role: 'admin' })
-      userRepository.findById.mockResolvedValue({ id: 'u1', username: 'test', role: 'admin', student_id: null })
+      userRepository.findForToken.mockResolvedValue({ id: 'u1', username: 'test', role: 'admin', student_id: null, token_version: 0 })
 
       const result = await service.refreshAccessToken(refreshToken)
 
@@ -77,7 +77,7 @@ describe('AuthService', () => {
 
     it('rejects if user no longer exists', async () => {
       const refreshToken = service.generateRefreshToken({ id: 'deleted_user', username: 'ghost', role: 'student' })
-      userRepository.findById.mockResolvedValue(null)
+      userRepository.findForToken.mockResolvedValue(null)
 
       const result = await service.refreshAccessToken(refreshToken)
       expect(result.success).toBe(false)
@@ -119,7 +119,7 @@ describe('AuthService', () => {
 
     it('succeeds with correct credentials', async () => {
       const hash = await service.hashPassword('Correct1')
-      userRepository.findByUsername.mockResolvedValue({ id: 'u1', username: 'admin', password_hash: hash, role: 'admin', student_id: null })
+      userRepository.findByUsername.mockResolvedValue({ id: 'u1', username: 'admin', password_hash: hash, role: 'admin', student_id: null, token_version: 0 })
 
       const result = await service.login('admin', 'Correct1')
       expect(result.success).toBe(true)

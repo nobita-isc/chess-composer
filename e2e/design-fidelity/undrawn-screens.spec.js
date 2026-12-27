@@ -57,6 +57,8 @@ const OPEN = [
   ['create-puzzle-board', 'Reports', {}, async (page) => { await page.click('#create-puzzle-btn'); await page.click('.ct-dialog [data-tab="interactive"]'); await page.waitForTimeout(300) }],
   ['create-user', 'Users', { 'GET /students': STUDENTS }, (page) => page.click('#create-user-btn')],
   ['edit-user', 'Users', { 'GET /students': STUDENTS }, (page) => page.locator('[data-action="edit"]').first().click()],
+  ['profile', 'Users', {}, () => {}, { hash: '/profile', ready: '.ct-profile-card' }],
+  ['profile-phone', 'MobileCourses', {}, () => {}, { hash: '/profile', ready: '.ct-profile-card' }],
   ['composer', 'Courses', {}, async (page) => { await page.locator('.ct-item').last().locator('[data-action="edit"]').click(); await page.locator('#pc-board cg-board').waitFor() }],
   ['uploader', 'GameReview', { 'GET /game-analyses': GAMES }, (page) => page.getByRole('button', { name: /upload|add/i }).first().click()],
   ['games', 'GameReview', { 'GET /game-analyses': GAMES }, () => {}],

@@ -39,21 +39,10 @@ export class AuthService {
       return { success: false, passwordWasRight: true, error: 'This account needs a new password. Ask your teacher to set one.' };
     }
 
-    const tokenPayload = {
-      id: user.id,
-      username: user.username,
-      role: user.role,
-      student_id: user.student_id
-    };
-
-    const accessToken = this.generateAccessToken(tokenPayload);
-    const refreshToken = this.generateRefreshToken(tokenPayload);
-
     return {
       success: true,
       data: {
-        access_token: accessToken,
-        refresh_token: refreshToken,
+        ...this.tokensFor(user),
         user: {
           id: user.id,
           username: user.username,
@@ -62,6 +51,12 @@ export class AuthService {
         }
       }
     };
+  }
+
+  /** @param {{ id: string, username: string, role: string, student_id: string|null, token_version: number }} user */
+  tokensFor({ id, username, role, student_id, token_version: version }) {
+    const payload = { id, username, role, student_id };
+    return { access_token: this.generateAccessToken(payload), refresh_token: this.generateRefreshToken({ ...payload, version }) };
   }
 
   generateAccessToken(payload) {
@@ -92,29 +87,36 @@ export class AuthService {
       return { success: false, error: 'Invalid refresh token' };
     }
 
-    const user = await userRepository.findById(decoded.id);
+    const user = await userRepository.findForToken(decoded.id);
 
     if (!user) {
       return { success: false, error: 'User no longer exists' };
     }
+    // Tokens from before versions have none; the column begins with 0.
+    if ((decoded.version ?? 0) !== user.token_version) {
+      return { success: false, error: 'The password was changed. Sign in again' };
+    }
 
-    const tokenPayload = {
-      id: user.id,
-      username: user.username,
-      role: user.role,
-      student_id: user.student_id
-    };
+    return { success: true, data: this.tokensFor(user) };
+  }
 
-    const accessToken = this.generateAccessToken(tokenPayload);
-    const newRefreshToken = this.generateRefreshToken(tokenPayload);
+  /**
+   * @param {{ password_hash: string }} user - from findPassword
+   * @returns {Promise<{ success: boolean, wrongPassword?: boolean, error?: string, data?: object }>} data: new tokens;
+   *   those of all other sessions no longer work
+   */
+  async changePassword(user, { current, next }) {
+    // First, whatever the new one is: otherwise the answer would tell the current one without counting the try.
+    if (!await this.comparePassword(current, user.password_hash)) {
+      return { success: false, wrongPassword: true, error: 'The current password is wrong' };
+    }
+    const { valid, errors } = this.validatePassword(next);
+    if (!valid) return { success: false, error: errors.join('. ') };
+    if (await this.comparePassword(next, user.password_hash)) return { success: false, error: 'The new password is the same as the current one' };
 
-    return {
-      success: true,
-      data: {
-        access_token: accessToken,
-        refresh_token: newRefreshToken
-      }
-    };
+    const version = await userRepository.replacePassword(user.id, { oldHash: user.password_hash, newHash: await this.hashPassword(next) });
+    if (version === null) return { success: false, error: 'The password was changed in the meantime. Try again' };
+    return { success: true, data: this.tokensFor({ ...user, token_version: version }) };
   }
 
   async hashPassword(password) {
