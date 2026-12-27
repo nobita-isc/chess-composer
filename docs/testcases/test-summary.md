@@ -21,7 +21,7 @@
 
 | Priority | LSN | WEX | PSL | PPL | Total |
 |----------|-----|-----|-----|-----|-------|
-| P0       | 11   | 12  | 9   | 8   | 40    |
+| P0       | 11  | 12  | 9   | 8   | 40    |
 | P1       | 13  | 20  | 11  | 9   | 53    |
 | P2       | 5   | 5   | 6   | 4   | 20    |
 | Low      | 1   | 3   | 0   | 0   | 4     |
@@ -45,7 +45,7 @@
 
 | Module           | Spec File                        | Automated TCs | Manual-only TCs                        |
 |------------------|----------------------------------|---------------|----------------------------------------|
-| lessons          | `e2e/lessons.spec.ts`            | 20            | Visual, a14y                           |
+| lessons          | `e2e/lessons.spec.ts`            | 20            | Visual, a11y                           |
 | weekly-exercises | `e2e/weekly-exercises.spec.ts`   | 30            | Visual, a11y, mobile                   |
 | puzzle-solving   | `e2e/puzzle-solving.spec.ts`     | 20            | Snapback timing, promotion dismiss, token expiry |
 | puzzle-play      | `e2e/puzzle-play.spec.ts`        | 17            | Snapback timing, board flip visual     |
