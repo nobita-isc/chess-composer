@@ -7,7 +7,7 @@ last_verified: "2026-12-27"
 
 # Production
 
-Railway, described in `.railway/railway.ts`. The image, the copy to Postgres 16 and the tests on Postgres 18 (Railway's version) were run locally. The first setup below ran against Railway on 2026-12-27. Not tried there yet: a rollback, and restoring a backup.
+Railway, described in `.railway/railway.ts`. The image, the copy to Postgres 16 and the tests on Postgres 18 (Railway's version) were run locally. The first setup below ran against Railway on 2026-12-27. A database backup was restored into a separate service the same day and had the same row counts. Not tried there yet: a rollback.
 
 ## Purpose and data
 
@@ -129,7 +129,20 @@ At server start. A failed migration stops the start and the health check fails. 
 
 ## Rollback
 
-Deployments of `web`, the previous one, Redeploy. The next merge that changes the app deploys `main` again, so revert the faulty change there too. Migrations only add, so the previous version runs on the new schema. Data itself comes back only from a backup: turn on backups for both volumes in Railway before the first students use it.
+Deployments of `web`, the previous one, Redeploy. The next merge that changes the app deploys `main` again, so revert the faulty change there too. Migrations only add, so the previous version runs on the new schema. Data itself comes back only from a backup.
+
+## Backups
+
+`postgres` and `web` (volume `uploads`) are backed up daily (kept 6 days) and weekly (kept 27 days): the service, Backups. Make one by hand before a risky change.
+
+To look into a backup or to test one, without touching the running database:
+
+1. `postgres`, Backups, the menu of a backup, **Restore into new service**. It takes about two minutes and stages a new service without a public address. "Restore" next to it replaces the running database instead.
+2. Check that the staged change only creates this service, then deploy it.
+3. Compare, for example `railway ssh --service <copy> -- "psql -U postgres -d railway -c 'select count(*) from users'"` and the same with `--service postgres`.
+4. Delete the copy and its volume the same day: it holds personal data. Run no `apply` while it exists; it is not in `railway.ts`.
+
+To bring data back for good, use **Restore**: everything written after the backup is then gone.
 
 ## Logs and monitoring
 
