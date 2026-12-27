@@ -28,7 +28,7 @@ Instructions for setting up Chess Composer in development and production.
 git clone https://github.com/your-org/chess-composer.git
 cd chess-composer
 
-npm install
+npm ci
 ```
 
 ### 2. Build SQLite Database

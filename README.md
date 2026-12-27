@@ -6,7 +6,7 @@ Web-based chess puzzle generator for teachers and students. Create themed weekly
 
 ```bash
 # Install dependencies
-npm install
+npm ci
 
 # Start development (client: 3000, server: 3001)
 npm run dev

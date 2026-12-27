@@ -109,6 +109,9 @@ deploy() {
     [ "$answer" = y ] || fail "Nothing was deployed. To make the changes: npm run railway -- apply"
   fi
 
+  # The image has the npm of Node 22. A newer npm can write a lock file that this one refuses.
+  npx --yes npm@10 ci --dry-run --ignore-scripts --no-audit --no-fund >/dev/null ||
+    fail "package-lock.json does not fit the npm of the image. Write it again: npx npm@10 install --package-lock-only"
   npm test
   npm run test:e2e
   need_current_main # the tests take a while
