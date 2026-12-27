@@ -9,7 +9,7 @@ const headers = { Authorization: `Bearer ${adminToken}` }
 test('a video for the library and a PDF for a lesson', async ({ page }) => {
   const created = async (path, data) => (await (await page.request.post(`${API_BASE}${path}`, { headers, data })).json()).data.id
   const course = await created('/courses', { title: `Uploads ${Date.now()}` })
-  await created(`/courses/${course}/lessons`, { title: 'One' })
+  const lesson = await created(`/courses/${course}/lessons`, { title: 'One' })
   await page.addInitScript((value) => localStorage.setItem('chess_access_token', value), adminToken)
 
   await page.goto('/#/videos')
@@ -21,8 +21,8 @@ test('a video for the library and a PDF for a lesson', async ({ page }) => {
   await page.locator('[data-dialog-close]').last().click()
   await expect(page.getByText(name)).toBeVisible()
 
-  await page.goto(`/#/courses/${course}`)
-  await page.getByRole('button', { name: 'PDF' }).first().click()
+  await page.goto(`/#/courses/${course}/lessons/${lesson}`)
+  await page.getByRole('button', { name: 'Add PDF' }).click()
   await page.locator('#uc-file').setInputFiles({ name: 'sheet.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })
   await page.locator('[data-action="add"]').click()
   await expect(page.locator('#uc-file')).toBeHidden()
