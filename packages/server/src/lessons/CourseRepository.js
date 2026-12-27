@@ -181,6 +181,11 @@ export class CourseRepository {
     }
   }
 
+  /** The student's progress stays, for the case that the course is assigned again. */
+  async unassignCourse(courseId, studentId) {
+    await database.run('DELETE FROM course_assignments WHERE course_id = ? AND student_id = ?', [courseId, studentId])
+  }
+
   async isAssigned(courseId, studentId) {
     return Boolean(await database.queryOne('SELECT id FROM course_assignments WHERE course_id = ? AND student_id = ?', [courseId, studentId]))
   }
@@ -217,29 +222,28 @@ export class CourseRepository {
 
   // ==================== Progress ====================
 
+  /**
+   * The row of an item stays for good: it records that the student got the points.
+   * @returns {Promise<{ success: true, first: boolean }>} first: never completed before, so the points are due
+   */
   async markContentComplete(studentId, contentId, data = {}) {
-    const id = generateId('lp')
     const now = new Date().toISOString()
-    try {
-      await database.run(
-        `INSERT INTO lesson_progress (id, student_id, content_id, completed, puzzle_result, completed_at, xp_earned)
-         VALUES (?, ?, ?, 1, ?, ?, ?)`,
-        [id, studentId, contentId, data.puzzle_result || null, now, data.xp_earned || 0]
-      )
-    } catch (err) {
-      if (isUniqueViolation(err)) {
-        await database.run(
-          'UPDATE lesson_progress SET completed = 1, completed_at = ?, xp_earned = ? WHERE student_id = ? AND content_id = ?',
-          [now, data.xp_earned || 0, studentId, contentId]
-        )
-      } else { throw err }
-    }
-    return { success: true }
+    const { changes } = await database.run(
+      `INSERT INTO lesson_progress (id, student_id, content_id, completed, puzzle_result, completed_at, xp_earned)
+       VALUES (?, ?, ?, 1, ?, ?, ?) ON CONFLICT (student_id, content_id) DO NOTHING`,
+      [generateId('lp'), studentId, contentId, data.puzzle_result || null, now, data.xp_earned || 0]
+    )
+    if (changes > 0) return { success: true, first: true }
+    await database.run(
+      'UPDATE lesson_progress SET completed = 1, completed_at = ?, puzzle_result = COALESCE(puzzle_result, ?) WHERE student_id = ? AND content_id = ?',
+      [now, data.puzzle_result || null, studentId, contentId]
+    )
+    return { success: true, first: false }
   }
 
   async resetContentProgress(studentId, contentId) {
     await database.run(
-      'DELETE FROM lesson_progress WHERE student_id = ? AND content_id = ?',
+      'UPDATE lesson_progress SET completed = 0, completed_at = NULL, puzzle_result = NULL WHERE student_id = ? AND content_id = ?',
       [studentId, contentId]
     )
   }

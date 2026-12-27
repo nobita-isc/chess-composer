@@ -364,6 +364,7 @@ export class ApiClient {
   async deleteContent(id) { return await this.delete(`/content/${id}`); }
   async reorderContent(lessonId, orderedIds) { return await this.put(`/lessons/${lessonId}/reorder`, { orderedIds }); }
   async assignCourse(courseId, studentIds) { return await this.post(`/courses/${courseId}/assign`, { studentIds }); }
+  async unassignCourse(courseId, studentId) { return await this.delete(`/courses/${courseId}/assignments/${studentId}`); }
   async getCourseAssignments(id) { return (await this.get(`/courses/${id}/assignments`)).data; }
   async previewCourse(id) { return (await this.get(`/courses/${id}/preview`)).data; }
   async getMyCourses() { return (await this.get('/my/courses')).data; }

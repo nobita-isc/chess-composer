@@ -195,15 +195,16 @@ lessonContent.put('/my/content/:id/complete', async (c) => {
     const body = await c.req.json()
     const xpReward = content.xp_reward || 10
 
-    await courseRepository.markContentComplete(user.student_id, contentId, {
+    const { first } = await courseRepository.markContentComplete(user.student_id, contentId, {
       puzzle_result: body.puzzle_result || null,
       xp_earned: xpReward
     })
 
-    await courseRepository.addXP(user.student_id, xpReward)
+    const xpEarned = first ? xpReward : 0
+    await courseRepository.addXP(user.student_id, xpEarned) // without points it still counts for the streak
     const newBadges = await courseRepository.checkAndAwardBadges(user.student_id, content.course_id)
 
-    return c.json({ success: true, xp_earned: xpReward, new_badges: newBadges })
+    return c.json({ success: true, xp_earned: xpEarned, new_badges: newBadges })
   } catch (error) {
     return c.json({ success: false, error: error.message }, 500)
   }

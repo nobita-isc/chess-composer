@@ -112,6 +112,15 @@ courses.get('/:id/assignments', requireRole('admin'), async (c) => {
   }
 })
 
+courses.delete('/:id/assignments/:studentId', requireRole('admin'), async (c) => {
+  try {
+    await courseRepository.unassignCourse(c.req.param('id'), c.req.param('studentId'))
+    return c.json({ success: true })
+  } catch (error) {
+    return c.json({ success: false, error: error.message }, 500)
+  }
+})
+
 // ==================== Preview ====================
 
 courses.get('/:id/preview', requireRole('admin'), async (c) => {
