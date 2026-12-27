@@ -66,6 +66,16 @@ describe('who may use an assignment', () => {
   })
 })
 
+it('keeps no PDF when the database fails to record it', async () => {
+  const prepare = shared.db.prepare.bind(shared.db)
+  shared.db.prepare = (sql) => { if (sql.startsWith('UPDATE student_exercises')) throw new Error('Connection terminated'); return prepare(sql) }
+  const files = readdirSync(uploads)
+  const body = new FormData()
+  body.append('file', new File(['%PDF-1.4'], 'answer.pdf', { type: 'application/pdf' }))
+  expect((await as('student', 's1').form('/a1/upload', body)).status).toBe(500)
+  expect(readdirSync(uploads)).toEqual(files)
+})
+
 describe('a grade', () => {
   const grade = () => as('admin')('/a1/grade', 'PUT', { score: 2, notes: 'Good', puzzleResults: '1,1' })
 

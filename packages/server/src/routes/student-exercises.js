@@ -120,7 +120,8 @@ studentExercises.post('/:id/upload', async (c) => {
     const filename = `answer_${id}_${timestamp}.pdf`;
     await saveFile(`answers/${filename}`, buffer);
 
-    const result = await exerciseService.uploadAnswerPdf(id, filename, { byStudent: c.get('user').role !== 'admin' });
+    const result = await exerciseService.uploadAnswerPdf(id, filename, { byStudent: c.get('user').role !== 'admin' })
+      .catch(async (error) => { await discardFile(`answers/${filename}`); throw error; });
 
     if (!result.success) {
       await discardFile(`answers/${filename}`);
