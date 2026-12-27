@@ -132,6 +132,7 @@ describe('saving a student\'s progress', () => {
     await progress.settled()
     progress.leave(0) // only looked at
     await progress.settled()
+    expect(save).toHaveBeenCalledTimes(2)
     expect(progress.results).toEqual([null, true, null])
   })
 
