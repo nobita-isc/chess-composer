@@ -68,8 +68,8 @@ Merging B or C deploys nothing by itself: `.railway/` and `docs/` are in no watc
 
 ## Implementation Steps
 - [x] 1. Images, Caddyfile and tests on this computer.
-- [ ] 2. (P) Merge A. `plan`: 1 to add (`api`), 0 to destroy. `apply`. The source of `api` has `checkSuites: true` ("Wait for CI"). It must have no public domain.
-- [ ] 3. (P) From the `web` container, `wget -qO- http://api.railway.internal:3001/health` answers ok, and the log of `api` shows the right number of puzzles.
+- [x] 2. (P) Merge A. `plan`: 1 to add (`api`), 0 to destroy. `apply`. The source of `api` has `checkSuites: true` ("Wait for CI"). It must have no public domain.
+- [x] 3. (P) From the `web` container, `wget -qO- http://api.railway.internal:3001/health` answers ok, and the log of `api` shows the right number of puzzles.
 - [ ] 4. (P) Last use of the volume: make a backup of `uploads` by hand, then download it with `railway volume files` to a place the user names. Compare count and bytes with phase 05, and check that `files-backup` is complete. After step 7 no service can read the volume, and its schedule stops. The download holds personal data: it is deleted in phase 07.
 - [ ] 5. Tell teachers and students that everybody signs in again once. Choose a quiet hour. Merge no migration between A and the end of step 7: two services would run it at once.
 - [ ] 6. (P) Restart `api`, so that it knows the puzzles blocked since step 2. Merge B. Before `apply`, read `plan`: the only line that takes something away is the mount of `uploads` on `web`. Stop at any other, above all a deleted service, volume or bucket. When Railway cannot detach it without deleting, stop and leave it mounted on `web` until phase 07.

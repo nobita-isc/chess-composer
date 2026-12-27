@@ -57,17 +57,20 @@ export default defineRailway(() => {
     },
   });
 
+  // The pages. Passes /api, /uploads and /health on to api.
   const web = service("web", {
     source,
     build: {
       builder: "DOCKERFILE",
-      dockerfilePath: "Dockerfile",
-      watchPatterns: ["/packages/**", "/Dockerfile", "/.dockerignore", "/package.json", "/package-lock.json"], // what the image is made of
+      dockerfilePath: "docker/web.Dockerfile",
+      watchPatterns: ["/packages/client/**", "/docker/web.Dockerfile", "/docker/Caddyfile", "/.dockerignore", "/package.json", "/package-lock.json"],
     },
-    healthcheck: "/health",
-    replicas: 1, // a volume belongs to one instance
-    volumeMounts: { [UPLOADS]: uploads },
+    healthcheck: "/",
+    replicas: 1,
     env: {
+      PORT: "8080", // the domain points to it
+      API_UPSTREAM: "api.railway.internal:3001",
+      // Not used any more. They stay for a few days, so that the version before the two services can run again.
       DATABASE_URL: db.env.DATABASE_URL, // private network
       FILE_STORE: "bucket",
       UPLOADS_DIR: UPLOADS, // the files as they were before they moved to the bucket

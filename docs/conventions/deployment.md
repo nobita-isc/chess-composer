@@ -30,6 +30,6 @@ Names and store only, never values. Every variable the code reads is listed in `
 
 ## Migrations
 
-They run at every server start, before it accepts requests; a failed one stops the start, and the app may be down until the previous version is redeployed. Migrations are additive and backward-compatible, so the previous release still runs against the new schema.
+They run at every server start, before it accepts requests; a failed one stops the start, and the previous version goes on running. Migrations are additive and backward-compatible, so the previous release still runs against the new schema.
 
 Agent guardrails: `.claude/rules/deployment.md`
