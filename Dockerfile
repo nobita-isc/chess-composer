@@ -1,5 +1,5 @@
 # Server and built client in one image. See docs/conventions/deployment/production.md.
-FROM node:22-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/client/package.json packages/client/
@@ -8,7 +8,7 @@ RUN npm ci --no-audit --no-fund
 COPY packages/client packages/client
 RUN npm run build
 
-FROM node:22-alpine
+FROM node:24-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./
