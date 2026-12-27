@@ -1,0 +1,115 @@
+// @vitest-environment jsdom
+/** A student's answers survive failed saves and quick reopening, and older results never replace newer ones. */
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+let queue = []
+let viewer
+let nextId = 1
+vi.mock('../src/shared/offline-storage.js', () => ({
+  getSyncQueue: async () => [...queue],
+  addToSyncQueue: async (item) => { queue.push({ id: `q${nextId++}`, ...item }) },
+  clearSyncQueueItem: async (id) => { queue = queue.filter((i) => i.id !== id) }
+}))
+vi.mock('../src/exercises/ExercisePuzzleViewer.js', () => ({ openExercisePuzzleViewer: (exercise, opts) => { viewer = opts } }))
+vi.mock('../src/shared/toast.js', () => ({ showToast: vi.fn() }))
+const { openStudentExercise } = await import('../src/student/open-exercise.js')
+const { flushSyncQueue, initSyncManager } = await import('../src/shared/sync-manager.js')
+
+const listed = { id: 'a1', student_id: 's1', exercise_id: 'e1', status: 'assigned', puzzle_results: null, puzzle_hints: null }
+const URL = '/api/student-exercises/a1/attempt'
+
+/** A server that remembers what it was sent. */
+function server({ row = {}, online = true } = {}) {
+  const state = { online, row: { ...listed, ...row } }
+  const save = async (results, hints) => {
+    if (!state.online) throw new TypeError('Failed to fetch')
+    Object.assign(state.row, { puzzle_results: results, puzzle_hints: hints })
+  }
+  return {
+    state,
+    baseUrl: '/api',
+    getExercise: async () => ({ puzzles: [{}, {}, {}] }),
+    getStudentExercises: async () => [{ ...state.row }],
+    saveStudentAttempt: vi.fn((id, score, results, hints) => save(results, hints)),
+    send: vi.fn((item) => save(item.body.puzzleResults, item.body.puzzleHints))
+  }
+}
+const waiting = (puzzleResults) => ({ id: 'old', url: URL, method: 'PUT', body: { score: 1, puzzleResults, puzzleHints: null } })
+const useSender = (api, signedIn = true) => initSyncManager({ isSignedIn: () => signedIn, send: api.send })
+
+beforeEach(async () => { queue = []; viewer = null; useSender(server(), false); await flushSyncQueue() })
+
+describe('openStudentExercise', () => {
+  it('starts from what the server has, not from the list drawn before', async () => {
+    const api = server()
+    await openStudentExercise(api, listed)
+    viewer.progress.solved(0)
+    viewer.progress.solved(1)
+    viewer.onClose() // the list is not drawn again yet
+    await openStudentExercise(api, listed)
+    viewer.progress.solved(2)
+    await viewer.progress.settled()
+    expect(api.state.row.puzzle_results).toBe('1,1,1')
+  })
+
+  it('keeps answers on the device as soon as a save fails, without waiting for the screen to close', async () => {
+    const api = server({ online: false })
+    await openStudentExercise(api, listed)
+    viewer.progress.solved(0)
+    await viewer.progress.settled()
+    viewer.progress.solved(1)
+    await viewer.progress.settled()
+    expect(queue.map((i) => i.body.puzzleResults)).toEqual(['1,1,'])
+  })
+
+  it('drops the waiting answers once newer ones are saved', async () => {
+    const api = server({ online: false })
+    await openStudentExercise(api, listed)
+    viewer.progress.solved(0)
+    await viewer.progress.settled()
+    api.state.online = true
+    viewer.progress.solved(1)
+    await viewer.onClose()
+    expect(queue).toEqual([])
+    expect(api.state.row.puzzle_results).toBe('1,1,')
+  })
+
+  it('sends waiting answers before it opens, and continues from them', async () => {
+    const api = server()
+    queue = [waiting('1,,')]
+    useSender(api)
+    await openStudentExercise(api, listed)
+    expect(api.state.row.puzzle_results).toBe('1,,')
+    expect(viewer.startIndex).toBe(1)
+    expect(queue).toEqual([])
+  })
+
+  it('leaves its own waiting answers alone while it is open', async () => {
+    const api = server({ online: false })
+    await openStudentExercise(api, listed)
+    viewer.progress.solved(0)
+    await viewer.progress.settled()
+    useSender(api)
+    await flushSyncQueue()
+    expect(api.send).not.toHaveBeenCalled()
+    await viewer.onClose()
+  })
+
+  it('shows the teacher\'s marks when the exercise was graded meanwhile', async () => {
+    queue = [waiting('1,1,1')]
+    await openStudentExercise(server({ row: { status: 'graded', puzzle_results: '1,0,0' } }), listed)
+    expect(viewer.progress.results).toEqual([true, false, false])
+    expect(queue).toEqual([])
+  })
+})
+
+describe('sending waiting answers', () => {
+  it('removes what was sent or refused for good, and keeps the rest, also for another student', async () => {
+    const answers = { other: { status: 403 }, a: null, b: { status: 400 }, c: { status: 500 } }
+    queue = Object.keys(answers).map((id) => ({ ...waiting('1,,'), id, url: id }))
+    initSyncManager({ isSignedIn: () => true, send: async ({ url }) => { if (answers[url]) throw answers[url] } })
+    await flushSyncQueue()
+    expect(queue.map((i) => i.id)).toEqual(['other', 'c'])
+    expect(document.getElementById('sync-badge').textContent).toBe('1 unsaved') // only their own
+  })
+})

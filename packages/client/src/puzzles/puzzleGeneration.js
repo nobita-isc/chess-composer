@@ -169,6 +169,7 @@ export function processPuzzles(puzzleData, selectedThemes) {
       theme: puzzleTheme,
       themeName: formatThemeName(puzzleTheme),
       themeNames,
+      themes: puzzleThemesList,
       opponentMove: puzzle.opponentMoveSAN,
       solution: puzzle.solutionSAN || puzzle.solution,
       solutionLine: puzzle.solutionLine || [],

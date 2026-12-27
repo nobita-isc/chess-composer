@@ -4,46 +4,45 @@
  * Renders selected themes as tags with remove buttons.
  */
 
-function escapeHtml(str) {
-  if (!str) return ''
-  return str.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
+import { themeLabel } from './theme-label.js'
+import { icon } from './ui-icons.js'
+import { escapeHtml } from './ui-parts.js'
 
 /**
  * Create a multi-select theme picker inside a container element.
  * @param {HTMLElement} containerEl - Element to render into
  * @param {Array<{theme: string, count: number, category: string, label: string}>} themes - Available themes
+ * @param {{ tagsEl?: HTMLElement }} [opts] - where the chosen themes are listed; below the field by default
  * @returns {{ getSelected: () => string[], destroy: () => void }}
  */
-export function createThemeMultiSelect(containerEl, themes) {
+export function createThemeMultiSelect(containerEl, themes, opts = {}) {
   const selected = new Set()
   let isOpen = false
 
   containerEl.innerHTML = `
     <div class="tms-wrap">
-      <div class="tms-input-area">
-        <div class="tms-tags" id="tms-tags"></div>
-        <input type="text" class="tms-search" id="tms-search" placeholder="Search themes..." autocomplete="off" />
-      </div>
+      <input type="text" class="tms-search ct-input" id="tms-search" placeholder="Any theme" autocomplete="off"
+        role="combobox" aria-label="Themes" aria-expanded="false" aria-controls="tms-dropdown">
       <div class="tms-dropdown" id="tms-dropdown" style="display:none"></div>
+      ${opts.tagsEl ? '' : '<div class="tms-tags"></div>'}
     </div>
   `
 
-  const tagsEl = containerEl.querySelector('#tms-tags')
+  const tagsEl = opts.tagsEl || containerEl.querySelector('.tms-tags')
   const searchInput = containerEl.querySelector('#tms-search')
   const dropdown = containerEl.querySelector('#tms-dropdown')
 
   function renderTags() {
     if (selected.size === 0) {
       tagsEl.innerHTML = ''
-      searchInput.placeholder = 'Search themes... (leave empty for all)'
+      searchInput.placeholder = 'Any theme'
       return
     }
-    searchInput.placeholder = 'Add more...'
+    searchInput.placeholder = 'Add another theme'
     tagsEl.innerHTML = [...selected].map(t => {
       const theme = themes.find(th => th.theme === t)
-      const label = theme ? theme.label : t
-      return `<span class="tms-tag">${escapeHtml(label)}<button class="tms-tag-remove" data-theme="${escapeHtml(t)}">&times;</button></span>`
+      const label = themeLabel(theme ? theme.label : t)
+      return `<span class="tms-tag">${escapeHtml(label)}<button type="button" class="tms-tag-remove" data-theme="${escapeHtml(t)}" aria-label="Remove ${escapeHtml(label)}">${icon('close', 14)}</button></span>`
     }).join('')
 
     tagsEl.querySelectorAll('.tms-tag-remove').forEach(btn => {
@@ -77,8 +76,8 @@ export function createThemeMultiSelect(containerEl, themes) {
       <div class="tms-group">
         <div class="tms-group-label">${escapeHtml(cat)}</div>
         ${grouped[cat].map(t => `
-          <button class="tms-option" data-theme="${escapeHtml(t.theme)}">
-            <span>${escapeHtml(t.label)}</span>
+          <button type="button" class="tms-option" data-theme="${escapeHtml(t.theme)}">
+            <span>${escapeHtml(themeLabel(t.label))}</span>
             <span class="tms-count">${t.count.toLocaleString()}</span>
           </button>
         `).join('')}
@@ -101,6 +100,7 @@ export function createThemeMultiSelect(containerEl, themes) {
     if (isOpen) return
     isOpen = true
     dropdown.style.display = 'block'
+    searchInput.setAttribute('aria-expanded', 'true')
     renderDropdown(searchInput.value)
   }
 
@@ -108,6 +108,7 @@ export function createThemeMultiSelect(containerEl, themes) {
     if (!isOpen) return
     isOpen = false
     dropdown.style.display = 'none'
+    searchInput.setAttribute('aria-expanded', 'false')
   }
 
   searchInput.addEventListener('focus', openDropdown)
@@ -130,12 +131,10 @@ export function createThemeMultiSelect(containerEl, themes) {
       renderTags()
       renderDropdown('')
     }
-    if (e.key === 'Escape') closeDropdown()
-  })
-
-  // Click on input area opens dropdown
-  containerEl.querySelector('.tms-input-area').addEventListener('click', () => {
-    searchInput.focus()
+    if (e.key === 'Escape' && dropdown.style.display !== 'none') {
+      e.stopPropagation() // closes the list only, not the dialog around it
+      closeDropdown()
+    }
   })
 
   renderTags()

@@ -1,0 +1,72 @@
+/* Dialog forms, the puzzle creator, the lesson puzzle composer, and small notices */
+.ct-dialog form { display: flex; flex-direction: column; gap: 16px; margin: 0; }
+.ct-dialog .form-group { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin: 0; }
+.ct-dialog .form-group > label { margin: 0; font-size: 13px; line-height: 1.5; font-weight: 600; color: var(--ink); text-transform: none; letter-spacing: normal; }
+.ct-dialog .form-group :is(input:not([type="radio"], [type="checkbox"]), select, textarea) { box-sizing: border-box; width: 100%; height: 40px; margin: 0; padding: 0 12px; border: 1px solid var(--line-control); border-radius: var(--radius-8); background: var(--surface); color: var(--ink); font: 400 14px/1.5 var(--font-ui); }
+.ct-dialog .form-group :is(textarea, select[multiple]) { height: auto; padding: 10px 12px; resize: vertical; }
+.ct-dialog .form-group input[type="file"] { height: auto; padding: 8px 12px; }
+.ct-dialog .form-group ::placeholder { color: var(--text-3); opacity: 1; }
+.ct-dialog .form-group .ct-password input { padding-right: 44px; }
+.ct-dialog .form-group > .ct-btn { align-self: flex-start; }
+/* The older style of error messages would draw a second frame */
+.error-message:has(> .ct-banner) { padding: 0; border: 0; background: none; text-align: left; }
+.ct-dialog .form-group .ct-choice { display: flex; margin: 0; font-size: 14px; }
+.ct-dialog .form-group .ct-choice input { flex: none; }
+.ct-create-puzzle .tab-content { padding: 0; }
+.ct-create-puzzle .form-group textarea { min-height: 0; }
+.ct-dialog .form-group small, .ct-dialog .char-count, .ct-dialog .existing-file { font-size: 13px; line-height: 1.5; color: var(--text-3); text-align: left; }
+.ct-dialog .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 0; padding: 16px 0 0; border-top: 1px solid var(--line); }
+.ct-dialog .assignment-info { padding: 12px 16px; border-radius: var(--radius-8); background: var(--surface-muted); }
+.ct-dialog .assignment-info p { margin: 2px 0; }
+.ct-dialog h4 { margin: 0; font-size: 16px; line-height: 1.5; font-weight: 600; }
+.form-error { font-size: 13px; line-height: 1.5; color: var(--danger-text); background: none; border: 0; padding: 0; margin: 0; }
+.form-error:empty { display: none; }
+.validation-msg { font-size: 13px; line-height: 1.5; background: none; border: 0; padding: 0; margin: 0; }
+.validation-msg .valid { color: var(--success-text); }
+.validation-msg .invalid { color: var(--danger-text); }
+.ct-input--code { font-family: var(--font-fen); font-size: 13px; }
+
+/* Puzzle creator */
+.ct-create-puzzle .form-row, .ct-create-puzzle .preview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 16px; }
+.ct-create-puzzle .tab-panel { display: none; }
+.ct-create-puzzle .tab-panel.active { display: flex; flex-direction: column; gap: 16px; }
+.ct-create-puzzle .input-with-button, .ct-create-puzzle .interactive-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.ct-create-puzzle .form-group .input-with-button input { flex: 1 1 200px; width: auto; }
+.ct-create-puzzle .interactive-board-container { display: flex; flex-wrap: wrap; gap: 24px; padding: 0; background: none; }
+.ct-create-puzzle .interactive-frame { flex: 0 1 400px; min-width: 0; }
+.ct-create-puzzle .interactive-info, .ct-create-puzzle .preview-info { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.ct-create-puzzle .interactive-info p, .ct-create-puzzle .preview-info p { margin: 0 0 8px; }
+.ct-create-puzzle .preview-board { width: 200px; height: 200px; }
+.ct-create-puzzle .puzzle-preview { display: flex; flex-direction: column; gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-12); background: var(--surface); }
+
+/* Composer */
+.pv-overlay.ct-composer { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; overflow: hidden; background: var(--surface-page); color: var(--ink); font-size: 14px; line-height: 1.5; }
+.ct-composer-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 32px; width: 100%; max-width: 1240px; margin: 0 auto; box-sizing: border-box; padding: 32px clamp(16px, 3vw, 32px); }
+.ct-composer-board { flex: 1 1 320px; max-width: 480px; display: flex; flex-direction: column; gap: 12px; }
+.ct-composer-form { flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.ct-composer-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
+.ct-composer-row > :first-child { flex: 1 1 240px; }
+.ct-composer-row > :last-child { width: 88px; }
+.ct-composer-list-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+#pc-move-list { display: flex; flex-direction: column; gap: 8px; }
+.ct-composer-move { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-8); background: var(--surface); }
+.ct-composer-move-head { display: flex; align-items: center; gap: 12px; }
+.ct-composer-move-head .ct-input { width: 96px; font-family: var(--font-fen); }
+.ct-composer-move-head > :last-child { margin-left: auto; }
+.ct-composer-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding: 16px clamp(16px, 3vw, 32px); border-top: 1px solid var(--line); background: var(--surface); }
+.ct-composer-foot > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+
+/* Markdown editor */
+.ct-md { border: 1px solid var(--line-control); border-radius: var(--radius-8); overflow: hidden; background: var(--surface); }
+.ct-md-tools { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); background: var(--surface-page); }
+.ct-md-tools button { min-width: 32px; min-height: 32px; padding: 0 8px; border: 0; border-radius: var(--radius-4); background: transparent; color: var(--text-2); font: 600 13px/1.5 var(--font-ui); cursor: pointer; }
+.ct-md-tools button:hover { background: var(--surface-muted); }
+.ct-md-pane { display: flex; }
+.ct-md-pane textarea { flex: 1; min-width: 0; box-sizing: border-box; padding: 12px; border: 0; border-right: 1px solid var(--line); background: transparent; color: var(--ink); font: 400 14px/1.6 var(--font-ui); resize: none; }
+.ct-md-pane .lp-description { flex: 1; min-width: 0; padding: 12px; overflow-y: auto; font-size: 14px; }
+
+/* Offline notices */
+.ct-offline { position: fixed; inset: 0 0 auto; z-index: 100000; padding: 8px 16px; text-align: center; font: 600 13px/1.5 var(--font-ui); background: var(--warning-soft); color: var(--warning-text); border-bottom: 1px solid var(--warning-line); }
+.ct-unsaved { position: fixed; bottom: 20px; left: 20px; z-index: 100000; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16); }
+
+.ct-solve-extra { display: flex; flex-wrap: wrap; gap: 8px; }

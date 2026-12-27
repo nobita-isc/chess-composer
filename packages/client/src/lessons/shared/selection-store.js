@@ -34,7 +34,7 @@ function parseHash(hash) {
 
 /** Build hash string from selection. */
 function buildHash({ courseId, lessonId }) {
-  if (!courseId) return location.pathname + location.search
+  if (!courseId) return '#/courses'
   if (lessonId) return `#/courses/${courseId}/lessons/${lessonId}`
   return `#/courses/${courseId}`
 }
@@ -65,19 +65,15 @@ export function read() {
 /**
  * Write selection to localStorage + URL hash.
  * Uses replaceState to avoid polluting history on every selection change.
- * Skips write if value unchanged (loop-prevention).
  */
 export function write({ courseId, lessonId }) {
-  const current = read()
-  if (current.courseId === courseId && current.lessonId === lessonId) return
-
-  // Persist to localStorage
   try {
     localStorage.setItem(LS_KEY, JSON.stringify({ courseId, lessonId }))
   } catch (_) {}
 
   // Update URL hash without pushing a new history entry
-  history.replaceState(null, '', buildHash({ courseId, lessonId }))
+  const hash = buildHash({ courseId, lessonId })
+  if (location.hash !== hash) history.replaceState(null, '', hash)
 }
 
 /**

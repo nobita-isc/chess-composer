@@ -1,85 +1,53 @@
-/**
- * analysis-uploader.js
- * Modal for adding games: drag-drop / browse .pgn files, or paste PGN text.
- * Delegates to ApiClient (uploadPgnFiles / createGameAnalyses) and reports created records.
- */
+/** Add games: PGN files, dropped or chosen, or pasted text. */
 
-import { escapeHtml } from '../shared/chess-puzzle-utils.js'
+import { openDialog } from '../shared/dialog.js'
+import { icon } from '../shared/ui-icons.js'
+import { badge, button } from '../shared/ui-parts.js'
 
-/**
- * @param {{ apiClient: object, onCreated: (rows:Array)=>void, onClose: ()=>void }} opts
- * @returns {HTMLElement} modal element (append to DOM)
- */
-export function renderUploader({ apiClient, onCreated, onClose }) {
-  const modal = document.createElement('div')
-  modal.className = 'ga-modal'
-  modal.innerHTML = `
-    <div class="ga-uploader">
-      <div class="ga-uploader-head">
-        <h3>Add games</h3>
-        <button class="ga-btn ga-up-close" title="Close">✕</button>
-      </div>
-      <div class="ga-dropzone" tabindex="0">
-        <strong>Drop .pgn files</strong> here, or click to browse (multiple allowed)
-        <input type="file" accept=".pgn,.txt" multiple hidden>
-        <div class="ga-drop-files"></div>
-      </div>
-      <div class="ga-or">— or paste PGN —</div>
-      <textarea class="ga-paste" rows="6" placeholder="[Event &quot;...&quot;]\n1. e4 e5 2. Nf3 ..."></textarea>
-      <div class="ga-uploader-foot">
-        <span class="ga-up-status"></span>
-        <button class="ga-btn ga-primary ga-up-submit">Add games</button>
-      </div>
-    </div>`
+/** @param {{ apiClient: object, onCreated: (rows: Array) => void }} opts */
+export function showUploader({ apiClient, onCreated }) {
+  const dialog = openDialog({
+    title: 'Add games',
+    width: 560,
+    bodyHtml: `
+      <label class="ct-drop">${icon('upload', 24)}<span><strong>Drop PGN files here</strong>, or click to choose</span><input type="file" class="ct-visually-hidden" accept=".pgn,.txt" multiple><span class="ct-actions" data-files></span></label>
+      <div class="ct-field"><label for="pgn-text">Or paste the PGN</label><textarea class="ct-input ct-code" id="pgn-text" rows="6" placeholder="1. e4 e5 2. Nf3 …"></textarea></div>
+      <div class="ct-field-error" data-error role="alert" hidden></div>`,
+    footerHtml: button('Cancel', { attrs: { 'data-dialog-close': true } }) + button('Add games', { kind: 'primary', attrs: { 'data-action': 'add' } })
+  })
+  const $ = (selector) => dialog.el.querySelector(selector)
+  const drop = $('.ct-drop')
+  const submit = $('[data-action="add"]')
+  let files = []
 
-  const fileInput = modal.querySelector('input[type=file]')
-  const dropzone = modal.querySelector('.ga-dropzone')
-  const dropFiles = modal.querySelector('.ga-drop-files')
-  const paste = modal.querySelector('.ga-paste')
-  const status = modal.querySelector('.ga-up-status')
-  const submitBtn = modal.querySelector('.ga-up-submit')
-  let chosen = []
-
-  const close = () => { modal.remove(); if (onClose) onClose() }
-
-  function showFiles() {
-    dropFiles.innerHTML = chosen.map((f) => `<span class="ga-chip">${escapeHtml(f.name)}</span>`).join('')
+  const fail = (message) => { $('[data-error]').hidden = !message; $('[data-error]').textContent = message }
+  const choose = (list) => {
+    files = [...(list || [])]
+    $('[data-files]').innerHTML = files.map((f) => badge(f.name)).join('')
+    fail('')
   }
 
-  dropzone.addEventListener('click', () => fileInput.click())
-  fileInput.addEventListener('change', () => { chosen = Array.from(fileInput.files || []); showFiles() })
-  dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('drag') })
-  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag'))
-  dropzone.addEventListener('drop', (e) => {
-    e.preventDefault()
-    dropzone.classList.remove('drag')
-    chosen = Array.from(e.dataTransfer.files || [])
-    showFiles()
-  })
-  modal.querySelector('.ga-up-close').addEventListener('click', close)
-  modal.addEventListener('click', (e) => { if (e.target === modal) close() })
+  drop.querySelector('input').addEventListener('change', (e) => choose(e.target.files))
+  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.dataset.over = '' })
+  drop.addEventListener('dragleave', () => { delete drop.dataset.over })
+  drop.addEventListener('drop', (e) => { e.preventDefault(); delete drop.dataset.over; choose(e.dataTransfer.files) })
 
-  submitBtn.addEventListener('click', async () => {
-    submitBtn.disabled = true
-    status.textContent = 'Uploading…'
+  submit.addEventListener('click', async () => {
+    const text = $('#pgn-text').value.trim()
+    if (!files.length && !text) return fail('Choose a file or paste a PGN')
+    fail('')
+    submit.disabled = true
+    submit.textContent = 'Adding…'
     try {
-      let rows = []
-      if (chosen.length > 0) {
-        rows = await apiClient.uploadPgnFiles(chosen, (pct) => { status.textContent = `Uploading… ${pct}%` })
-      } else if (paste.value.trim()) {
-        rows = await apiClient.createGameAnalyses(paste.value.trim())
-      } else {
-        status.textContent = 'Choose a file or paste PGN.'
-        submitBtn.disabled = false
-        return
-      }
-      if (onCreated) onCreated(rows || [])
-      close()
-    } catch (err) {
-      status.textContent = `Error: ${err.message}`
-      submitBtn.disabled = false
+      const rows = files.length
+        ? await apiClient.uploadPgnFiles(files, (percent) => { submit.textContent = `Adding… ${percent}%` })
+        : await apiClient.createGameAnalyses(text)
+      dialog.close()
+      onCreated(rows || [])
+    } catch (error) {
+      submit.disabled = false
+      submit.textContent = 'Add games'
+      fail(error.message)
     }
   })
-
-  return modal
 }

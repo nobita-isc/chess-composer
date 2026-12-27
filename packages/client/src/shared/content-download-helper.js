@@ -67,7 +67,7 @@ function buildHtmlTemplate(title, bodyHtml, metadata) {
     p { margin: 8px 0; orphans: 3; widows: 3; }
     ul, ol { padding-left: 22px; margin: 8px 0; }
     li { margin: 3px 0; }
-    a { color: #4f46e5; }
+    a { color: #047857; }
     strong { font-weight: 600; }
     code { background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-size: 12pt; }
     pre { background: #f1f5f9; padding: 10px; border-radius: 6px; overflow: auto; page-break-inside: avoid; }

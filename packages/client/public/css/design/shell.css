@@ -1,0 +1,36 @@
+/* App frame: sidebar, page area, phone header and tab bar */
+.ct-app { background: var(--surface-page); min-height: 100vh; display: flex; flex-wrap: wrap; font-size: 14px; line-height: 1.5; color: var(--ink); }
+.ct-main { flex: 999 1 560px; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; }
+.ct-main > .ct-page { flex: 1; }
+.ct-sidebar { flex: 1 1 232px; box-sizing: border-box; background: var(--accent-nav); }
+.ct-sidebar-inner { box-sizing: border-box; height: 100%; padding: 24px 16px; display: flex; flex-direction: column; gap: 28px; }
+.ct-brand { display: flex; align-items: center; gap: 12px; padding: 0 8px; color: #ffffff; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+.ct-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 4px; }
+.ct-nav-item { display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--radius-8); background: transparent; color: var(--accent-line); font: 600 14px var(--font-ui); text-align: left; cursor: pointer; }
+.ct-nav-item:hover { background: rgba(255, 255, 255, 0.08); }
+.ct-nav-item[aria-current="page"] { background: var(--accent-fill); color: #ffffff; }
+.ct-sidebar-user { margin-top: auto; display: flex; align-items: center; gap: 12px; padding: 0 8px; color: #ffffff; }
+.ct-sidebar-user .ct-avatar { width: 36px; height: 36px; font-size: 14px; font-weight: 600; }
+.ct-sidebar-name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: break-word; }
+.ct-sidebar-role { font-size: 13px; font-weight: 400; color: var(--accent-line); }
+.ct-logout { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: var(--radius-8); background: transparent; color: var(--accent-line); cursor: pointer; }
+.ct-logout:hover { background: rgba(255, 255, 255, 0.08); }
+
+.ct-phone-head, .ct-phone-tabs { display: none; }
+
+@media (min-width: 793px) {
+  /* Stays in view on long pages, so navigation and log out are always reachable. */
+  .ct-sidebar-inner { position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+}
+
+@media (max-width: 767px) {
+  .ct-app--student { flex-direction: column; flex-wrap: nowrap; min-height: 100dvh; }
+  .ct-app--student .ct-sidebar, .ct-app--student .ct-head { display: none; }
+  .ct-app--student .ct-main { flex: 1 0 auto; }
+  .ct-app--student .ct-page { padding: 4px 20px 16px; gap: 12px; }
+  .ct-phone-head { display: flex; align-items: center; justify-content: space-between; padding: 28px 20px 12px; }
+  .ct-phone-head .ct-subtitle { margin-top: 2px; }
+  .ct-phone-tabs { position: sticky; bottom: 0; z-index: 20; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 8px 8px 20px; background: var(--surface); border-top: 1px solid var(--line); }
+  .ct-phone-tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 56px; border: 0; border-radius: var(--radius-8); background: transparent; color: var(--text-2); font: 600 12px var(--font-ui); cursor: pointer; }
+  .ct-phone-tab[aria-current="page"] { background: var(--accent-soft); color: var(--accent-text); }
+}

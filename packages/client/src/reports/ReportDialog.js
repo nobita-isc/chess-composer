@@ -3,19 +3,10 @@
  * Modal dialog for submitting puzzle reports
  */
 
+import { openDialog } from '../shared/dialog.js';
+import { escapeHtml } from '../shared/ui-parts.js';
 import { REPORT_REASONS, REPORT_REASON_LABELS } from './constants.js';
 
-/**
- * Escape HTML to prevent XSS
- * @param {string} str - String to escape
- * @returns {string} - Escaped string
- */
-function escapeHtml(str) {
-  if (!str) return '';
-  const div = document.createElement('div');
-  div.textContent = String(str);
-  return div.innerHTML;
-}
 
 /**
  * Show the report dialog modal
@@ -24,78 +15,53 @@ function escapeHtml(str) {
  * @param {function} onSubmit - Callback function(puzzleId, reason, notes) called on submit
  */
 export function showReportDialog(puzzleId, puzzleName, onSubmit) {
-  // Create overlay
-  const overlay = document.createElement('div');
-  overlay.className = 'report-overlay';
-  overlay.setAttribute('role', 'dialog');
-  overlay.setAttribute('aria-modal', 'true');
-  overlay.setAttribute('aria-labelledby', 'report-dialog-title');
-
   // Generate radio buttons for reasons
   const reasonOptions = Object.entries(REPORT_REASONS)
     .map(([key, value]) => `
-      <label class="reason-option">
+      <label class="ct-choice">
         <input type="radio" name="report-reason" value="${value}" required>
         <span class="reason-label">${REPORT_REASON_LABELS[value]}</span>
       </label>
     `).join('');
 
-  overlay.innerHTML = `
-    <div class="report-content">
-      <button class="report-close" aria-label="Close dialog">&times;</button>
-
-      <h2 id="report-dialog-title">Report Puzzle Issue</h2>
-      <p class="report-puzzle-info">Puzzle: <code>${escapeHtml(puzzleId)}</code> (${escapeHtml(puzzleName) || 'Unknown theme'})</p>
+  const { el: overlay, close: closeDialog } = openDialog({
+    title: 'Report a problem',
+    zIndex: 55000, // above the puzzle viewer
+    bodyHtml: `
+      <p class="report-puzzle-info">Puzzle: <code>${escapeHtml(puzzleId)}</code> (${escapeHtml(puzzleName) || 'no theme'})</p>
 
       <form id="report-form" class="report-form">
         <div class="form-group">
-          <label class="form-label">What's the issue?</label>
-          <div class="reason-options">
+          <label class="form-label">What is wrong?</label>
+          <div class="ct-choice-list">
             ${reasonOptions}
           </div>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="report-notes">Additional notes (optional)</label>
+          <label class="form-label" for="report-notes">Notes (optional)</label>
           <textarea
             id="report-notes"
             name="notes"
             class="report-notes"
             rows="3"
             maxlength="500"
-            placeholder="Describe the issue in more detail..."
+            placeholder="Describe the problem"
           ></textarea>
           <span class="char-count"><span id="notes-count">0</span>/500</span>
         </div>
 
-        <div class="form-actions">
-          <button type="button" class="cancel-btn">Cancel</button>
-          <button type="submit" class="submit-btn">Submit Report</button>
+        <div class="dialog-actions form-actions">
+          <button type="button" class="ct-btn cancel-btn">Cancel</button>
+          <button type="submit" class="ct-btn ct-btn--primary submit-btn">Send report</button>
         </div>
-      </form>
-    </div>
-  `;
-
-  // Escape key handler
-  const handleKeyDown = (e) => {
-    if (e.key === 'Escape') {
-      closeDialog();
-    }
-  };
-
-  // Helper to close dialog
-  const closeDialog = () => {
-    document.removeEventListener('keydown', handleKeyDown);
-    if (overlay.parentNode) {
-      document.body.removeChild(overlay);
-    }
-  };
+      </form>`
+  });
 
   // Add event listeners
   const form = overlay.querySelector('#report-form');
   const notesInput = overlay.querySelector('#report-notes');
   const notesCount = overlay.querySelector('#notes-count');
-  const closeBtn = overlay.querySelector('.report-close');
   const cancelBtn = overlay.querySelector('.cancel-btn');
 
   // Update character count
@@ -103,21 +69,8 @@ export function showReportDialog(puzzleId, puzzleName, onSubmit) {
     notesCount.textContent = notesInput.value.length;
   });
 
-  // Close button
-  closeBtn.addEventListener('click', closeDialog);
-
   // Cancel button
   cancelBtn.addEventListener('click', closeDialog);
-
-  // Click outside to close
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) {
-      closeDialog();
-    }
-  });
-
-  // Escape key to close
-  document.addEventListener('keydown', handleKeyDown);
 
   // Form submission
   form.addEventListener('submit', async (e) => {
@@ -135,7 +88,7 @@ export function showReportDialog(puzzleId, puzzleName, onSubmit) {
     // Disable form while submitting
     const submitBtn = form.querySelector('.submit-btn');
     submitBtn.disabled = true;
-    submitBtn.textContent = 'Submitting...';
+    submitBtn.textContent = 'Sending…';
 
     try {
       await onSubmit(puzzleId, reason, notes);
@@ -143,12 +96,9 @@ export function showReportDialog(puzzleId, puzzleName, onSubmit) {
     } catch (error) {
       showFormError(form, error.message || 'Failed to submit report');
       submitBtn.disabled = false;
-      submitBtn.textContent = 'Submit Report';
+      submitBtn.textContent = 'Send report';
     }
   });
-
-  // Show dialog
-  document.body.appendChild(overlay);
 
   // Focus first radio button
   const firstRadio = overlay.querySelector('input[type="radio"]');

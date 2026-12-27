@@ -3,6 +3,8 @@
  * Dialog for creating/editing students
  */
 
+import { openDialog } from '../shared/dialog.js';
+import { escapeHtml } from '../shared/ui-parts.js';
 const SKILL_LEVELS = [
   { value: 'beginner', label: 'Beginner' },
   { value: 'intermediate', label: 'Intermediate' },
@@ -19,13 +21,13 @@ export function showStudentDialog(apiClient, student = null) {
   const isEditing = !!student;
 
   return new Promise((resolve) => {
-    const dialog = document.createElement('div');
-    dialog.className = 'student-dialog';
-    dialog.innerHTML = `
-      <div class="dialog-content">
-        <button class="dialog-close">&times;</button>
-        <h3>${isEditing ? 'Edit Student' : 'Add Student'}</h3>
-
+    let answer = null;
+    const { el: dialog, close } = openDialog({
+      title: isEditing ? 'Edit student' : 'Add student',
+      width: 520,
+      zIndex: 55000, // above the full-page screens
+      onClose: () => resolve(answer),
+      bodyHtml: `
         <form id="student-form" class="student-form">
           <div class="form-group">
             <label for="student-name">Name *</label>
@@ -42,7 +44,7 @@ export function showStudentDialog(apiClient, student = null) {
           </div>
 
           <div class="form-group">
-            <label for="student-skill">Skill Level</label>
+            <label for="student-skill">Skill level</label>
             <select id="student-skill">
               ${SKILL_LEVELS.map(level => `
                 <option value="${level.value}" ${student?.skill_level === level.value ? 'selected' : ''}>
@@ -61,26 +63,19 @@ export function showStudentDialog(apiClient, student = null) {
           <div class="form-error" id="form-error"></div>
 
           <div class="dialog-actions">
-            <button type="button" class="cancel-btn">Cancel</button>
-            <button type="submit" class="save-btn primary-btn">
-              ${isEditing ? 'Save Changes' : 'Add Student'}
+            <button type="button" class="ct-btn cancel-btn">Cancel</button>
+            <button type="submit" class="ct-btn ct-btn--primary save-btn">
+              ${isEditing ? 'Save changes' : 'Add student'}
             </button>
           </div>
-        </form>
-      </div>
-    `;
+        </form>`
+    });
 
     const closeDialog = (result) => {
-      if (dialog.parentNode) dialog.parentNode.removeChild(dialog);
-      resolve(result);
+      answer = result;
+      close();
     };
-
-    dialog.querySelector('.dialog-close').addEventListener('click', () => closeDialog(null));
     dialog.querySelector('.cancel-btn').addEventListener('click', () => closeDialog(null));
-
-    dialog.addEventListener('click', (e) => {
-      if (e.target === dialog) closeDialog(null);
-    });
 
     dialog.querySelector('#student-form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -101,7 +96,7 @@ export function showStudentDialog(apiClient, student = null) {
       try {
         errorEl.textContent = '';
         saveBtn.disabled = true;
-        saveBtn.textContent = 'Saving...';
+        saveBtn.textContent = 'Saving…';
 
         let result;
         if (isEditing) {
@@ -124,20 +119,13 @@ export function showStudentDialog(apiClient, student = null) {
       } catch (error) {
         errorEl.textContent = error.message;
         saveBtn.disabled = false;
-        saveBtn.textContent = isEditing ? 'Save Changes' : 'Add Student';
+        saveBtn.textContent = isEditing ? 'Save changes' : 'Add student';
       }
     });
 
-    document.body.appendChild(dialog);
     dialog.querySelector('#student-name').focus();
   });
 }
 
-function escapeHtml(str) {
-  if (!str) return '';
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
-}
 
 export default showStudentDialog;

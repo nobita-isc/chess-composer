@@ -1,149 +1,113 @@
 /**
  * analysis-review.js
- * Single-game review screen (chess.com-style). currentPly is the single source of truth; the eval
- * bar, board + classification badge, commentary header, move list, eval graph and ply label all
- * derive from it. Keyboard ◀ ▶ / Home / End step through the game.
+ * One analyzed game. currentPly is the single source of truth; the board, verdict, move list and
+ * graph all follow it. Arrow keys, Home and End step through the game.
  */
 
 import { createAnalysisBoard } from './analysis-board.js'
 import { renderMoveList } from './analysis-movelist.js'
-import { renderEvalGraph } from './eval-graph.js'
-import { renderSummary } from './analysis-summary.js'
-import { CATEGORIES } from './move-classifier.js'
+import { keyMomentsHtml, summaryHtml } from './analysis-summary.js'
 import { buildCommentaryVi } from './commentary-vi.js'
-import { escapeHtml } from '../shared/chess-puzzle-utils.js'
+import { renderEvalGraph } from './eval-graph.js'
+import { CATEGORIES } from './move-classifier.js'
+import { ratingIcon } from './rating-icon.js'
+import { button, escapeHtml, pageHead } from '../shared/ui-parts.js'
+
+const START_VERDICT = `<div class="ct-verdict-title">Vị trí ban đầu</div><div class="ct-verdict-why">Bấm nút mũi tên phải để xem phân tích từng nước đi.</div>`
+
+const CONTROLS = [
+  ['first', 'First move'], ['left', 'Previous move'], ['right', 'Next move'], ['last', 'Last move']
+]
+
+export function gameTitle(game) {
+  const result = (game.result || '').replace('-', '–')
+  return `${game.white || '?'} vs ${game.black || '?'}${result && result !== '*' ? `, ${result}` : ''}`
+}
+
+function verdictHtml(move) {
+  const c = buildCommentaryVi(move)
+  const color = CATEGORIES[move.classification]?.color
+  const number = `${Math.ceil(move.ply / 2)}${move.color === 'w' ? '.' : '…'}`
+  // The first sentence, the best move itself, stands out from the line that follows it.
+  const [best, ...line] = c.best.split('. ')
+  return `
+    <div class="ct-verdict-head">${ratingIcon(move.classification, 32)}<div class="ct-verdict-title">${number} ${escapeHtml(move.san)} <span style="color: ${color}">${escapeHtml(c.name)}</span></div></div>
+    <div class="ct-verdict-why">${escapeHtml(c.why)}</div>
+    <div class="ct-verdict-win">${escapeHtml(c.winText)}</div>
+    ${c.best ? `<div class="ct-verdict-best">${line.length ? `<strong>${escapeHtml(best)}.</strong> ${escapeHtml(line.join('. '))}` : escapeHtml(best)}</div>` : ''}
+    ${c.isError ? `<div class="ct-verdict-win">${escapeHtml(c.strategy)}</div>` : ''}`
+}
 
 /**
  * @param {HTMLElement} container
- * @param {{ analysis: object, game: object, onBack: ()=>void, onReanalyze?: ()=>void }} opts
+ * @param {{ analysis: object, game: object, onBack: ()=>void, onReanalyze: ()=>void }} opts
  * @returns {() => void} cleanup
  */
 export function renderReview(container, { analysis, game, onBack, onReanalyze }) {
   const moves = analysis.moves || []
   const total = moves.length
-  const startFen = (moves[0] && moves[0].fenBefore) || 'startpos'
+  const startFen = moves[0]?.fenBefore || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
   let currentPly = 0
 
   container.innerHTML = `
-    <div class="ga-review">
-      <div class="ga-review-top">
-        <button class="ga-btn ga-back">← Back</button>
-        <div class="ga-game-title">${escapeHtml(game.white || '?')} vs ${escapeHtml(game.black || '?')}
-          <span class="ga-muted">${escapeHtml(game.result || '')}</span></div>
-        <div class="ga-top-actions">
-          ${onReanalyze ? '<button class="ga-btn ga-reanalyze" title="Re-run the engine">↻ Re-analyze</button>' : ''}
-          <button class="ga-btn ga-flip">⇅ Flip</button>
-        </div>
+    ${pageHead(gameTitle(game), 'Game analysis',
+      button('All games', { icon: 'left', attrs: { 'data-action': 'back' } }) + button('Analyze again', { icon: 'refresh', attrs: { 'data-action': 'reanalyze' } }))}
+    <div class="ct-review">
+      <div class="ct-review-col">
+        <div data-board></div>
+        <div class="ct-controls">${CONTROLS.map(([name, label]) => button('', { icon: name, size: 44, name: label, attrs: { 'data-nav': name } })).join('')}${button('Flip', { icon: 'flip', size: 44, attrs: { 'data-action': 'flip' } })}</div>
+        <div class="ct-graph" data-graph></div>
       </div>
-      <div class="ga-review-body">
-        <div class="ga-left">
-          <div class="ga-board"><div class="ga-board-inner"></div><div class="ga-move-badge" hidden></div></div>
-          <div class="ga-controls">
-            <button class="ga-navbtn" data-nav="first" title="First (Home)">⏮</button>
-            <button class="ga-navbtn" data-nav="prev" title="Previous (←)">◀</button>
-            <span class="ga-ply-label"></span>
-            <button class="ga-navbtn" data-nav="next" title="Next (→)">▶</button>
-            <button class="ga-navbtn" data-nav="last" title="Last (End)">⏭</button>
-          </div>
-          <div class="ga-graph-slot"></div>
-        </div>
-        <div class="ga-right">
-          <div class="ga-commentary"></div>
-          <div class="ga-summary-slot"></div>
-          <div class="ga-movelist-slot"></div>
-        </div>
+      <div class="ct-review-col" data-side>
+        <div class="ct-card ct-verdict" lang="vi" aria-live="polite"></div>
+        ${summaryHtml(analysis)}
+        <div data-moves></div>
+        ${keyMomentsHtml(analysis)}
       </div>
     </div>`
 
-  const board = createAnalysisBoard(container.querySelector('.ga-board-inner'), {
-    orientation: 'white',
-    badgeEl: container.querySelector('.ga-move-badge')
-  })
-  const movelist = renderMoveList(moves, { currentPly, onSelect: setPly })
+  const board = createAnalysisBoard(container.querySelector('[data-board]'))
+  const movelist = renderMoveList(moves, { onSelect: setPly })
   const graph = renderEvalGraph(analysis, { onSelect: setPly })
-  const summary = renderSummary(analysis, { onJump: setPly })
-  container.querySelector('.ga-movelist-slot').appendChild(movelist.el)
-  container.querySelector('.ga-graph-slot').appendChild(graph.el)
-  container.querySelector('.ga-summary-slot').appendChild(summary.el)
+  container.querySelector('[data-moves]').replaceWith(movelist.el)
+  container.querySelector('[data-graph]').append(graph.el)
+  const verdict = container.querySelector('.ct-verdict')
 
-  const label = container.querySelector('.ga-ply-label')
-  const commentary = container.querySelector('.ga-commentary')
-
-  function renderCommentary(ply) {
-    if (ply === 0) {
-      commentary.className = 'ga-commentary'
-      commentary.innerHTML = `<div class="ga-cm-icon" style="--cat:#888">♟</div>
-        <div class="ga-cm-body"><div class="ga-cm-title">Vị trí ban đầu</div>
-        <div class="ga-cm-sub">Bấm ▶ để xem phân tích từng nước đi.</div></div>`
-      return
-    }
-    const m = moves[ply - 1]
-    const cat = CATEGORIES[m.classification] || {}
-    const c = buildCommentaryVi(m)
-    const moveNo = Math.ceil(m.ply / 2)
-    const num = `${moveNo}${m.color === 'w' ? '.' : '...'}`
-    commentary.className = `ga-commentary cat-${m.classification}`
-    commentary.innerHTML = `
-      <div class="ga-cm-icon" style="--cat:${cat.color}">${cat.symbol || '•'}</div>
-      <div class="ga-cm-body">
-        <div class="ga-cm-title">${num} <b>${escapeHtml(m.san)}</b> — <span style="color:${cat.color}">${escapeHtml(c.name)}</span></div>
-        <div class="ga-cm-sub">${escapeHtml(c.why)}</div>
-        <div class="ga-cm-win">${escapeHtml(c.winText)}</div>
-        ${c.best ? `<div class="ga-cm-best">⤷ ${escapeHtml(c.best)}</div>` : ''}
-        ${c.strategy ? `<div class="ga-cm-tip">💡 ${escapeHtml(c.strategy)}</div>` : ''}
-      </div>`
-  }
-
-  function setPly(p) {
-    currentPly = Math.max(0, Math.min(total, p))
-    const fen = currentPly === 0 ? startFen : moves[currentPly - 1].fenAfter
-    const lastMoveUci = currentPly > 0 ? moves[currentPly - 1].uci : null
-    const bestUci = moves[currentPly] ? moves[currentPly].bestUci : null // best continuation from here
-    const classification = currentPly > 0 ? moves[currentPly - 1].classification : null
-    board.setPosition(fen, { lastMoveUci, bestUci, classification })
-
+  function setPly(ply) {
+    currentPly = Math.max(0, Math.min(total, ply))
+    const played = moves[currentPly - 1]
+    board.setPosition(played ? played.fenAfter : startFen, {
+      lastMoveUci: played?.uci,
+      bestUci: moves[currentPly]?.bestUci, // the best continuation from here
+      classification: played?.classification
+    })
     movelist.setCurrent(currentPly)
     graph.setCurrent(currentPly)
-    renderCommentary(currentPly)
-
-    if (currentPly === 0) {
-      label.textContent = `Start · 0/${total}`
-    } else {
-      const cat = CATEGORIES[moves[currentPly - 1].classification] || {}
-      label.innerHTML = `${currentPly}/${total} · <b style="color:${cat.color}">${cat.symbol || ''} ${cat.label || ''}</b>`
-    }
+    verdict.innerHTML = played ? verdictHtml(played) : START_VERDICT
+    container.querySelectorAll('[data-nav]').forEach((btn) => {
+      btn.setAttribute('aria-disabled', String(/first|left/.test(btn.dataset.nav) ? currentPly === 0 : currentPly === total))
+    })
   }
 
-  container.querySelector('.ga-back').addEventListener('click', cleanupAndBack)
-  container.querySelector('.ga-flip').addEventListener('click', () => board.flip())
-  const reBtn = container.querySelector('.ga-reanalyze')
-  if (reBtn && onReanalyze) reBtn.addEventListener('click', () => { cleanup(); onReanalyze() })
-  container.querySelectorAll('[data-nav]').forEach((btn) =>
-    btn.addEventListener('click', () => {
-      const nav = btn.dataset.nav
-      if (nav === 'first') setPly(0)
-      else if (nav === 'prev') setPly(currentPly - 1)
-      else if (nav === 'next') setPly(currentPly + 1)
-      else if (nav === 'last') setPly(total)
-    })
-  )
-
-  function onKey(e) {
-    if (e.key === 'ArrowLeft') { e.preventDefault(); setPly(currentPly - 1) }
-    else if (e.key === 'ArrowRight') { e.preventDefault(); setPly(currentPly + 1) }
-    else if (e.key === 'Home') setPly(0)
-    else if (e.key === 'End') setPly(total)
+  const go = { first: () => setPly(0), left: () => setPly(currentPly - 1), right: () => setPly(currentPly + 1), last: () => setPly(total) }
+  const KEYS = { Home: 'first', ArrowLeft: 'left', ArrowRight: 'right', End: 'last' }
+  const onKey = (e) => {
+    if (!KEYS[e.key] || e.altKey || e.ctrlKey || e.metaKey || document.querySelector('.ct-overlay, .ct-menu')) return
+    e.preventDefault()
+    go[KEYS[e.key]]()
   }
   document.addEventListener('keydown', onKey)
 
-  function cleanup() {
+  const cleanup = () => {
     document.removeEventListener('keydown', onKey)
     board.destroy()
   }
-  function cleanupAndBack() {
-    cleanup()
-    if (onBack) onBack()
-  }
+
+  container.querySelectorAll('[data-nav]').forEach((btn) => btn.addEventListener('click', go[btn.dataset.nav]))
+  container.querySelectorAll('.ct-moment').forEach((btn) => btn.addEventListener('click', () => setPly(Number(btn.dataset.ply))))
+  container.querySelector('[data-action="flip"]').addEventListener('click', () => board.flip())
+  container.querySelector('[data-action="back"]').addEventListener('click', () => { cleanup(); onBack() })
+  container.querySelector('[data-action="reanalyze"]').addEventListener('click', () => { cleanup(); onReanalyze() })
 
   setPly(0)
   return cleanup

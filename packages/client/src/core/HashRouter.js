@@ -55,6 +55,9 @@ export class HashRouter {
       return
     }
 
+    // The page follows its own nested address, e.g. from one lesson to the next.
+    if (resolved.route === this.currentRoute && resolved.route.path !== path) return
+
     const previousRoute = this.currentRoute
     this.currentRoute = resolved.route
 
@@ -71,7 +74,7 @@ export class HashRouter {
   _resolve(path, depth = 0) {
     if (depth > 3) return null
 
-    const route = this.routes.find(r => r.path === path)
+    const route = this.routes.find(r => r.path === path || (r.nested && path.startsWith(`${r.path}/`)))
     if (!route) return null
 
     if (Array.isArray(route.guards)) {

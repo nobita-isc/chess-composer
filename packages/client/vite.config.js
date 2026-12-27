@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+const api = `http://localhost:${process.env.API_PORT || 3001}`;
+
 export default defineConfig(({ mode }) => ({
   root: '.',
   publicDir: 'public',
@@ -39,11 +41,11 @@ export default defineConfig(({ mode }) => ({
     },
     proxy: {
       '/api': {
-        target: 'http://localhost:3001',
+        target: api,
         changeOrigin: true
       },
       '/uploads': {
-        target: 'http://localhost:3001',
+        target: api,
         changeOrigin: true
       }
     }

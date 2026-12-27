@@ -1,0 +1,112 @@
+/* Design tokens. Source: docs/design/design-system.md.
+   The older --color-* names at the end point at the new values, so parts that
+   still use them stay consistent. */
+:root {
+  --ink: #0f172a;
+  --text-2: #475569;
+  --text-3: #5b6a80;
+  --line: #e2e8f0;
+  --line-strong: #cbd5e1;
+  --line-control: #8391a7;
+  --surface: #ffffff;
+  --surface-page: #f8fafc;
+  --surface-muted: #f1f5f9;
+
+  --admin-fill: #1d63d8;
+  --admin-text: #1a4fb0;
+  --admin-soft: #eff6ff;
+  --admin-line: #bfdbfe;
+  --admin-nav: #172554;
+  --student-fill: #047857;
+  --student-text: #047857;
+  --student-soft: #ecfdf5;
+  --student-line: #a7f3d0;
+  --student-nav: #064e3b;
+
+  --accent-fill: var(--admin-fill);
+  --accent-text: var(--admin-text);
+  --accent-soft: var(--admin-soft);
+  --accent-line: var(--admin-line);
+  --accent-nav: var(--admin-nav);
+  --focus-ring: #3b82f6;
+
+  --success-soft: #ecfdf3;
+  --success-text: #166534;
+  --success-fill: #15803d;
+  --success-line: #bbe5c8;
+  --warning-soft: #fef7dc;
+  --warning-text: #854d0e;
+  --warning-fill: #a16207;
+  --warning-line: #f3dc96;
+  --danger-soft: #fef2f2;
+  --danger-text: #b42318;
+  --danger-fill: #c81e1e;
+  --danger-line: #f7c9c5;
+  --info-soft: #f0f9ff;
+  --info-text: #075985;
+  --info-fill: #0369a1;
+  --info-line: #bae0f5;
+
+  --radius-4: 4px;
+  --radius-8: 8px;
+  --radius-12: 12px;
+  --radius-round: 999px;
+  --font-ui: Inter, system-ui, sans-serif;
+  --font-fen: 'Fira Code', ui-monospace, monospace;
+
+  /* Older names, new values */
+  --color-gray-50: #f8fafc;
+  --color-gray-100: #f1f5f9;
+  --color-gray-200: #e2e8f0;
+  --color-gray-300: #cbd5e1;
+  --color-gray-400: #5b6a80;
+  --color-gray-500: #5b6a80;
+  --color-gray-600: #475569;
+  --color-gray-700: #334155;
+  --color-gray-800: #1e293b;
+  --color-gray-900: #0f172a;
+  --color-success-50: #ecfdf3;
+  --color-success-100: #ecfdf3;
+  --color-success-500: #15803d;
+  --color-success-600: #15803d;
+  --color-success-700: #166534;
+  --color-error-50: #fef2f2;
+  --color-error-100: #fef2f2;
+  --color-error-500: #c81e1e;
+  --color-error-600: #b42318;
+  --color-warning-50: #fef7dc;
+  --color-warning-100: #fef7dc;
+  --color-warning-500: #a16207;
+  --color-warning-600: #854d0e;
+  --color-info-50: #f0f9ff;
+  --color-info-100: #f0f9ff;
+  --color-info-500: #0369a1;
+  --color-info-600: #075985;
+  --color-student-bg: #064e3b;
+  --color-student-primary: #047857;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 12px;
+}
+
+:root,
+.role-student {
+  --color-brand-50: var(--accent-soft);
+  --color-brand-100: var(--accent-soft);
+  --color-brand-200: var(--accent-line);
+  --color-brand-300: var(--accent-line);
+  --color-brand-400: var(--accent-fill);
+  --color-brand-500: var(--accent-fill);
+  --color-brand-600: var(--accent-fill);
+  --color-brand-700: var(--accent-text);
+}
+
+/* Set on <html>, so dialogs appended to <body> follow the role too. */
+.role-student {
+  --accent-fill: var(--student-fill);
+  --accent-text: var(--student-text);
+  --accent-soft: var(--student-soft);
+  --accent-line: var(--student-line);
+  --accent-nav: var(--student-nav);
+}

@@ -1,12 +1,17 @@
 /**
  * lesson-puzzle-player.js
- * Chess.com-style interactive puzzle player for lesson content.
- * Dark theme, full-screen, per-move hints, computer auto-play with explanations.
+ * Full-page puzzle of a lesson: the teacher's hints and explanations per move, with the
+ * computer's replies played automatically. Looks like the exercise screen (solve-screen.js).
  */
 
+import { keepTabInside } from '../shared/dialog.js'
 import { Chess } from 'chess.js'
 import { Chessground } from 'chessground'
-import { getLegalMoves, escapeHtml } from '../shared/chess-puzzle-utils.js'
+import { dotsHtml } from '../exercises/solve-screen.js'
+import { getLegalMoves } from '../shared/chess-puzzle-utils.js'
+import { boardFrame, setFrameOrientation } from '../shared/position-board.js'
+import { icon } from '../shared/ui-icons.js'
+import { banner, button, escapeHtml } from '../shared/ui-parts.js'
 
 /**
  * Open an interactive puzzle challenge within the lesson player.
@@ -59,24 +64,38 @@ export function openLessonPuzzlePlayer({
   }
 
   const overlay = document.createElement('div')
-  overlay.className = 'pv-overlay'
-  overlay.style.cssText = 'z-index:55000;background:#1a1a2e;align-items:stretch;justify-content:stretch'
+  overlay.className = 'pv-overlay ct-solve role-student'
+  overlay.setAttribute('role', 'dialog')
+  overlay.setAttribute('aria-modal', 'true')
+  overlay.setAttribute('aria-label', item.title || courseTitle)
+  overlay.tabIndex = -1
   overlay.innerHTML = buildPlayerHTML()
   document.body.appendChild(overlay)
-  document.body.style.overflow = 'hidden'
+  overlay.focus()
 
+  // The computer's reply may still be waiting when the student leaves.
+  const timers = []
+  const later = (fn, ms) => timers.push(setTimeout(fn, ms))
+
+  // The lesson below stays open and keeps the page from scrolling.
   const close = () => {
-    if (boardInstance) boardInstance.destroy()
-    document.body.style.overflow = ''
+    timers.forEach(clearTimeout)
+    document.removeEventListener('keydown', onKey)
+    boardInstance?.destroy()
     overlay.remove()
     onClose?.()
   }
+  function onKey(e) {
+    if (e.key === 'Escape') { e.stopImmediatePropagation(); close() } else keepTabInside(overlay, e)
+  }
+  document.addEventListener('keydown', onKey)
 
   // Init board
   const boardEl = overlay.querySelector('#lpp-board')
   boardInstance = Chessground(boardEl, {
     fen: chess.fen(),
     orientation,
+    coordinates: false,
     turnColor: playerColor === 'w' ? 'white' : 'black',
     movable: {
       free: false,
@@ -97,6 +116,10 @@ export function openLessonPuzzlePlayer({
   overlay.querySelector('#lpp-prev')?.addEventListener('click', () => { close(); onPrev?.() })
   overlay.querySelector('#lpp-next')?.addEventListener('click', () => { close(); onNext?.() })
   overlay.querySelector('#lpp-reset')?.addEventListener('click', resetPuzzle)
+  overlay.querySelectorAll('[data-flip]').forEach((btn) => btn.addEventListener('click', () => {
+    boardInstance.toggleOrientation()
+    setFrameOrientation(overlay, boardInstance.state.orientation === 'black')
+  }))
 
   // ==================== Move Handling ====================
 
@@ -122,7 +145,7 @@ export function openLessonPuzzlePlayer({
       updateBoard()
 
       // Play computer response after delay
-      setTimeout(() => playComputerMoves(), 800)
+      later(playComputerMoves, 800)
     } else {
       // Wrong move - undo and restore full movable config
       chess.undo()
@@ -164,7 +187,7 @@ export function openLessonPuzzlePlayer({
         updateBoard()
 
         // Check if more computer moves follow or puzzle is done
-        setTimeout(() => {
+        later(() => {
           if (moveIndex >= moveSequence.length) {
             completePuzzle()
           } else if (moveSequence[moveIndex].role === 'computer') {
@@ -208,7 +231,7 @@ export function openLessonPuzzlePlayer({
     boardInstance.set({ movable: { dests: new Map() } })
     boardInstance.state.dom.bounds.clear()
     const allDone = (solvedCount + 1) >= totalChallenges
-    showFeedback('complete', allDone ? 'All Challenges Complete!' : `Challenge Complete! (${solvedCount + 1}/${totalChallenges})`)
+    showFeedback('complete', allDone ? 'That was the last one. Well done!' : 'You found every move.')
     updateProgressBar()
     onComplete?.()
   }
@@ -240,20 +263,8 @@ export function openLessonPuzzlePlayer({
     const feedbackEl = overlay.querySelector('#lpp-feedback')
     if (!feedbackEl || !message) return
 
-    const colors = {
-      correct: { bg: '#065f46', border: '#10b981', text: '#a7f3d0', icon: '✓' },
-      wrong: { bg: '#7f1d1d', border: '#ef4444', text: '#fecaca', icon: '✗' },
-      computer: { bg: '#1e3a5f', border: '#60a5fa', text: '#bfdbfe', icon: '🤖' },
-      complete: { bg: '#065f46', border: '#10b981', text: '#a7f3d0', icon: '🎉' }
-    }
-    const c = colors[type] || colors.correct
-
-    const entry = document.createElement('div')
-    entry.style.cssText = `padding:10px 14px;background:${c.bg};border:1px solid ${c.border};border-radius:8px;color:${c.text};font-size:13px;line-height:1.4`
-    entry.innerHTML = `<span style="margin-right:6px">${c.icon}</span>${escapeHtml(message)}`
-    feedbackEl.appendChild(entry)
-
-    // Auto-scroll to latest message
+    const [kind, title] = { correct: ['success', 'Good move'], wrong: ['danger', 'Not the best move'], computer: ['info', 'Reply'], complete: ['success', 'Puzzle solved'], hint: ['info', 'Hint'] }[type]
+    feedbackEl.insertAdjacentHTML('beforeend', banner(kind, title, message))
     feedbackEl.scrollTop = feedbackEl.scrollHeight
   }
 
@@ -265,17 +276,14 @@ export function openLessonPuzzlePlayer({
   function revealHint() {
     if (solved || hintRevealed || moveIndex >= moveSequence.length) return
     const currentMove = moveSequence[moveIndex]
-    if (!currentMove?.hint) return
+    if (!currentMove?.hint) {
+      showFeedback('hint', 'Your teacher left no hint for this move.')
+      hintRevealed = true
+      return
+    }
     hintRevealed = true
 
-    // Append hint as a timeline entry instead of a separate element
-    const feedbackEl = overlay.querySelector('#lpp-feedback')
-    if (!feedbackEl) return
-    const entry = document.createElement('div')
-    entry.style.cssText = 'padding:10px 14px;background:#1e3a5f;border:1px solid #60a5fa;border-radius:8px;color:#bfdbfe;font-size:13px;line-height:1.4'
-    entry.innerHTML = `<span style="margin-right:6px">💡</span>${escapeHtml(currentMove.hint)}`
-    feedbackEl.appendChild(entry)
-    feedbackEl.scrollTop = feedbackEl.scrollHeight
+    showFeedback('hint', currentMove.hint)
   }
 
   function openVideo() {
@@ -291,89 +299,36 @@ export function openLessonPuzzlePlayer({
   }
 
   function updateProgressBar() {
-    const bar = overlay.querySelector('#lpp-progress-fill')
-    const label = overlay.querySelector('#lpp-progress-label')
-    // Current challenge is now solved, so add 1 to solvedCount
-    const newSolved = solvedCount + 1
-    const pct = totalChallenges > 0 ? Math.round((newSolved / totalChallenges) * 100) : 100
-    if (bar) bar.style.width = `${pct}%`
-    if (label) label.textContent = `${pct}%`
+    overlay.querySelector('.ct-solve-dots').innerHTML = progressDots(solvedCount + 1)
+    overlay.querySelector('#lpp-next')?.classList.add('ct-btn--primary')
+  }
+
+  /** The caller counts solved puzzles, so the first dots are the solved ones. */
+  function progressDots(done) {
+    return dotsHtml(Array.from({ length: totalChallenges }, (_, i) => (i < done ? true : null)), -1)
   }
 
   // ==================== HTML ====================
 
   function buildPlayerHTML() {
-    const turnLabel = playerColor === 'w' ? 'White to Move' : 'Black to Move'
     const instruction = item.puzzle_instruction || item.title || 'Solve the puzzle'
-    const hasVideo = !!item.puzzle_video_url
-    const progressPct = totalChallenges > 0 ? Math.round((solvedCount / totalChallenges) * 100) : 0
-
     return `
-      <div style="width:100%;height:100%;display:flex;overflow:hidden">
-        <!-- Left: Board -->
-        <div style="flex:1;display:flex;align-items:center;justify-content:center;background:#16213e;padding:16px;min-width:0">
-          <div style="width:min(100%, min(calc(100vh - 32px), 640px));aspect-ratio:1">
-            <div id="lpp-board" style="width:100%;height:100%;border-radius:4px;overflow:hidden"></div>
-          </div>
-        </div>
-
-        <!-- Right: Sidebar -->
-        <div style="width:340px;flex-shrink:0;background:#1a1a2e;display:flex;flex-direction:column;border-left:1px solid #2d2d4a">
-          <!-- Header -->
-          <div style="padding:16px 20px;border-bottom:1px solid #2d2d4a">
-            <button id="lpp-back" style="display:flex;align-items:center;gap:6px;background:none;border:none;cursor:pointer;color:#818cf8;font-size:12px;margin-bottom:8px">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
-              Back
-            </button>
-            <div style="font-size:15px;font-weight:700;color:#e2e8f0">${escapeHtml(courseTitle)}</div>
-          </div>
-
-          <!-- Instruction Card -->
-          <div style="padding:20px;flex:1;overflow-y:auto">
-            <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px">
-              <div style="width:32px;height:32px;border-radius:16px;background:#374151;display:flex;align-items:center;justify-content:center;font-size:14px">♟</div>
-              <span style="padding:4px 10px;background:${playerColor === 'b' ? '#374151' : '#f1f5f9'};color:${playerColor === 'b' ? '#e2e8f0' : '#1e293b'};border-radius:10px;font-size:11px;font-weight:600">${turnLabel}</span>
-            </div>
-
-            <div style="padding:16px;background:#2d2d4a;border-radius:10px;margin-bottom:16px">
-              <div style="font-size:14px;color:#e2e8f0;line-height:1.5">${escapeHtml(instruction)}</div>
-            </div>
-
-            <!-- Move Timeline -->
-            <div id="lpp-feedback" style="display:flex;flex-direction:column;gap:8px"></div>
-          </div>
-
-          <!-- Challenge Progress -->
-          <div style="padding:12px 20px;border-top:1px solid #2d2d4a">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-              <span style="font-size:12px;font-weight:600;color:#94a3b8">Challenge ${challengeIndex + 1} / ${totalChallenges}</span>
-              <span id="lpp-progress-label" style="font-size:11px;color:#64748b">${progressPct}%</span>
-            </div>
-            <div style="height:4px;background:#2d2d4a;border-radius:2px;overflow:hidden">
-              <div id="lpp-progress-fill" style="width:${progressPct}%;height:100%;background:#818cf8;border-radius:2px;transition:width 0.3s"></div>
-            </div>
-          </div>
-
-          <!-- Action Buttons -->
-          <div style="padding:12px 20px;border-top:1px solid #2d2d4a;display:flex;gap:8px">
-            ${hasVideo ? `
-              <button id="lpp-video-btn" style="flex:1;padding:10px;background:#2d2d4a;border:1px solid #3d3d5c;border-radius:8px;color:#e2e8f0;font-size:12px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px">
-                ▶ Video
-              </button>
-            ` : ''}
-            <button id="lpp-hint-btn" style="flex:1;padding:10px;background:#2d2d4a;border:1px solid #3d3d5c;border-radius:8px;color:#e2e8f0;font-size:12px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px">
-              💡 Hint
-            </button>
-          </div>
-
-          <!-- Navigation -->
-          <div style="padding:12px 20px;border-top:1px solid #2d2d4a;display:flex;gap:8px">
-            <button id="lpp-prev" ${challengeIndex <= 0 ? 'disabled' : ''} style="flex:1;padding:8px;background:#2d2d4a;border:1px solid #3d3d5c;border-radius:8px;color:#94a3b8;font-size:12px;cursor:pointer;${challengeIndex <= 0 ? 'opacity:0.4;cursor:default' : ''}">← Prev</button>
-            <button id="lpp-reset" style="padding:8px 12px;background:#2d2d4a;border:1px solid #3d3d5c;border-radius:8px;color:#94a3b8;font-size:12px;cursor:pointer">Reset</button>
-            <button id="lpp-next" ${challengeIndex >= totalChallenges - 1 ? 'disabled' : ''} style="flex:1;padding:8px;background:#2d2d4a;border:1px solid #3d3d5c;border-radius:8px;color:#94a3b8;font-size:12px;cursor:pointer;${challengeIndex >= totalChallenges - 1 ? 'opacity:0.4;cursor:default' : ''}">Next →</button>
-          </div>
-        </div>
-      </div>
-    `
+      <header class="ct-solve-head">
+        <button type="button" class="ct-solve-back" id="lpp-back">${icon('left', 20)}Back</button>
+        <h1>${escapeHtml(courseTitle)}</h1>
+        <div class="ct-solve-count"><span>Puzzle ${challengeIndex + 1} of ${totalChallenges}</span><span class="ct-solve-dots" aria-hidden="true">${progressDots(solvedCount)}</span></div>
+      </header>
+      <main class="ct-solve-main">
+        <div class="ct-solve-board">${boardFrame('<div class="ct-board-live"><div id="lpp-board"></div></div>', playerColor === 'b')}</div>
+        <div class="ct-solve-side"><div class="ct-solve-panel">
+          <div class="ct-solve-wide ct-solve-task"><div><div class="ct-solve-turn">${playerColor === 'w' ? 'White' : 'Black'} to move</div><div class="ct-solve-goal">${escapeHtml(instruction)}</div></div>${button('', { icon: 'flip', size: 44, name: 'Flip board', className: 'ct-on-phone', attrs: { 'data-flip': true } })}</div>
+          <div class="ct-solve-wide ct-solve-feedback" id="lpp-feedback" role="log" aria-label="Moves and hints"></div>
+          ${button('Hint', { icon: 'bulb', size: 44, attrs: { id: 'lpp-hint-btn' } })}
+          ${button('Start over', { icon: 'refresh', size: 44, attrs: { id: 'lpp-reset' } })}
+          ${button('Flip board', { icon: 'flip', size: 44, className: 'ct-on-desktop', attrs: { 'data-flip': true } })}
+          ${item.puzzle_video_url ? button('Video', { icon: 'video', size: 44, attrs: { id: 'lpp-video-btn' } }) : ''}
+          <div class="ct-solve-wide ct-solve-nav">${button('Previous', { icon: 'left', size: 44, attrs: { id: 'lpp-prev', disabled: challengeIndex <= 0 } })}${button('Next', { iconEnd: 'right', size: 44, attrs: { id: 'lpp-next', disabled: challengeIndex >= totalChallenges - 1 } })}</div>
+        </div></div>
+      </main>`
   }
 }
