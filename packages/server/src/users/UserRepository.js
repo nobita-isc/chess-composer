@@ -20,9 +20,9 @@ export class UserRepository {
       const now = new Date().toISOString();
 
       await database.run(
-        `INSERT INTO users (id, username, password_hash, role, student_id, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [id, username, password_hash, role, student_id, now, now]
+        `INSERT INTO users (id, username, password_hash, token_version, role, student_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, username, password_hash, newTokenVersion(), role, student_id, now, now]
       );
 
       return {

@@ -1,6 +1,6 @@
 ---
 title: "My profile: photo, display name, password"
-status: in-progress
+status: completed
 priority: P2
 size: M
 human_effort: 1-2h
@@ -42,8 +42,8 @@ All need sign-in; answers are `{ success, data }` or `{ success: false, error }`
 
 | Phase | Title | Status | Depends on |
 |---|---|---|---|
-| [01](phase-01-server.md) | Server | pending | |
-| [02](phase-02-page.md) | Page | pending | 01 |
+| [01](phase-01-server.md) | Server | completed | |
+| [02](phase-02-page.md) | Page | completed | 01 |
 
 ## Risk Verdict: CAUTION
 

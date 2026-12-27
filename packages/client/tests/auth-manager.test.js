@@ -15,7 +15,7 @@ beforeEach(() => {
   answers = {}
   vi.stubGlobal('fetch', vi.fn((url, options) => {
     calls.push([url, JSON.parse(options.body)])
-    return new Promise((resolve) => { answers[url] = (status, body) => resolve(answer(status, body)) })
+    return new Promise((resolve, reject) => { answers[url] = (status, body) => (status ? resolve(answer(status, body)) : reject(new TypeError('no connection'))) })
   }))
   auth = new AuthManager()
   auth.setTokens(OLD.access_token, OLD.refresh_token)
@@ -35,7 +35,7 @@ it('stores the new tokens; a refresh asked for meanwhile waits and uses them', a
   expect(stored()).toEqual(NEW)
 })
 
-it.each([[401, { success: false }], [200, { success: true, data: OLD }]])('a late answer %i to a refresh does not touch newer tokens', async (status, body) => {
+it.each([[0], [401, { success: false }], [200, { success: true, data: OLD }]])('a late answer %i to a refresh does not touch newer tokens', async (status, body) => {
   const refresh = auth.refreshAccessToken()
   await vi.waitFor(() => expect(calls).toHaveLength(1))
   auth.setTokens(NEW.access_token, NEW.refresh_token) // another tab
@@ -64,4 +64,24 @@ it('keeps the tokens and says why when the password is refused; the next try goe
   answers['/api/auth/password'](200, { success: true, data: NEW })
   await again
   expect(stored()).toEqual(NEW)
+})
+
+it('refreshes once and tries again when the server says the token has ended', async () => {
+  const change = auth.changePassword('a', 'b')
+  await vi.waitFor(() => expect(calls).toHaveLength(1))
+  answers['/api/auth/password'](401, { success: false, error: 'Invalid or expired token' })
+  await vi.waitFor(() => expect(calls).toHaveLength(2))
+  answers['/api/auth/refresh'](200, { success: true, data: pair('middle') })
+  await vi.waitFor(() => expect(calls).toHaveLength(3))
+  answers['/api/auth/password'](200, { success: true, data: NEW })
+  await change
+  expect(stored()).toEqual(NEW)
+})
+
+it('works without AbortSignal.timeout, as on iOS 15', async () => {
+  vi.stubGlobal('AbortSignal', undefined)
+  const refresh = auth.refreshAccessToken()
+  await vi.waitFor(() => expect(calls).toHaveLength(1))
+  answers['/api/auth/refresh'](200, { success: true, data: NEW })
+  expect(await refresh).toBe(true)
 })

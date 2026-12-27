@@ -4,6 +4,7 @@
  */
 
 import { showAppAlert, showAppConfirm, showAppPrompt } from '../shared/app-dialogs.js'
+import { reloadMyProfile } from '../profile/my-profile.js'
 import { avatar } from '../shared/avatar.js'
 import { openDialog } from '../shared/dialog.js'
 import { passwordInput, setupPasswordToggles } from '../shared/password-field.js'
@@ -286,6 +287,7 @@ function showEditUserDialog(apiClient, user, students, onSuccess) {
 
     try {
       await apiClient.updateUser(user.id, data);
+      if (isMe) reloadMyProfile(apiClient).catch(() => {}); // the old name shows until the next start
       closeDialog();
       onSuccess();
     } catch (error) {

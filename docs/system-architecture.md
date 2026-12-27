@@ -442,7 +442,7 @@ await runMigrations()
 5. A new password gives the account a new `token_version`. Refresh tokens of another version are refused, so other
    sessions end within 15 minutes, when their access token does. The browser that changed it gets new tokens.
 
-5. Logout: Client clears localStorage
+6. Logout: Client clears localStorage
 ```
 
 ### Uploaded Lesson Files

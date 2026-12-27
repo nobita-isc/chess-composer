@@ -49,8 +49,9 @@ export function sidebarHtml({ items, active, username, roleLabel }) {
   </div>`
 }
 
-export function phoneHeadHtml(title, subtitle, username, active) {
-  return `<header class="ct-phone-head"><div><h1 class="ct-title">${escapeHtml(title)}</h1><div class="ct-subtitle" data-phone-subtitle>${escapeHtml(subtitle)}</div></div><div class="ct-actions"><button type="button" class="ct-phone-me" data-route="profile"${current(PROFILE, active)} aria-label="My profile">${myAvatar(username)}</button>${button('', { icon: 'logout', size: 44, name: 'Log out', kind: 'quiet', attrs: { 'data-logout': true } })}</div></header>`
+/** @param {{ title: string, subtitle: string, greets?: boolean, username: string, active: string }} opts - greets: the name follows the subtitle */
+export function phoneHeadHtml({ title, subtitle, greets, username, active }) {
+  return `<header class="ct-phone-head"><div><h1 class="ct-title">${escapeHtml(title)}</h1><div class="ct-subtitle" data-phone-subtitle>${escapeHtml(subtitle)}${greets ? ` <span data-my-name>${escapeHtml(shownName(username))}</span>` : ''}</div></div><div class="ct-actions"><button type="button" class="ct-phone-me" data-route="profile"${current(PROFILE, active)} aria-label="My profile">${myAvatar(username)}</button>${button('', { icon: 'logout', size: 44, name: 'Log out', kind: 'quiet', attrs: { 'data-logout': true } })}</div></header>`
 }
 
 export function phoneTabsHtml(items, active) {

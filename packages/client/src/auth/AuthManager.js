@@ -10,6 +10,20 @@ const REFRESH_TOKEN_KEY = 'chess_refresh_token';
 const TOKEN_LOCK = 'chess_tokens';
 const ANSWER_LIMIT_MS = 30_000; // other tabs wait for the lock
 
+/** fetch with a time limit. AbortSignal.timeout does not exist before iOS 16. */
+async function sendJson(url, { method, headers, body }) {
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(), ANSWER_LIMIT_MS);
+  try {
+    const response = await fetch(url, {
+      method, headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal: limit.signal
+    });
+    return { ok: response.ok, status: response.status, data: await response.json() };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export class AuthManager {
   constructor(apiBaseUrl = '/api') {
     this.apiBaseUrl = apiBaseUrl;
@@ -119,29 +133,17 @@ export class AuthManager {
       return false;
     }
 
+    let tokens = null;
     try {
-      const response = await fetch(`${this.apiBaseUrl}/auth/refresh`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: refreshToken }),
-        signal: AbortSignal.timeout(ANSWER_LIMIT_MS)
-      });
+      const { ok, data } = await sendJson(`${this.apiBaseUrl}/auth/refresh`, { method: 'POST', body: { refresh_token: refreshToken } });
+      if (ok && data.success) tokens = data.data;
+    } catch { /* no answer */ }
 
-      const data = await response.json();
-      // Signed out, or signed in again, while waiting: this answer is about tokens nobody uses any more.
-      if (this.getRefreshToken() !== refreshToken) return Boolean(this.getRefreshToken());
-
-      if (!response.ok || !data.success) {
-        this.clearTokens();
-        return false;
-      }
-
-      this.setTokens(data.data.access_token, data.data.refresh_token);
-      return true;
-    } catch {
-      this.clearTokens();
-      return false;
-    }
+    // Signed out, or signed in again, while waiting: this answer is about tokens nobody uses any more.
+    if (this.getRefreshToken() !== refreshToken) return Boolean(this.getRefreshToken());
+    if (tokens) this.setTokens(tokens.access_token, tokens.refresh_token);
+    else this.clearTokens();
+    return Boolean(tokens);
   }
 
   /**
@@ -150,20 +152,24 @@ export class AuthManager {
    */
   async changePassword(currentPassword, newPassword) {
     return this._alone(async () => {
-      if (isTokenExpired(this.getAccessToken()) && !await this._doRefresh()) throw new Error('Your session has ended. Sign in again.');
-      const accessToken = this.getAccessToken();
-      let data;
-      try {
-        const response = await fetch(`${this.apiBaseUrl}/auth/password`, {
+      const send = async () => {
+        const accessToken = this.getAccessToken();
+        const answer = await sendJson(`${this.apiBaseUrl}/auth/password`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-          body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
-          signal: AbortSignal.timeout(ANSWER_LIMIT_MS)
-        });
-        data = await response.json();
-      } catch {
-        throw new Error('No answer from the server. If your current password no longer works, use the new one.');
+          headers: { Authorization: `Bearer ${accessToken}` },
+          body: { current_password: currentPassword, new_password: newPassword }
+        }).catch(() => { throw new Error('No answer from the server. If your current password no longer works, use the new one.'); });
+        return { ...answer, accessToken };
+      };
+      const refresh = async () => { if (!await this._doRefresh()) throw new Error('Your session has ended. Sign in again.'); };
+
+      if (isTokenExpired(this.getAccessToken())) await refresh();
+      let answer = await send();
+      if (answer.status === 401) { // the clock of this device is slow
+        await refresh();
+        answer = await send();
       }
+      const { data, accessToken } = answer;
       if (!data.success) throw new Error(data.error || 'Failed to change the password');
       if (this.getAccessToken() === accessToken) this.setTokens(data.data.access_token, data.data.refresh_token);
     });

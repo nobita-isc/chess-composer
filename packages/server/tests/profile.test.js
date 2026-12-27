@@ -66,7 +66,7 @@ describe('name and photo', () => {
     expect((await call(mai, 'DELETE', '/profile/avatar')).data.avatar).toBeNull()
   })
 
-  it.each([['x'.repeat(50), 200], ['Nguyễn Thị Mai 👩‍🏫', 200], [null, 200], ['x'.repeat(51), 400], ['a\nb', 400], ['a\u202eb', 400], [5, 400], [undefined, 400]])('name %j: %i', async (name, status) => {
+  it.each([['x'.repeat(50), 200], ['Nguyễn Thị Mai 👩‍🏫', 200], [null, 200], ['x'.repeat(51), 400], ['a\nb', 400], ['a\u202eb', 400], ['\u200d', 400], ['\u3164', 400], [5, 400], [undefined, 400]])('name %j: %i', async (name, status) => {
     expect((await call(await login('mai'), 'PUT', '/profile', { display_name: name })).status).toBe(status)
   })
 

@@ -1,7 +1,7 @@
 ---
 phase: 02
 title: "Page"
-status: pending
+status: completed
 size: M
 human_effort: 1h
 dependencies: [01]
@@ -32,9 +32,9 @@ Covers R1-R6, R8.
 - `docs/system-architecture.md`, `docs/codebase-summary.md`, `docs/conventions/deployment/production.md` (modify: a new password now ends sessions)
 
 ## Implementation Steps
-- [ ] 1. Shared parts and frame
-- [ ] 2. Page with three cards: photo and name, password, account
-- [ ] 3. Browser tests, looks on desktop and phone, docs
+- [x] 1. Shared parts and frame
+- [x] 2. Page with three cards: photo and name, password, account
+- [x] 3. Browser tests, looks on desktop and phone, docs
 
 ## Tests
 - `client/tests/profile-page.test.js`: errors shown, passwords that differ are not sent, name is escaped
@@ -43,7 +43,7 @@ Covers R1-R6, R8.
 - `e2e/design-fidelity`: canned answer for `GET /profile`; the drawn screens still match
 
 ## Success Criteria
-- [ ] Works with keyboard and on a phone; no errors in the console
+- [x] Works with keyboard and on a phone; no errors in the console
 
 ## Risk Assessment
 The frame is on every screen: a profile that cannot be loaded must leave it as it is today (first letter, username).

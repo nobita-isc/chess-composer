@@ -27,6 +27,7 @@ export function checkDisplayName(name) {
   const value = (name ?? '').trim()
   if ([...value].length > MAX_NAME) return { error: `The display name can have at most ${MAX_NAME} characters` }
   if (/[\p{Cc}\p{Cf}\p{Co}\p{Cs}]/u.test(value.replaceAll('\u200d', ''))) return { error: 'The display name contains a character that is not allowed' } // emoji may be joined
+  if (value && !/[^\s\u2800\p{Default_Ignorable_Code_Point}]/u.test(value)) return { error: 'The display name needs a character that can be seen' }
   return { value: value || null }
 }
 

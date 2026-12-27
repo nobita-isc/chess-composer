@@ -21,6 +21,11 @@ export function loadMyProfile(apiClient) {
   return loading
 }
 
+/** After the account was changed somewhere else, for example under Users. */
+export async function reloadMyProfile(apiClient) {
+  setMyProfile(await apiClient.getProfile())
+}
+
 /** @returns {() => void} stops listening */
 export function onMyProfile(listener) {
   listeners.add(listener)
