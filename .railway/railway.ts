@@ -2,9 +2,10 @@
  * What runs on Railway. Nothing is deployed by this file alone: see docs/conventions/deployment/production.md.
  *   npm run railway -- plan    shows the changes
  *   npm run railway -- apply   makes them; what is not named here is deleted
- * No GitHub source on purpose: a merge must not deploy by itself. Deploy with `npm run railway -- deploy`.
+ * A merge into main that changes the app deploys by itself, after the tests on GitHub: "Wait for CI" must stay on in
+ * the settings of web. It cannot be set here.
  */
-import { defineRailway, postgres, preserve, project, service, volume } from "railway/iac";
+import { defineRailway, github, postgres, preserve, project, service, volume } from "railway/iac";
 
 const UPLOADS = "/data";
 
@@ -13,7 +14,12 @@ export default defineRailway(() => {
   const uploads = volume("uploads", { sizeMB: 5000, region: "asia-southeast1-eqsg3a" }); // 5000: Hobby plan limit
 
   const web = service("web", {
-    build: { builder: "DOCKERFILE", dockerfilePath: "Dockerfile" },
+    source: github("nobita-isc/chess-composer", { branch: "main" }),
+    build: {
+      builder: "DOCKERFILE",
+      dockerfilePath: "Dockerfile",
+      watchPatterns: ["/packages/**", "/Dockerfile", "/.dockerignore", "/package.json", "/package-lock.json"], // what the image is made of
+    },
     healthcheck: "/health",
     replicas: 1, // a volume belongs to one instance
     volumeMounts: { [UPLOADS]: uploads },
