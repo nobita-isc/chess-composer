@@ -39,6 +39,7 @@ case "$*" in
   run*) echo "source=$SQLITE_PATH" >> "${log}"; exit \${COPY:-0} ;;
 esac`)
   command('npm', `echo "npm $*" >> "${log}"; exit \${TESTS:-0}`)
+  command('npx', `echo "npx $*" >> "${log}"; exit \${LOCK_FILE:-0}`)
   git('init', '-q', '-b', 'main')
   git('add', '.')
   git('commit', '-qm', 'feat: start')
@@ -56,10 +57,11 @@ describe('deploy', () => {
   it('tests, then deploys the app service', () => {
     const { status, calls } = run(['deploy'])
     expect(status).toBe(0)
-    expect(calls).toEqual(['railway config plan --detailed-exit-code', 'npm test', 'npm run test:e2e', expect.stringMatching(/^railway up --ci --service web --message [0-9a-f]+ feat: start$/)])
+    expect(calls).toEqual(['railway config plan --detailed-exit-code', 'npx --yes npm@10 ci --dry-run --ignore-scripts --no-audit --no-fund', 'npm test', 'npm run test:e2e', expect.stringMatching(/^railway up --ci --service web --message [0-9a-f]+ feat: start$/)])
   })
 
   it.each([
+    ['a lock file the image cannot use', { LOCK_FILE: '1' }, ''],
     ['tests that fail', { TESTS: '1' }, ''],
     ['a comparison that fails', { PLAN: '1' }, ''],
     ['a setup that differs and no answer', { PLAN: '2' }, ''],
