@@ -55,5 +55,6 @@
     }
   },
   "hooks": {},
-  "assertions": []
+  "assertions": [],
+  "mode": "auto"
 }
