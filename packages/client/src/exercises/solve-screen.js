@@ -6,7 +6,7 @@
 import { icon } from '../shared/ui-icons.js'
 import { banner, button, escapeHtml } from '../shared/ui-parts.js'
 import { boardFrame } from '../shared/position-board.js'
-import { HINT, scoreText, SOLUTION, totalPoints } from '../student/puzzle-points.js'
+import { HINT, scoreText, SOLUTION, totalPoints, wrongMoves } from '../student/puzzle-points.js'
 
 const NUMBERS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
 const inWords = (n) => NUMBERS[n] || String(n)
@@ -46,22 +46,25 @@ function studentsHtml(students, current) {
     `<button type="button" class="ct-solve-student" data-student="${escapeHtml(s.id)}"${s === current ? ' aria-current="true"' : ''}><span>${escapeHtml(s.name)}</span><span>${gradedCount(s.results)}</span></button>`).join('')}</div></div>`
 }
 
-const HELP_NOTE = {
-  [HINT]: 'Used a hint: 0.75 points when correct.',
-  [SOLUTION]: 'Opened the solution: 0 points, also when marked correct.'
+/** Why a puzzle marked correct gives less than 1 point. */
+function lessPointsNote(help, wrongs) {
+  if (help === SOLUTION) return 'Opened the solution: 0 points, also when marked correct.'
+  if (wrongs > 0) return `Played ${wrongMoves(wrongs)}: 0.5 points when correct.`
+  return help === HINT ? 'Used a hint: 0.75 points when correct.' : ''
 }
 
 function gradeHtml(results, index, student) {
+  const note = lessPointsNote(student.help[index], student.wrongs[index])
   const pressed = (value) => ({ 'aria-pressed': String(results[index] === value) })
   return `<div class="ct-card ct-solve-wide" id="epv-grade"><h2 class="ct-h2">Grade ${escapeHtml(student.name)}</h2>
     <div class="ct-solve-grade">${button('Correct', { icon: 'check', size: 44, attrs: { 'data-action': 'grade-correct', ...pressed(true) } })}${button('Wrong', { icon: 'close', size: 44, attrs: { 'data-action': 'grade-wrong', ...pressed(false) } })}</div>
-    ${HELP_NOTE[student.help[index]] ? `<div class="ct-note">${HELP_NOTE[student.help[index]]}</div>` : ''}
+    ${note ? `<div class="ct-note">${note}</div>` : ''}
     <div class="ct-note" id="epv-grade-status">${gradeSummary(student)}</div></div>`
 }
 
-export function gradeSummary({ results, help }) {
+export function gradeSummary({ results, help, wrongs }) {
   const count = (value) => results.filter((r) => r === value).length
-  return `${count(true)} correct, ${count(false)} wrong, ${count(null)} left: ${scoreText(totalPoints(results, help), results.length)}. Keys: C and X.`
+  return `${count(true)} correct, ${count(false)} wrong, ${count(null)} left: ${scoreText(totalPoints(results, help, wrongs), results.length)}. Keys: C and X.`
 }
 
 /**
@@ -71,11 +74,12 @@ export function gradeSummary({ results, help }) {
  * @param {object} view.puzzle - from convertExercisePuzzle()
  * @param {number} view.index
  * @param {Array} view.results - one entry per puzzle
- * @param {object} [view.student] - { id, name, results, help }: who is being graded
+ * @param {object} [view.student] - { id, name, results, help, wrongs }: who is being graded
  * @param {object[]} [view.students] - everyone being graded
  * @param {Array<{ label: string, icon: string }>} [view.extraActions]
+ * @param {string} [view.note] - how points are counted, shown under the buttons
  */
-export function solveScreenHtml({ title, backLabel, puzzle, index, results, student, students = [], extraActions = [] }) {
+export function solveScreenHtml({ title, backLabel, puzzle, index, results, student, students = [], extraActions = [], note = '' }) {
   const total = results.length
   const about = [puzzle.rating ? `Rated ${puzzle.rating}` : '', ...puzzle.themeNames].filter(Boolean).join(', ')
   return `
@@ -97,6 +101,7 @@ export function solveScreenHtml({ title, backLabel, puzzle, index, results, stud
           ${button('Flip board', { icon: 'flip', size: 44, className: 'ct-on-desktop', attrs: { 'data-action': 'flip', 'data-flip': true } })}
           ${button('Solution', { icon: 'eye', size: 44, className: 'ct-solve-solution', attrs: { 'data-action': 'solution' } })}
           <div class="ct-solve-wide ct-solve-nav">${button('Previous', { icon: 'left', size: 44, attrs: { 'data-action': 'prev', disabled: index === 0 } })}${button('Next', { iconEnd: 'right', size: 44, attrs: { 'data-action': 'next', disabled: index === total - 1 } })}</div>
+          ${note ? `<div class="ct-note ct-solve-wide ct-point-rules">${escapeHtml(note)}</div>` : ''}
         </div>
         ${extraActions.length ? `<div class="ct-solve-extra">${extraActions.map((a, i) => button(a.label, { icon: a.icon, size: 44, kind: 'quiet', attrs: { 'data-extra': String(i) } })).join('')}</div>` : ''}
         <div class="ct-solve-about">${about ? `<div>${escapeHtml(about)}</div>` : ''}<div class="ct-solve-fen"><code class="pv-fen-text">${escapeHtml(puzzle.fen)}</code>${button('', { icon: 'copy', size: 32, kind: 'quiet', name: 'Copy FEN', attrs: { 'data-action': 'copy-fen' } })}</div></div>

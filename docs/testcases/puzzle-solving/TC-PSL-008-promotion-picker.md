@@ -37,7 +37,7 @@
   2. Select Rook in picker
 - **Expected Result:**
   - "Not the best move" is shown and the pawn is back on its square
-  - It counts like any wrong move (TC-PSL-005-02 and 005-04)
+  - It counts like any wrong move (TC-PSL-005-02)
 - **Actual Result:** __ fill on execution __
 - **Status:** Pending
 

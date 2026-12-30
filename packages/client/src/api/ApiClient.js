@@ -502,12 +502,14 @@ export class ApiClient {
   /**
    * Save what a student did; the server works out the score.
    * @param {string} studentExerciseId
-   * @param {string} puzzleResults - per puzzle 1 solved, 0 wrong, empty unchanged, comma separated
-   * @param {string} puzzleHints - per puzzle 1 hint, 2 solution opened
+   * @param {object} answers - one place per puzzle, comma separated, empty means unchanged
+   * @param {string} answers.puzzleResults - 1 solved, 0 solution opened
+   * @param {string} answers.puzzleHints - 1 hint, 2 solution opened
+   * @param {string} [answers.puzzleWrongs] - wrong moves so far
    * @returns {Promise<object>} the row as it is stored now
    */
-  async saveStudentAttempt(studentExerciseId, puzzleResults, puzzleHints) {
-    return (await this.put(`/student-exercises/${studentExerciseId}/attempt`, { puzzleResults, puzzleHints })).data;
+  async saveStudentAttempt(studentExerciseId, { puzzleResults, puzzleHints, puzzleWrongs }) {
+    return (await this.put(`/student-exercises/${studentExerciseId}/attempt`, { puzzleResults, puzzleHints, puzzleWrongs })).data;
   }
 
   /**

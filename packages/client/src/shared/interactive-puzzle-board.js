@@ -175,11 +175,12 @@ export class InteractivePuzzleBoard {
     } catch { return }
     if (!move) return
 
-    // Validate against solution (UCI from/to comparison)
-    const isCorrect = expected && move.from === expected.from && move.to === expected.to
+    // Validate against solution (UCI from/to comparison). Any other checkmate is right too, and ends the puzzle.
+    const isExpected = expected && move.from === expected.from && move.to === expected.to
+    const isOtherMate = !isExpected && this._chess.isCheckmate()
 
-    if (isCorrect) {
-      this._moveIndex++
+    if (isExpected || isOtherMate) {
+      this._moveIndex = isOtherMate ? this._solutionMoves.length : this._moveIndex + 1
       this._config.onCorrectMove?.(move.san, this._moveIndex - 1)
 
       if (this._moveIndex >= this._solutionMoves.length) {

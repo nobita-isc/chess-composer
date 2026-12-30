@@ -288,7 +288,7 @@ Domain-specific business logic following repository pattern.
 **Puzzles**: PuzzleCreationService, PuzzleRepository, PuzzleValidator
 **Exercises**: ExerciseService, ExerciseRepository
 
-**Points of a weekly exercise** (`exercises/puzzle-points.js`): solved 1, solved after a hint 0.75, solution opened or wrong 0. `student_exercises.puzzle_results` holds 1, 0 or nothing per puzzle, `puzzle_hints` 0 none, 1 hint, 2 solution. A puzzle with a result is settled: later saves of the student do not change it. The server works out the score; `PUT /:id/finalize` makes it the grade.
+**Points of a weekly exercise** (`exercises/puzzle-points.js`): solved 1, solved after a hint 0.75, solved after a wrong move 0.5, solution opened or wrong 0. `student_exercises.puzzle_results` holds 1, 0 or nothing per puzzle, `puzzle_hints` 0 none, 1 hint, 2 solution, `puzzle_wrongs` the number of wrong moves until it was settled (migration 019). A puzzle with a result is settled: later saves of the student do not change it. The server works out the score; `PUT /:id/finalize` makes it the grade.
 **Students**: StudentRepository
 **Reports**: PuzzleReportManager
 **Lessons**: CourseRepository (courses, lessons, lesson_content, assignments, progress, gamification)

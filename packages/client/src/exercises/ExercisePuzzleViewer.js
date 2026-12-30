@@ -9,7 +9,7 @@ import { showAppConfirm } from '../shared/app-dialogs.js'
 import { isTopLayer, keepTabInside } from '../shared/dialog.js'
 import { setFrameOrientation } from '../shared/position-board.js'
 import { showToast } from '../shared/toast.js'
-import { HINT, parseHelp, parseResults, scoreText, SOLUTION, totalPoints } from '../student/puzzle-points.js'
+import { HINT, parseHelp, parseResults, parseWrongs, POINT_RULES, scoreText, SOLUTION, totalPoints, wrongMoves } from '../student/puzzle-points.js'
 import { nextOpen } from '../student/solve-progress.js'
 import { convertExercisePuzzle } from './exercise-puzzle.js'
 import { exerciseTitleWithWeek } from './exercise-progress-labels.js'
@@ -25,9 +25,9 @@ const nextUngraded = (marks, from) => {
 }
 
 /** What a student reads on a puzzle that no longer counts. */
-function reviewStatus(result, help) {
+function reviewStatus(result, help, wrongs) {
   if (help === SOLUTION) return ['solution', 'You opened the solution', 'This puzzle gives no points. Play it if you like, your score does not change.']
-  if (result === true) return ['success', help === HINT ? 'You solved this puzzle with a hint' : 'You solved this puzzle', 'Play it again if you like. Your score does not change.']
+  if (result === true) return ['success', wrongs ? `You solved this puzzle after ${wrongMoves(wrongs)}` : help === HINT ? 'You solved this puzzle with a hint' : 'You solved this puzzle', 'Play it again if you like. Your score does not change.']
   if (result === false) return ['error', 'This one went wrong', 'Try it again, or open the solution. Your score does not change.']
   return ['hint', 'You did not solve this puzzle', 'Try it now, or open the solution. Your score does not change.']
 }
@@ -59,7 +59,7 @@ export function openExercisePuzzleViewer(exercise, options = {}) {
   }
   const { progress, gradingMode = false, assignments = [], apiClient, extraActions = [] } = options
   const title = exerciseTitleWithWeek(exercise)
-  const students = gradingMode ? assignments.map((a) => ({ id: a.id, name: a.student_name, results: parseResults(a.puzzle_results, puzzles.length), help: parseHelp(a.puzzle_hints, puzzles.length) })) : []
+  const students = gradingMode ? assignments.map((a) => ({ id: a.id, name: a.student_name, results: parseResults(a.puzzle_results, puzzles.length), help: parseHelp(a.puzzle_hints, puzzles.length), wrongs: parseWrongs(a.puzzle_wrongs, puzzles.length) })) : []
   let student = students[0]
   let results = student?.results || progress?.results || options.results || parseResults('', puzzles.length)
 
@@ -86,6 +86,13 @@ export function openExercisePuzzleViewer(exercise, options = {}) {
     el.hidden = false
   }
 
+  /** A puzzle that no longer counts, or that has wrong moves from before. */
+  function showWhereItStands() {
+    const wrongs = progress.wrongs[index]
+    if (!progress.counts(index)) showStatus(...reviewStatus(results[index], progress.help[index], wrongs))
+    else if (wrongs) showStatus('hint', `${wrongMoves(wrongs)} so far`, 'You can still solve this puzzle for 0.5 points.')
+  }
+
   const showDots = () => { $('.ct-solve-dots').innerHTML = dotsHtml(results, index) }
 
   /** The server knew better, for example because the puzzle was settled in another tab. */
@@ -97,7 +104,7 @@ export function openExercisePuzzleViewer(exercise, options = {}) {
       return
     }
     showDots()
-    if (changed.includes(index) && !progress.counts(index)) showStatus(...reviewStatus(results[index], progress.help[index]))
+    if (changed.includes(index) && !progress.counts(index)) showWhereItStands()
   })
 
   function stopBoard() {
@@ -107,18 +114,13 @@ export function openExercisePuzzleViewer(exercise, options = {}) {
     board = null
   }
 
-  function leavePuzzle() {
-    stopBoard()
-    progress?.leave(index)
-  }
-
   function showPuzzle(next) {
     index = next
     const puzzle = puzzles[index]
     const rows = []
-    overlay.innerHTML = solveScreenHtml({ title, backLabel: options.backLabel || 'Close', puzzle, index, results, student, students, extraActions })
+    overlay.innerHTML = solveScreenHtml({ title, backLabel: options.backLabel || 'Close', puzzle, index, results, student, students, extraActions, note: progress && !progress.locked ? POINT_RULES : '' })
     overlay.scrollTop = 0
-    if (progress && !progress.counts(index)) showStatus(...reviewStatus(results[index], progress.help[index]))
+    if (progress) showWhereItStands()
 
     const updateMoves = (solved) => {
       $('#epv-moves').innerHTML = movesHtml(rows, solved)
@@ -139,7 +141,7 @@ export function openExercisePuzzleViewer(exercise, options = {}) {
       onWrongMove: (san) => {
         progress?.wrongMove(index)
         const counts = progress?.counts(index)
-        showStatus('error', 'Not the best move', `${san} is not it. Try again.${counts ? ' If you leave this puzzle now, it counts as wrong.' : ''}`)
+        showStatus('error', 'Not the best move', `${san} is not it. Try again.${counts ? ` ${wrongMoves(progress.wrongs[index])} so far: this puzzle now gives 0.5 points at most.` : ''}`)
         if (!counts) later(() => { if ($('#epv-status').classList.contains('pv-status-error')) $('#epv-status').hidden = true }, WRONG_MOVE_MS)
       },
       onOpponentMove: (san, moveIndex) => {
@@ -154,7 +156,7 @@ export function openExercisePuzzleViewer(exercise, options = {}) {
         options.onSolved?.(index)
         updateMoves(true)
         const text = counted && nextOpen(results) === -1 ? 'That was the last one. Well done!' : 'You found every move.'
-        const score = !progress ? '' : !counted ? ' Your score does not change.' : progress.help[index] === HINT ? ' With a hint: 0.75 points.' : ''
+        const score = !progress ? '' : !counted ? ' Your score does not change.' : progress.wrongs[index] ? ` After ${wrongMoves(progress.wrongs[index])}: 0.5 points.` : progress.help[index] === HINT ? ' With a hint: 0.75 points.' : ''
         showStatus('success', 'Puzzle solved', text + score)
         showDots()
         $('[data-action="hint"]').hidden = true
@@ -167,13 +169,13 @@ export function openExercisePuzzleViewer(exercise, options = {}) {
 
   const goTo = (next) => {
     if (next < 0 || next >= puzzles.length) return
-    leavePuzzle()
+    stopBoard()
     showPuzzle(next)
     overlay.focus()
   }
 
   const close = () => {
-    leavePuzzle()
+    stopBoard()
     document.removeEventListener('keydown', onKey)
     document.body.style.overflow = ''
     overlay.remove()
@@ -185,9 +187,9 @@ export function openExercisePuzzleViewer(exercise, options = {}) {
     else report()
   }
 
-  /** Help on a puzzle that still counts costs points: ask first. @returns {Promise<boolean>} go on */
+  /** Help on a puzzle that still counts costs points, except a hint after a wrong move: ask first. @returns {Promise<boolean>} go on */
   async function mayHelp(kind) {
-    if (!progress?.counts(index) || (kind === 'hint' && progress.help[index])) return true
+    if (!progress?.counts(index) || (kind === 'hint' && (progress.help[index] || progress.wrongs[index]))) return true
     const [asked, shown] = [index, board]
     return (await showAppConfirm(ASK[kind])) && overlay.isConnected && index === asked && board === shown
   }
@@ -213,7 +215,7 @@ export function openExercisePuzzleViewer(exercise, options = {}) {
   }
 
   function showStudent(id) {
-    leavePuzzle()
+    stopBoard()
     student = students.find((s) => String(s.id) === id)
     results = student.results
     showPuzzle(Math.max(0, results.indexOf(null)))
@@ -225,7 +227,7 @@ export function openExercisePuzzleViewer(exercise, options = {}) {
   async function grade(value) {
     if (saving) return
     const graded = index
-    const { id, results: marks, help } = student
+    const { id, results: marks, help, wrongs } = student
     const old = marks[graded]
     const isOpen = () => overlay.isConnected && index === graded && student.id === id
     marks[graded] = value
@@ -237,12 +239,13 @@ export function openExercisePuzzleViewer(exercise, options = {}) {
     }
     show()
     try {
-      saving = apiClient.gradeExercise(id, totalPoints(marks, help), undefined, marks.map((r) => (r === true ? '1' : r === false ? '0' : '')).join(','))
+      saving = apiClient.gradeExercise(id, totalPoints(marks, help, wrongs), undefined, marks.map((r) => (r === true ? '1' : r === false ? '0' : '')).join(','))
         .then((row) => {
           gradesSaved = true
           if (row?.puzzle_results === undefined) return // what the student did meanwhile
           parseResults(row.puzzle_results, marks.length).forEach((r, i) => { marks[i] = r })
           parseHelp(row.puzzle_hints, marks.length).forEach((h, i) => { help[i] = h })
+          parseWrongs(row.puzzle_wrongs, marks.length).forEach((w, i) => { wrongs[i] = w })
         })
       await saving
     } catch (error) {
@@ -256,7 +259,7 @@ export function openExercisePuzzleViewer(exercise, options = {}) {
     if (!isOpen()) return
     const next = nextUngraded(marks, graded)
     if (next !== -1) later(() => goTo(next), NEXT_GRADE_MS)
-    else showStatus('success', 'All puzzles graded', scoreText(totalPoints(marks, help), marks.length))
+    else showStatus('success', 'All puzzles graded', scoreText(totalPoints(marks, help, wrongs), marks.length))
   }
 
   const ACTIONS = {

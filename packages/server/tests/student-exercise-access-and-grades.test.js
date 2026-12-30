@@ -29,7 +29,7 @@ const as = (role, student_id = null) => {
   call.form = (path, body) => app.request(path, { method: 'POST', body })
   return call
 }
-const ANSWERS = { score: 1, puzzleResults: '1,0', puzzleHints: '0,0' }
+const ANSWERS = { puzzleResults: '1,', puzzleHints: '0,0' }
 
 beforeEach(() => {
   shared.db = new Database(':memory:')
@@ -37,7 +37,7 @@ beforeEach(() => {
     CREATE TABLE students (id TEXT PRIMARY KEY, name TEXT);
     CREATE TABLE weekly_exercises (id TEXT PRIMARY KEY, name TEXT, week_start TEXT, week_end TEXT, puzzle_ids TEXT);
     CREATE TABLE student_exercises (id TEXT PRIMARY KEY, student_id TEXT, exercise_id TEXT, score INTEGER, total_puzzles INTEGER,
-      status TEXT, assigned_at TEXT, graded_at TEXT, notes TEXT, answer_pdf_path TEXT, puzzle_results TEXT, puzzle_hints TEXT, is_final INTEGER DEFAULT 0);
+      status TEXT, assigned_at TEXT, graded_at TEXT, notes TEXT, answer_pdf_path TEXT, puzzle_results TEXT, puzzle_hints TEXT, puzzle_wrongs TEXT, is_final INTEGER DEFAULT 0);
     CREATE TABLE stored_files (key TEXT PRIMARY KEY, size INTEGER NOT NULL, created_at TEXT NOT NULL, deleted_at TEXT);
     INSERT INTO students VALUES ('s1', 'A'), ('s2', 'B');
     INSERT INTO weekly_exercises VALUES ('e1', 'W', '2026-01-05', '2026-01-11', 'p1,p2');
@@ -56,7 +56,7 @@ describe('who may use an assignment', () => {
 
   it('lets the owner and an admin in', async () => {
     expect((await as('student', 's1')('/a1/attempt', 'PUT', ANSWERS)).status).toBe(200)
-    expect(row().puzzle_results).toBe('1,0')
+    expect(row().puzzle_results).toBe('1,')
     expect((await as('student', 's1')('/a1')).status).toBe(200)
     expect((await as('admin')('/a1')).status).toBe(200)
   })

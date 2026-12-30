@@ -13,7 +13,7 @@ Student asks for a hint: the app names the piece to move and records that this p
 
 ## Main Flow
 1. Student clicks "Hint"
-2. On the first hint of a puzzle that still counts, the app asks: 0.75 points instead of 1. Cancel costs nothing
+2. On the first hint of a puzzle that still counts, the app asks: 0.75 points instead of 1. Cancel costs nothing. After a wrong move it does not ask, because the hint costs nothing more
 3. System saves the hint at once and says which piece to look at
 4. Student goes on solving
 

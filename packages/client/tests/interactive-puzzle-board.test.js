@@ -397,6 +397,26 @@ describe('InteractivePuzzleBoard — reset()', () => {
 // ==================== edge cases ====================
 
 describe('InteractivePuzzleBoard — edge cases', () => {
+  it('takes another checkmate than the one in the solution, and the puzzle is solved', () => {
+    vi.useFakeTimers()
+    const onWrongMove = vi.fn()
+    const onPuzzleComplete = vi.fn()
+    // Black moves Kh8-g8, then both Ra8 and Rb8 are mate; Ra1-a2 is not.
+    const board = new InteractivePuzzleBoard({
+      fen: '7k/5ppp/8/8/8/8/8/RR5K b - - 0 1', solutionMoves: ['h8g8', 'a1a8'], boardEl: document.createElement('div'),
+      initialDelay: 0, onWrongMove, onPuzzleComplete
+    })
+    board.init()
+    vi.runAllTimers()
+    mockBoardInstance._triggerMove('a1', 'a2')
+    expect(onWrongMove).toHaveBeenCalledTimes(1)
+    mockBoardInstance._triggerMove('b1', 'b8')
+    expect(onWrongMove).toHaveBeenCalledTimes(1)
+    expect(onPuzzleComplete).toHaveBeenCalledTimes(1)
+    board.destroy()
+    vi.useRealTimers()
+  })
+
   it('no solutionMoves: init does not throw', () => {
     vi.useFakeTimers()
     const { boardEl, board } = makeBoard({ solutionMoves: [] })

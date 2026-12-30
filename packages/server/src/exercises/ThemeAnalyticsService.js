@@ -39,7 +39,7 @@ export class ThemeAnalyticsService {
    */
   async getStudentThemeAnalytics(studentId) {
     const assignments = await database.query(
-      `SELECT se.puzzle_results, se.score, se.total_puzzles, we.puzzle_ids
+      `SELECT se.puzzle_results, se.puzzle_wrongs, se.score, se.total_puzzles, we.puzzle_ids
        FROM student_exercises se
        JOIN weekly_exercises we ON se.exercise_id = we.id
        WHERE se.student_id = ? AND se.status = 'graded'`,
@@ -66,7 +66,9 @@ export class ThemeAnalyticsService {
       // Use actual puzzle_results if available, otherwise synthesize from score
       let results
       if (a.puzzle_results) {
-        results = a.puzzle_results.split(',').map(r => r.trim())
+        // Tried but never solved is a miss, not an untouched puzzle
+        const wrongs = (a.puzzle_wrongs || '').split(',')
+        results = a.puzzle_results.split(',').map((r, i) => r.trim() || (Number(wrongs[i]) > 0 ? '0' : ''))
       } else if (a.score !== null && a.total_puzzles > 0) {
         // Synthesize: distribute correct answers across puzzles
         results = puzzleIds.map((_, i) => i < Math.floor(a.score) ? '1' : '0')

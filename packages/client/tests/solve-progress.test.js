@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { parseResults, pointsOf } from '../src/student/puzzle-points.js'
-import { createSolveProgress, isLocked, nextOpen } from '../src/student/solve-progress.js'
+import { createSolveProgress, isLocked, nextOpen, withAnswers } from '../src/student/solve-progress.js'
 import { pointsOf as serverPointsOf } from '../../server/src/exercises/puzzle-points.js'
 
 const NOW = new Date('2026-03-18T10:00:00')
@@ -13,7 +13,7 @@ describe('saving a student\'s progress', () => {
     const { save, progress } = start(open)
     progress.solved(1)
     await progress.settled()
-    expect(save).toHaveBeenCalledWith('a1', { puzzleResults: ',1,', puzzleHints: ',,' })
+    expect(save).toHaveBeenCalledWith('a1', { puzzleResults: ',1,', puzzleHints: ',,', puzzleWrongs: ',,' })
   })
 
   it('continues from what was saved before', async () => {
@@ -21,7 +21,7 @@ describe('saving a student\'s progress', () => {
     expect(nextOpen(progress.results)).toBe(1)
     progress.solved(1)
     await progress.settled()
-    expect(save).toHaveBeenCalledWith('a1', { puzzleResults: ',1,', puzzleHints: ',,' }) // only what changed
+    expect(save).toHaveBeenCalledWith('a1', { puzzleResults: ',1,', puzzleHints: ',,', puzzleWrongs: ',,' }) // only what changed
   })
 
   it.each([
@@ -34,7 +34,7 @@ describe('saving a student\'s progress', () => {
     expect(progress.locked).toBe(true)
     progress.hint(0)
     progress.solved(0)
-    progress.leave(0)
+    progress.wrongMove(0)
     await progress.settled()
     expect(save).not.toHaveBeenCalled()
   })
@@ -44,22 +44,43 @@ describe('saving a student\'s progress', () => {
     expect(isLocked({ ...open, week_end: '2026-03-18' }, new Date('2026-03-19T00:00:01'))).toBe(true)
   })
 
-  it('counts a puzzle as wrong only after a wrong move', async () => {
-    const { save, progress } = start(open)
-    progress.leave(0)
-    await progress.settled()
-    expect(save).not.toHaveBeenCalled()
+  it('saves every wrong move at once, and the puzzle stays open', async () => {
+    const { save, progress } = start({ ...open, puzzle_wrongs: '0,2,0' })
     progress.wrongMove(1)
-    progress.leave(1)
     await progress.settled()
-    expect(save).toHaveBeenLastCalledWith('a1', { puzzleResults: ',0,', puzzleHints: ',,' })
+    expect(save).toHaveBeenLastCalledWith('a1', { puzzleResults: ',,', puzzleHints: ',,', puzzleWrongs: ',3,' })
+    expect(progress.counts(1)).toBe(true)
+    progress.solved(1)
+    progress.wrongMove(1) // playing it again
+    await progress.settled()
+    expect(save).toHaveBeenLastCalledWith('a1', { puzzleResults: ',1,', puzzleHints: ',,', puzzleWrongs: ',3,' })
+    expect(progress.wrongs).toEqual([0, 3, 0])
+  })
+
+  it('keeps its count when the server does not know wrong moves yet, and forgets it after a reset', async () => {
+    const save = vi.fn().mockResolvedValue({ puzzle_results: ',,', puzzle_hints: '0,0,0' })
+    const { progress } = start(open, 3, save)
+    progress.wrongMove(0)
+    await progress.settled()
+    expect(progress.wrongs).toEqual([1, 0, 0])
+    save.mockResolvedValue({ puzzle_results: ',1,', puzzle_hints: '0,0,0', puzzle_wrongs: '0,0,0' })
+    progress.solved(1)
+    await progress.settled()
+    expect(progress.wrongs).toEqual([0, 0, 0])
+  })
+
+  it('reads a waiting "wrong" of an older page as one wrong move', () => {
+    const row = { ...open, puzzle_results: '1,,', puzzle_hints: '0,0,0', puzzle_wrongs: '0,0,2' }
+    expect(withAnswers(row, { puzzleResults: '0,0,0', puzzleHints: ',2,' }, 3))
+      .toMatchObject({ puzzle_results: '1,0,', puzzle_hints: '0,2,0', puzzle_wrongs: '0,0,2' })
+    expect(withAnswers(open, { puzzleResults: '0,,', puzzleHints: ',,' }, 3)).toMatchObject({ puzzle_results: ',,', puzzle_wrongs: '1,0,0' })
   })
 
   it('saves a hint at once, before the puzzle is solved', async () => {
     const { save, progress } = start(open)
     progress.hint(1)
     await progress.settled()
-    expect(save).toHaveBeenCalledWith('a1', { puzzleResults: ',,', puzzleHints: ',1,' })
+    expect(save).toHaveBeenCalledWith('a1', { puzzleResults: ',,', puzzleHints: ',1,', puzzleWrongs: ',,' })
     expect(progress.counts(1)).toBe(true)
   })
 
@@ -69,7 +90,6 @@ describe('saving a student\'s progress', () => {
     progress.hint(1)
     progress.solutionShown(1)
     progress.wrongMove(1)
-    progress.leave(1)
     await progress.settled()
     expect(save).not.toHaveBeenCalled()
     expect(progress.results).toEqual([false, true, null])
@@ -80,7 +100,7 @@ describe('saving a student\'s progress', () => {
     progress.solutionShown(0)
     progress.solved(0)
     await progress.settled()
-    expect(save.mock.calls).toEqual([['a1', { puzzleResults: '0,,', puzzleHints: '2,,' }]])
+    expect(save.mock.calls).toEqual([['a1', { puzzleResults: '0,,', puzzleHints: '2,,', puzzleWrongs: ',,' }]])
   })
 
   it('takes over what the server has, but not over a change made meanwhile', async () => {
@@ -107,7 +127,7 @@ describe('saving a student\'s progress', () => {
     expect(save).toHaveBeenCalledTimes(1)
     finish({})
     await progress.settled()
-    expect(save).toHaveBeenLastCalledWith('a1', { puzzleResults: ',1,', puzzleHints: ',,' })
+    expect(save).toHaveBeenLastCalledWith('a1', { puzzleResults: ',1,', puzzleHints: ',,', puzzleWrongs: ',,' })
   })
 
   it('reports a failed save and sends the result on retry', async () => {
@@ -115,42 +135,13 @@ describe('saving a student\'s progress', () => {
     const { progress } = start(open, 3, save)
     progress.solved(0)
     await progress.settled()
-    expect(progress.unsaved()).toEqual({ puzzleResults: '1,,', puzzleHints: ',,' })
+    expect(progress.unsaved()).toEqual({ puzzleResults: '1,,', puzzleHints: ',,', puzzleWrongs: ',,' })
     await progress.retry()
     expect(progress.unsaved()).toBeNull()
   })
 
-  it('forgets a wrong move once the puzzle is settled, also when the teacher opens it again', async () => {
-    const save = vi.fn().mockResolvedValue({})
-    const { progress } = start(open, 3, save)
-    progress.wrongMove(0)
-    progress.solved(0)
-    progress.wrongMove(0) // playing it again
-    await progress.settled()
-    save.mockResolvedValue({ puzzle_results: ',1,', puzzle_hints: '0,0,0' }) // reset meanwhile
-    progress.solved(1)
-    await progress.settled()
-    progress.leave(0) // only looked at
-    await progress.settled()
-    expect(save).toHaveBeenCalledTimes(2)
-    expect(progress.results).toEqual([null, true, null])
-  })
-
-  it('counts a reload after a wrong move as leaving the puzzle', async () => {
-    let stored = []
-    const triedStore = { load: () => stored, store: (puzzles) => { stored = puzzles } }
-    const visit = (assignment, save = vi.fn().mockResolvedValue({})) => ({ save, progress: createSolveProgress({ assignment, count: 3, save, triedStore, now: NOW }) })
-    visit(open).progress.wrongMove(1)
-    const { save, progress } = visit(open) // the page was loaded again
-    await progress.settled()
-    expect(save.mock.calls).toEqual([['a1', { puzzleResults: ',0,', puzzleHints: ',,' }]])
-    expect(stored).toEqual([])
-    visit(open).progress.wrongMove(2)
-    expect(visit({ ...open, status: 'graded' }).save).not.toHaveBeenCalled()
-  })
-
   it('gives the same points as the server', () => {
-    for (const [mark, result] of [['1', true], ['0', false], ['', null]]) for (const help of [0, 1, 2]) expect(pointsOf(result, help)).toBe(serverPointsOf({ result: mark, help }))
+    for (const [mark, result] of [['1', true], ['0', false], ['', null]]) for (const help of [0, 1, 2]) for (const wrongs of [0, 1, 4]) expect(pointsOf(result, help, wrongs)).toBe(serverPointsOf({ result: mark, help, wrongs }))
   })
 
   it('reads damaged saved text as not solved', () => {

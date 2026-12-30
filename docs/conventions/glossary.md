@@ -11,7 +11,7 @@ Each term here has one meaning in this project. When a request uses a listed ter
 
 | Term | Meaning in this project | Not the same as | Where it appears |
 |---|---|---|---|
-| Settled puzzle | A puzzle of a weekly exercise that has its result: solved, solution opened, or left after a wrong move. It no longer changes the score | Solved | `solve-progress.js`, `puzzle-points.js` |
+| Settled puzzle | A puzzle of a weekly exercise that has its result: solved or solution opened. A puzzle left after a wrong move stays open. It no longer changes the score | Solved | `solve-progress.js`, `puzzle-points.js` |
 | Finalize score | The teacher makes the points the grade (`status` graded) | Close for the student (`is_final`): no more points can be earned, but no grade yet | Results of a student |
 <!-- Example:
 | Order | A customer's confirmed purchase, created when payment succeeds | A cart, or a quote that has not been paid | `orders` table, the Orders page, UC-05 |

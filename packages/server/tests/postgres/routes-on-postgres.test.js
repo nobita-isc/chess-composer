@@ -149,15 +149,15 @@ describe('the app on an empty Postgres', () => {
 
     const mine = `/api/student-exercises/${id.assignment}`
     await ok('student', 'PUT', `${mine}/attempt`, { puzzleResults: ',', puzzleHints: '1,' })
-    const both = await Promise.all([{ puzzleResults: '1,' }, { puzzleResults: ',0', puzzleHints: ',2' }].map((body) => ok('student', 'PUT', `${mine}/attempt`, body)))
+    const both = await Promise.all([{ puzzleResults: '1,', puzzleWrongs: '2,' }, { puzzleResults: ',0', puzzleHints: ',2' }].map((body) => ok('student', 'PUT', `${mine}/attempt`, body)))
     expect(both).toHaveLength(2)
-    expect((await ok('student', 'GET', mine)).data).toMatchObject({ score: 0.75, puzzle_results: '1,0', puzzle_hints: '1,2' })
+    expect((await ok('student', 'GET', mine)).data).toMatchObject({ score: 0.5, puzzle_results: '1,0', puzzle_hints: '1,2', puzzle_wrongs: '2,0' })
     await ok('student', 'PUT', `${mine}/notes`, { notes: 'Hard' })
     const form = new FormData()
     form.append('file', new File(['%PDF-1.4 answer'], 'answer.pdf', { type: 'application/pdf' }))
     await ok('student', 'POST', `${mine}/upload`, form)
     expect((await ok('student', 'GET', `${mine}/download`)).text).toBe('%PDF-1.4 answer')
-    expect((await ok('admin', 'PUT', `${mine}/finalize`)).data).toMatchObject({ score: 0.75, status: 'graded' })
+    expect((await ok('admin', 'PUT', `${mine}/finalize`)).data).toMatchObject({ score: 0.5, status: 'graded' })
     await ok('admin', 'PUT', `${mine}/grade`, { score: 1.25, notes: 'Good' })
     await ok('admin', 'PUT', `${mine}/mark-final`)
     await ok('student', 'GET', `/api/students/${id.student}/exercises`)

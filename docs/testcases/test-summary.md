@@ -1,6 +1,6 @@
 # Test Summary
 
-**Last Updated:** 2026-12-29
+**Last Updated:** 2026-12-30
 **Modules with test cases:** lessons (LSN), weekly-exercises (WEX), puzzle-solving (PSL), puzzle-play (PPL)
 
 Counts are of the files in this folder; 2 obsolete cases (UC-PSL-007) are left out.
@@ -13,9 +13,9 @@ Counts are of the files in this folder; 2 obsolete cases (UC-PSL-007) are left o
 |---|---|---|---|---|---|
 | lessons | 10 | 10 | 30 | 0 | 30 |
 | weekly-exercises | 15 | 15 | 49 | 14 | 35 |
-| puzzle-solving | 10 | 10 | 30 | 26 | 4 |
+| puzzle-solving | 10 | 10 | 32 | 28 | 4 |
 | puzzle-play | 8 | 8 | 19 | 11 | 8 |
-| **Total** | **43** | **43** | **128** | **51** | **77** |
+| **Total** | **43** | **43** | **130** | **53** | **77** |
 
 Use cases without test cases yet: ACC (7), CRS (6), GAM (5), PZL (4), STU (3), VID (2), 27 in total. Automated tests for many of them exist in `e2e/` and in the `tests/` folders of the packages.
 
@@ -25,8 +25,8 @@ Use cases without test cases yet: ACC (7), CRS (6), GAM (5), PZL (4), STU (3), V
 
 | Priority | LSN | WEX | PSL | PPL | Total |
 |---|---|---|---|---|---|
-| P0 | 0 | 0 | 11 | 8 | 19 |
-| P1 | 0 | 0 | 15 | 9 | 24 |
+| P0 | 0 | 0 | 12 | 8 | 20 |
+| P1 | 0 | 0 | 16 | 9 | 25 |
 | P2 | 0 | 0 | 4 | 2 | 6 |
 | Critical | 9 | 14 | 0 | 0 | 23 |
 | High | 12 | 25 | 0 | 0 | 37 |
@@ -41,9 +41,9 @@ LSN and WEX use Critical to Low, PSL and PPL use P0 to P2.
 
 | Type | LSN | WEX | PSL | PPL | Total |
 |---|---|---|---|---|---|
-| Functional | 12 | 20 | 17 | 14 | 63 |
+| Functional | 12 | 20 | 18 | 14 | 64 |
 | Negative | 8 | 10 | 8 | 2 | 28 |
-| Boundary | 1 | 9 | 5 | 1 | 16 |
+| Boundary | 1 | 9 | 6 | 1 | 17 |
 | Edge | 2 | 4 | 0 | 0 | 6 |
 | Auth | 0 | 0 | 0 | 2 | 2 |
 | Security | 7 | 6 | 0 | 0 | 13 |
@@ -114,7 +114,7 @@ A named test covers the rule of the case, not always every step. In puzzle-solvi
 | UC-PSL-002 | Make Correct First Move (Click) | TC-PSL-002-01..02 | 2 |
 | UC-PSL-003 | Make Correct First Move (Drag) | TC-PSL-003-01..02 | 2 |
 | UC-PSL-004 | Reject Illegal Move | TC-PSL-004-01..02 | 2 |
-| UC-PSL-005 | Wrong-but-Legal Move Handling | TC-PSL-005-01..05 | 5 |
+| UC-PSL-005 | Wrong-but-Legal Move Handling | TC-PSL-005-01..07 | 7 |
 | UC-PSL-006 | Use Hint (Reveal Correct Move) | TC-PSL-006-01..05 | 5 |
 | UC-PSL-007 | Reset Puzzle | TC-PSL-007-01..02 | obsolete |
 | UC-PSL-008 | Promotion Picker (Pawn to 8th Rank) | TC-PSL-008-01..03 | 3 |
