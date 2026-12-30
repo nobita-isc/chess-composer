@@ -18,7 +18,7 @@
 - **Expected Result:**
   - Status 200, `success: true`
   - Stored: `score = 1.75`; the sent score 4 is ignored
-  - Stored: `puzzle_results = "1,0,1,"`, `puzzle_hints = "0,0,1,0"`
+  - Stored: `puzzle_results = "1,,1,"`, `puzzle_hints = "0,0,1,0"`, `puzzle_wrongs = "0,1,0,0"`: a `0` without an opened solution is one wrong move, the puzzle stays open
 - **Actual Result:** __ fill on execution __
 - **Status:** Pending
 
@@ -60,12 +60,12 @@
 - **Priority:** Critical
 - **Method:** API
 - **Automation:** `packages/server/tests/puzzle-scoring.test.js`
-- **Precondition:** 4 puzzles; stored `puzzle_results = "1,0,,"`, no help
+- **Precondition:** 4 puzzles; stored `puzzle_results = "1,0,,"`, `puzzle_hints = "0,2,0,0"` (solution of puzzle 2 opened)
 - **Test Data:** `{ "puzzleResults": "0,1,1,", "puzzleHints": "2,1,0,0" }`
 - **Steps:**
   1. `PUT /api/student-exercises/:id/attempt` with the test data
 - **Expected Result:**
-  - Status 200; `puzzle_results = "1,0,1,"`, `puzzle_hints = "0,0,0,0"`, `score = 2`
+  - Status 200; `puzzle_results = "1,0,1,"`, `puzzle_hints = "0,2,0,0"`, `score = 2`
   - Puzzles 1 and 2 keep result and help; only puzzle 3 is new
 - **Actual Result:** __ fill on execution __
 - **Status:** Pending

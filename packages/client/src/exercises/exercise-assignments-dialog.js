@@ -22,16 +22,16 @@ const STATUS = {
 }
 
 function assignmentRow(a) {
-  const { results, done, points } = readRow(a)
+  const { results, done, points, started } = readRow(a)
   const allDone = done === results.length && a.status !== 'graded'
-  const main = done
+  const main = started
     ? button('Results', { size: 32, kind: allDone ? 'primary' : undefined, name: `Results of ${a.student_name}`, attrs: { 'data-action': 'results' } })
     : a.status === 'graded'
     ? button('Edit grade', { size: 32, attrs: { 'data-action': 'quick' } })
     : a.status === 'submitted'
       ? button('Grade', { size: 32, kind: 'primary', attrs: { 'data-action': 'player' } })
       : button('Quick grade', { size: 32, attrs: { 'data-action': 'quick' } })
-  const soFar = done ? `${done} of ${results.length} done, ${scoreText(points, results.length)}` : ''
+  const soFar = started ? `${done} of ${results.length} done, ${scoreText(points, results.length)}` : ''
   const note = a.status === 'graded' ? scoreText(a.score, a.total_puzzles) : soFar || (a.status === 'submitted' ? 'Waiting for a grade' : 'Not started')
   return `<div class="ct-list-row" data-id="${escapeHtml(a.id)}">
     <div class="ct-list-main"><div class="ct-list-title">${escapeHtml(a.student_name)} ${skillBadge(a.skill_level)}</div>
@@ -112,7 +112,7 @@ export async function showExerciseAssignments(apiClient, exerciseId, { openDialo
             onSelect: () => confirmThen({ title: 'Close for the student?', message: `${a.student_name} can no longer earn points in this exercise. Only resetting the score opens it again.`, confirmLabel: 'Close exercise', kind: 'primary' }, () => apiClient.markStudentExerciseAsFinal(a.id), 'Closed for the student')
           }]),
           { label: 'Reset score', icon: 'refresh', danger: true,
-            onSelect: () => confirmThen({ title: 'Reset score?', message: `This clears ${a.student_name}'s score, answers and hints. The exercise can then be solved again for points.`, confirmLabel: 'Reset score' }, () => apiClient.resetStudentExerciseScore(a.id), 'Score reset') }
+            onSelect: () => confirmThen({ title: 'Reset score?', message: `This clears ${a.student_name}'s score, answers, hints and wrong moves. The exercise can then be solved again for points.`, confirmLabel: 'Reset score' }, () => apiClient.resetStudentExerciseScore(a.id), 'Score reset') }
         ])
       }))
     } catch (error) {

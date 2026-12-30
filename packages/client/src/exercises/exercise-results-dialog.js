@@ -3,9 +3,9 @@
 import { openDialog } from '../shared/dialog.js'
 import { showAppConfirm } from '../shared/app-dialogs.js'
 import { badge, banner, button, statCard, table } from '../shared/ui-parts.js'
-import { outcome, pointsOf, readRow, scoreText } from '../student/puzzle-points.js'
+import { outcome, POINT_RULES, pointsOf, readRow, scoreText } from '../student/puzzle-points.js'
 
-const COLUMNS = [{ label: 'Puzzle', width: 24 }, { label: 'Result', width: 52 }, { label: 'Points', width: 24, end: true }]
+const COLUMNS = [{ label: 'Puzzle', width: 22 }, { label: 'Result', width: 40 }, { label: 'Wrong moves', width: 22, end: true }, { label: 'Points', width: 16, end: true }]
 
 /**
  * @param {object} apiClient
@@ -13,7 +13,7 @@ const COLUMNS = [{ label: 'Puzzle', width: 24 }, { label: 'Result', width: 52 },
  * @param {{ onFinalized: () => void, onGradeByHand: () => void }} handlers
  */
 export function showExerciseResults(apiClient, assignment, { onFinalized, onGradeByHand }) {
-  const { results, help, done, points } = readRow(assignment)
+  const { results, help, wrongs, done, points } = readRow(assignment)
   const graded = assignment.status === 'graded'
   const open = results.length - done
   const differs = graded && Number(assignment.score) !== points
@@ -24,12 +24,12 @@ export function showExerciseResults(apiClient, assignment, { onFinalized, onGrad
         ${statCard('Puzzles done', `${done} of ${results.length}`, open ? `${open} open` : 'All done')}
         ${graded ? statCard('Final score', `${Number(assignment.score) || 0} of ${results.length}`, 'Graded') : statCard('Points so far', `${points} of ${results.length}`, 'Not final yet')}
       </div>
-      ${differs ? banner('info', 'The final score differs from the puzzles', `The puzzles give ${scoreText(points, results.length)}. The score was entered by hand, or graded before hints cost points.`) : ''}
+      ${differs ? banner('info', 'The final score differs from the puzzles', `The puzzles give ${scoreText(points, results.length)}. The score was entered by hand, or graded before hints and wrong moves cost points.`) : ''}
       ${table(COLUMNS, results.map((result, i) => {
         const { text, kind, icon } = outcome(result, help[i])
-        return { cells: [`Puzzle ${i + 1}`, badge(text, kind, icon), String(pointsOf(result, help[i]))] }
-      }), { min: 320 })}
-      <div class="ct-note">Solved: 1 point. With a hint: 0.75. Solution opened, wrong or open: 0.</div>
+        return { cells: [`Puzzle ${i + 1}`, badge(text, kind, icon), String(wrongs[i]), String(pointsOf(result, help[i], wrongs[i]))] }
+      }), { min: 420 })}
+      <div class="ct-note">${POINT_RULES}</div>
       <div class="ct-field-error" role="alert" hidden></div>`,
     footerHtml: button('Close', { attrs: { 'data-dialog-close': true } }) +
       button('Grade by hand', { attrs: { 'data-action': 'by-hand' } }) +

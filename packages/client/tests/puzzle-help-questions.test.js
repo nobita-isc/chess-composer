@@ -2,8 +2,9 @@
 /** Help on a puzzle that still counts costs points, so the solve screen asks first. */
 import { afterEach, expect, it, vi } from 'vitest'
 
+let played
 vi.mock('../src/shared/interactive-puzzle-board.js', () => ({
-  InteractivePuzzleBoard: class { init() {} destroy() {} getState() { return { isComplete: false, currentMoveIndex: 0 } } }
+  InteractivePuzzleBoard: class { constructor(config) { played = config } init() {} destroy() {} getState() { return { isComplete: false, currentMoveIndex: 0 } } }
 }))
 const { openExercisePuzzleViewer } = await import('../src/exercises/ExercisePuzzleViewer.js')
 const { createSolveProgress } = await import('../src/student/solve-progress.js')
@@ -62,4 +63,24 @@ it('starts the puzzle on screen again when the teacher has reset it', async () =
   await progress.settled()
   expect($('#epv-status').hidden).toBe(true)
   expect(progress.counts(0)).toBe(true)
+})
+
+it('tells the student the rule, and after a wrong move what the puzzle still gives', async () => {
+  const { progress } = open({ week_end: '2999-01-01' })
+  expect(document.body.textContent).toContain('After a wrong move, one or more: 0.5 at most')
+  played.onWrongMove('Qd5')
+  played.onWrongMove('Qd6')
+  expect($('#epv-status').textContent).toContain('2 wrong moves so far: this puzzle now gives 0.5 points at most')
+  click('hint') // costs nothing more, so no question
+  await tick()
+  expect($('[data-action="confirm"]')).toBeNull()
+  expect(progress.help).toEqual([1, 0])
+  click('next')
+  click('prev')
+  expect($('#epv-status').textContent).toContain('You can still solve this puzzle for 0.5 points')
+  played.onPuzzleComplete()
+  expect($('#epv-status').textContent).toContain('After 2 wrong moves: 0.5 points')
+  click('next')
+  click('prev')
+  expect($('#epv-status').textContent).toContain('You solved this puzzle after 2 wrong moves')
 })

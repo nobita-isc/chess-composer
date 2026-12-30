@@ -10,15 +10,15 @@ Admin sees what a student did, puzzle by puzzle, and makes the points the grade;
 - `student_exercise` record exists
 
 ## Main Flow
-1. Admin opens "Grade" of an exercise, then "Results" of a student: result, help and points per puzzle, also while the student is still working
+1. Admin opens "Grade" of an exercise, then "Results" of a student: result, help, wrong moves and points per puzzle, also while the student is still working
 2. Admin clicks "Finalize score"; with open puzzles the app asks first, they count 0
 3. System PUTs `/api/student-exercises/:id/finalize`
 4. Server makes the points the score, status graded
 
-Points per puzzle: solved 1 point, solved after a hint 0.75, solution opened, wrong or open 0.
+Points per puzzle: solved 1 point, solved after a hint 0.75, solved after a wrong move 0.5, solution opened, wrong or open 0.
 
 ## By Hand
-- "Grade by hand": Correct or Wrong per puzzle, `PUT /:id/grade` with `{ score, puzzleResults }`. The server works out the score from the marks and the recorded help; a puzzle whose solution was opened stays 0
+- "Grade by hand": Correct or Wrong per puzzle, `PUT /:id/grade` with `{ score, puzzleResults }`. The server works out the score from the marks, the recorded help and the wrong moves; a puzzle whose solution was opened stays 0
 - "Quick grade": any score in steps of 0.25, with notes, `PUT /:id/grade` with `{ score, notes }`
 
 ## Alternate Flows

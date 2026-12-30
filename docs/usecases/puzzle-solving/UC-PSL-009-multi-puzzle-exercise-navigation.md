@@ -20,10 +20,10 @@ Student navigates between multiple puzzles within the same exercise using previo
 
 ## Postconditions
 - Active puzzle index updated
-- A puzzle left after a wrong move is settled as wrong (UC-PSL-005); one left untouched stays open
+- A puzzle that is left unsolved stays open, also after a wrong move (UC-PSL-005)
 
 ## Business Rules
-- Skipping a puzzle without a wrong move costs nothing
+- Skipping a puzzle costs nothing
 - [SRS, section 6](../../requirements/srs.md#6-business-rules--validations): BR-010, BR-012
 - Final puzzle completion triggers UC-PSL-010
 

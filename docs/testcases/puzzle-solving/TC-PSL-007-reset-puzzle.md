@@ -3,7 +3,7 @@
 **UC:** [UC-PSL-007](../../usecases/puzzle-solving/UC-PSL-007-reset-puzzle.md)
 **Module:** puzzle-solving | **Last Updated:** 2026-12-29
 
-> **Obsolete since 2026-12-29:** the solve screen of an exercise has no "Reset" button, and wrong moves are not counted. Do not run these cases. See TC-PSL-005-02 and TC-PSL-005-04; for lesson puzzles TC-PPL-006.
+> **Obsolete since 2026-12-29:** the solve screen of an exercise has no "Reset" button. Do not run these cases. See TC-PSL-005-02 and TC-PSL-005-04; for lesson puzzles TC-PPL-006.
 
 ---
 

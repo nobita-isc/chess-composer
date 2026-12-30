@@ -10,9 +10,9 @@ What a student does is saved after every puzzle and every use of help.
 - `student_exercise` assigned to student
 
 ## Main Flow
-1. Student solves a puzzle, uses help, or leaves a puzzle after a wrong move
-2. System PUTs `/api/student-exercises/:id/attempt` with `{ puzzleResults, puzzleHints }`, empty for puzzles that did not change
-3. Validates: puzzleResults `/^[01,]*$/`, puzzleHints `/^[012,]*$/`
+1. Student solves a puzzle, uses help, or plays a wrong move
+2. System PUTs `/api/student-exercises/:id/attempt` with `{ puzzleResults, puzzleHints, puzzleWrongs }`, empty for puzzles that did not change
+3. Validates: puzzleResults `/^[01,]*$/`, puzzleHints `/^[012,]*$/`, puzzleWrongs `/^[0-9,]*$/`
 4. Service keeps settled puzzles, adds the new ones and works out the score; a sent score is ignored
 5. Returns 200 with updated assignment data
 
@@ -21,6 +21,8 @@ What a student does is saved after every puzzle and every use of help.
 - 2a. No connection → kept on the device and sent later
 - 3c. `puzzleResults` invalid chars → 400 "Invalid puzzleResults format"
 - 3d. `puzzleHints` invalid chars → 400 "Invalid puzzleHints format"
+- 3e. `puzzleWrongs` invalid chars → 400 "Invalid puzzleWrongs format"
+- 4a. A result `0` without an opened solution comes from an older page: it counts as one wrong move, and the puzzle stays open
 
 ## Postconditions
 - `student_exercises` attempt fields updated

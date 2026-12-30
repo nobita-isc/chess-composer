@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** A student's answers survive failed saves and quick reopening, and older results never replace newer ones. */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { asColumns, mergeAttempt, readAnswers } from '../../server/src/exercises/puzzle-points.js'
+import { asColumns, mergeAttempt, readAnswers, storedAnswers } from '../../server/src/exercises/puzzle-points.js'
 
 let queue = []
 let viewer
@@ -16,15 +16,15 @@ vi.mock('../src/shared/toast.js', () => ({ showToast: vi.fn() }))
 const { openStudentExercise } = await import('../src/student/open-exercise.js')
 const { flushSyncQueue, initSyncManager } = await import('../src/shared/sync-manager.js')
 
-const listed = { id: 'a1', student_id: 's1', exercise_id: 'e1', status: 'assigned', puzzle_results: null, puzzle_hints: null }
+const listed = { id: 'a1', student_id: 's1', exercise_id: 'e1', status: 'assigned', puzzle_results: null, puzzle_hints: null, total_puzzles: 3 }
 const URL = '/api/student-exercises/a1/attempt'
 
 /** A server that keeps answers by the real rules. */
 function server({ row = {}, online = true } = {}) {
   const state = { online, row: { ...listed, ...row } }
-  const save = async (results, hints) => {
+  const save = async ({ puzzleResults: results, puzzleHints: help, puzzleWrongs: wrongs }) => {
     if (!state.online) throw new TypeError('Failed to fetch')
-    Object.assign(state.row, asColumns(mergeAttempt(readAnswers(state.row.puzzle_results, state.row.puzzle_hints, 3), readAnswers(results, hints, 3))))
+    Object.assign(state.row, asColumns(mergeAttempt(storedAnswers(state.row), readAnswers({ results, help, wrongs }, 3))))
     return { ...state.row }
   }
   return {
@@ -32,8 +32,8 @@ function server({ row = {}, online = true } = {}) {
     baseUrl: '/api',
     getExercise: async () => ({ puzzles: [{}, {}, {}] }),
     getStudentExercises: async () => [{ ...state.row }],
-    saveStudentAttempt: vi.fn((id, results, hints) => save(results, hints)),
-    send: vi.fn((item) => save(item.body.puzzleResults, item.body.puzzleHints))
+    saveStudentAttempt: vi.fn((id, answers) => save(answers)),
+    send: vi.fn((item) => save(item.body))
   }
 }
 const waiting = (puzzleResults, puzzleHints = null) => ({ id: 'old', url: URL, method: 'PUT', body: { puzzleResults, puzzleHints } })
@@ -121,14 +121,17 @@ describe('openStudentExercise', () => {
     expect(api.state.row.puzzle_results).toBe('1,,')
   })
 
-  it('remembers a wrong move over a reload', async () => {
+  it('knows the wrong moves of the visit before, and opens at that puzzle again', async () => {
     const api = server()
     await openStudentExercise(api, listed)
     viewer.progress.wrongMove(0)
+    viewer.progress.wrongMove(0)
+    await viewer.onClose()
     await openStudentExercise(api, listed)
+    expect(viewer.startIndex).toBe(0)
+    viewer.progress.solved(0)
     await viewer.progress.settled()
-    expect(viewer.startIndex).toBe(1)
-    expect(api.state.row.puzzle_results).toBe('0,,')
+    expect(api.state.row).toMatchObject({ score: 0.5, puzzle_results: '1,,', puzzle_wrongs: '2,0,0' })
   })
 
   it('does not bring old results back when the teacher resets while it is open', async () => {

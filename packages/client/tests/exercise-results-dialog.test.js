@@ -3,7 +3,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { showExerciseResults } from '../src/exercises/exercise-results-dialog.js'
 
-const row = { id: 'a1', student_name: '<i>Mori</i>', status: 'assigned', score: 1.75, total_puzzles: 5, puzzle_results: '1,1,0,0,', puzzle_hints: '0,1,2,0,1' }
+const row = { id: 'a1', student_name: '<i>Mori</i>', status: 'assigned', score: 1.75, total_puzzles: 5, puzzle_results: '1,1,0,0,', puzzle_hints: '0,1,2,0,1', puzzle_wrongs: '0,0,1,0,3' }
 const $ = (selector) => document.querySelector(selector)
 const open = (more = {}, finalizeExerciseScore = vi.fn(async () => {})) => {
   const onFinalized = vi.fn()
@@ -15,10 +15,16 @@ afterEach(() => { document.body.innerHTML = '' })
 it('lists result and points of every puzzle', () => {
   open()
   expect([...document.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent))).toEqual([
-    ['Solved', '1'], ['Solved with a hint', '0.75'], ['Solution opened', '0'], ['Wrong', '0'], ['Open, hint used', '0']
+    ['Solved', '0', '1'], ['Solved with a hint', '0', '0.75'], ['Solution opened', '1', '0'], ['Wrong', '0', '0'], ['Open, hint used', '3', '0']
   ])
   expect(document.body.textContent).toContain('1.75 of 5')
   expect($('i')).toBeNull()
+})
+
+it('gives half a point after wrong moves', () => {
+  open({ puzzle_results: '1,1,,,', puzzle_hints: '0,1,0,0,0', puzzle_wrongs: '4,1,0,0,0' })
+  expect([...document.querySelectorAll('tbody tr')].slice(0, 2).map((tr) => tr.lastElementChild.textContent)).toEqual(['0.5', '0.5'])
+  expect(document.body.textContent).toContain('1 of 5')
 })
 
 it('asks before it finalizes with open puzzles, and does nothing on cancel', async () => {

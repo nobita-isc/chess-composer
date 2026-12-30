@@ -20,11 +20,11 @@ After the student completes all moves in a puzzle, the system saves the result; 
 6. If all puzzles are done, the teacher can finalize the score (UC-WEX-005)
 
 ## Postconditions
-- `student_exercises`: `puzzle_results`, `puzzle_hints` and `score` updated
+- `student_exercises`: `puzzle_results`, `puzzle_hints`, `puzzle_wrongs` and `score` updated
 - The puzzle is settled: it can be played again, but result, help and score stay
 
 ## Business Rules
-- Points per puzzle: solved 1 point, solved after a hint 0.75, solution opened, wrong or open 0
+- Points per puzzle: solved 1 point, solved after a hint 0.75, solved after a wrong move 0.5, solution opened, wrong or open 0
 - Saving the same again, or something else for a settled puzzle, changes nothing
 - Must be authenticated; when the session ends mid-solve the answer waits in the browser
 - [SRS, section 6](../../requirements/srs.md#6-business-rules--validations): BR-009, BR-010, BR-013

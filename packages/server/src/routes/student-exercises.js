@@ -70,7 +70,7 @@ studentExercises.put('/:id/attempt', async (c) => {
   try {
     const id = c.req.param('id');
     const body = await c.req.json();
-    const { puzzleResults, puzzleHints } = body; // the score follows from them
+    const { puzzleResults, puzzleHints, puzzleWrongs } = body; // the score follows from them
 
     if (puzzleResults !== undefined && puzzleResults !== null) {
       if (typeof puzzleResults !== 'string' || !/^[01,]*$/.test(puzzleResults)) {
@@ -84,7 +84,13 @@ studentExercises.put('/:id/attempt', async (c) => {
       }
     }
 
-    const result = await exerciseService.saveStudentAttempt(id, puzzleResults || null, puzzleHints || null);
+    if (puzzleWrongs !== undefined && puzzleWrongs !== null) {
+      if (typeof puzzleWrongs !== 'string' || !/^[0-9,]*$/.test(puzzleWrongs)) {
+        return c.json({ success: false, error: 'Invalid puzzleWrongs format' }, 400);
+      }
+    }
+
+    const result = await exerciseService.saveStudentAttempt(id, { results: puzzleResults, help: puzzleHints, wrongs: puzzleWrongs });
 
     if (!result.success) return c.json({ success: false, error: result.error }, 400);
     return c.json({ success: true, data: result.data });

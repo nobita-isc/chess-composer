@@ -194,6 +194,7 @@ export class ExerciseRepository {
     if (data.notes !== undefined) { updates.push('notes = ?'); params.push(data.notes); }
     if (data.puzzle_results !== undefined) { updates.push('puzzle_results = ?'); params.push(data.puzzle_results); }
     if (data.puzzle_hints !== undefined) { updates.push('puzzle_hints = ?'); params.push(data.puzzle_hints); }
+    if (data.puzzle_wrongs !== undefined) { updates.push('puzzle_wrongs = ?'); params.push(data.puzzle_wrongs); }
     if (data.is_final !== undefined) { updates.push('is_final = ?'); params.push(data.is_final); }
     if (data.status === 'graded') { updates.push('graded_at = ?'); params.push(new Date().toISOString()); }
 
@@ -206,8 +207,8 @@ export class ExerciseRepository {
     if (onlyOpen || onlyUngraded) where += " AND COALESCE(status, 'assigned') <> 'graded'";
     if (onlyOpen) where += ' AND COALESCE(is_final, 0) = 0';
     if (unchangedSince) {
-      where += " AND COALESCE(puzzle_results, '') = ? AND COALESCE(puzzle_hints, '') = ?";
-      params.push(unchangedSince.puzzle_results || '', unchangedSince.puzzle_hints || '');
+      where += " AND COALESCE(puzzle_results, '') = ? AND COALESCE(puzzle_hints, '') = ? AND COALESCE(puzzle_wrongs, '') = ?";
+      params.push(unchangedSince.puzzle_results || '', unchangedSince.puzzle_hints || '', unchangedSince.puzzle_wrongs || '');
     }
     const { changes } = await database.run(
       `UPDATE student_exercises SET ${updates.join(', ')} WHERE ${where}`,
@@ -279,7 +280,7 @@ export class ExerciseRepository {
 
       await database.run(
         `UPDATE student_exercises
-         SET status = 'assigned', graded_at = NULL, score = 0, puzzle_results = NULL, puzzle_hints = NULL, is_final = 0
+         SET status = 'assigned', graded_at = NULL, score = 0, puzzle_results = NULL, puzzle_hints = NULL, puzzle_wrongs = NULL, is_final = 0
          WHERE id = ?`,
         [id]
       );

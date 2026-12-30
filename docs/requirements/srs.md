@@ -80,8 +80,8 @@ Solving the puzzles of a weekly exercise. This is where points are earned.
 | ID | Requirement | Priority |
 |----|------------|----------|
 | FR-PSL-001 | A student solves puzzles on a board by click or drag; the opponent's replies are played by the app | Critical |
-| FR-PSL-002 | An exercise opens at the first open puzzle and shows which puzzles are solved, wrong or open | High |
-| FR-PSL-003 | A wrong move is taken back and may be tried again (BR-012) | Critical |
+| FR-PSL-002 | An exercise opens at the first open puzzle, shows which puzzles are solved, wrong or open, and tells the student how points are counted | High |
+| FR-PSL-003 | A wrong move is taken back, counted, and may be tried again until the puzzle is solved (BR-012) | Critical |
 | FR-PSL-004 | "Hint" names the piece to move; "Solution" shows the moves. While the puzzle counts, the app first asks and names the price | Critical |
 | FR-PSL-005 | Each puzzle counts once; a settled puzzle can be played again without changing result, help or score | Critical |
 | FR-PSL-006 | Results and help are saved after each change; without a connection they wait on the device and are sent later | High |
@@ -217,8 +217,11 @@ stateDiagram-v2
     Open --> OpenHint: hint
     Open --> Solved: all moves right (1 point)
     OpenHint --> SolvedHint: all moves right (0.75)
-    Open --> Wrong: left after a wrong move (0)
-    OpenHint --> Wrong: left after a wrong move (0)
+    Open --> OpenWrong: wrong move
+    OpenHint --> OpenWrong: wrong move
+    OpenWrong --> OpenWrong: wrong move or hint
+    OpenWrong --> SolvedAfterWrong: all moves right (0.5)
+    OpenWrong --> SolutionOpened: solution (0)
     Open --> SolutionOpened: solution (0)
     OpenHint --> SolutionOpened: solution (0)
 ```
@@ -294,7 +297,7 @@ Errors that every endpoint can answer: 401 not signed in, 403 wrong role or not 
 | Method and path | Role | Request | Response | Errors |
 |---|---|---|---|---|
 | `GET /api/student-exercises/:id` | admin, own | | the assignment | |
-| `PUT /api/student-exercises/:id/attempt` | admin, own | `{ puzzleResults, puzzleHints }`; empty places for unchanged puzzles; a sent `score` is ignored | the assignment as stored | 400 format, graded or closed |
+| `PUT /api/student-exercises/:id/attempt` | admin, own | `{ puzzleResults, puzzleHints, puzzleWrongs }`; empty places for unchanged puzzles; a sent `score` is ignored | the assignment as stored | 400 format, graded or closed |
 | `PUT /api/student-exercises/:id/finalize` | admin | | the assignment | 400 already graded |
 | `PUT /api/student-exercises/:id/grade` | admin | `{ score, notes, puzzleResults }`; `score` required, replaced when marks are sent | the assignment | 400 |
 | `PUT /api/student-exercises/:id/mark-final` | admin | | the assignment | 400 |
@@ -384,6 +387,7 @@ Ids are text unless noted; times are ISO text. The migrations in `packages/serve
 | total_puzzles | whole number | highest possible score |
 | puzzle_results | text, one place per puzzle: `1` solved, `0` wrong, empty open | for example `1,0,,` |
 | puzzle_hints | text, one place per puzzle: `0` none, `1` hint, `2` solution opened | for example `1,0,0,0` |
+| puzzle_wrongs | text, one place per puzzle: wrong moves before it was settled; empty in rows from before 2026-12-30 | for example `0,3,0,0` |
 | is_final | 0 or 1 | closed for the student |
 | notes, answer_pdf_path, assigned_at, graded_at | text | |
 
@@ -401,15 +405,15 @@ Ids are text unless noted; times are ISO text. The migrations in `packages/serve
 | BR-006 | The account `admin` cannot be deleted; nobody changes their own password under User management | ACC | Server |
 | BR-007 | A student record needs a name; the email must be valid; the level is beginner, intermediate or advanced | STU | Server |
 | BR-008 | A created puzzle needs a valid position and a solution whose moves are all legal; the rating is 500 to 3500 | PZL | Both |
-| BR-009 | Points per puzzle: solved 1, solved after a hint 0.75, solution opened, wrong or open 0 | WEX, PSL | Both |
-| BR-010 | A puzzle is settled when it is solved, its solution is opened, or it is left after a wrong move. A settled puzzle takes no other result and no help from the student | WEX, PSL | Both |
+| BR-009 | Points per puzzle: solved 1, solved after a hint 0.75, solved after one or more wrong moves 0.5 (with or without a hint), solution opened, wrong or open 0 | WEX, PSL | Both |
+| BR-010 | A puzzle is settled when it is solved or its solution is opened. Leaving it after a wrong move keeps it open. A settled puzzle takes no other result and no help from the student | WEX, PSL | Both |
 | BR-011 | Recorded help is never taken back; several hints on one puzzle cost the same as one | PSL | Both |
-| BR-012 | Wrong moves are free while the student stays on the puzzle. Closing or reloading the page counts as leaving; it is recorded when the exercise opens again in that browser | PSL | Client |
-| BR-013 | The server works out the score from results and help; a score sent with an attempt is ignored | WEX, PSL | Server |
+| BR-012 | Every wrong move is counted and saved at once until the puzzle is settled; the number never goes down except by a reset. A checkmate other than the one in the solution is not a wrong move: it solves the puzzle | PSL | Both |
+| BR-013 | The server works out the score from results, help and wrong moves; a score sent with an attempt is ignored | WEX, PSL | Server |
 | BR-014 | A graded or closed exercise takes no more answers, notes or PDF from the student | WEX | Server |
 | BR-015 | Finalizing makes the points so far the final score, counts open puzzles 0, and works once; after a reset it works again | WEX | Server |
-| BR-016 | A typed score is between 0 and the number of puzzles in steps of 0.25. Marks per puzzle win over the student's results, but recorded help still counts | WEX | Server |
-| BR-017 | A reset sets status `assigned` and score 0, clears results, help and `is_final`, and keeps notes and PDF | WEX | Server |
+| BR-016 | A typed score is between 0 and the number of puzzles in steps of 0.25. Marks per puzzle win over the student's results, but recorded help and wrong moves still count | WEX | Server |
+| BR-017 | A reset sets status `assigned` and score 0, clears results, help, wrong moves and `is_final`, and keeps notes and PDF | WEX | Server |
 | BR-018 | An answer file is a PDF of up to 10 MB | WEX | Server |
 | BR-019 | An item gives its XP (10 unless set) once per student, also after a reset | CRS, PPL | Server |
 | BR-020 | The streak grows by one per day with a finished item and starts again after a missed day. Badges: 7 days, 30 days, first course, each course, each lesson whose puzzles are all solved. Badges are stored, but the app does not show them yet and does not send the puzzle result the lesson badge needs | CRS | Server |
