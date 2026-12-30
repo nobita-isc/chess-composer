@@ -76,7 +76,7 @@ function currentHtml(a, puzzles) {
       <div class="ct-current-title"><div>${badge('Assigned', 'warning')}</div><div class="ct-current-name">${escapeHtml(assignmentTitle(a))}</div><div class="ct-current-next ct-on-desktop">${nextText}</div><div class="ct-exercise-week ct-on-phone">${escapeHtml(weekText(a))}</div></div>
       ${progressCount(solved, a.total_puzzles, 'solved')}${feedback(a)}
       <div class="ct-current-action">${button(action, { kind: 'primary', size: 44, iconEnd: 'right' })}</div>
-      ${next === -1 ? '' : `<div class="ct-note">${POINT_RULES}</div>`}
+      ${next === -1 ? '' : `<div class="ct-note ct-point-rules">${POINT_RULES}</div>`}
     </div>
   </section>`
 }

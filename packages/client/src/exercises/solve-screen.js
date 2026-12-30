@@ -77,7 +77,7 @@ export function gradeSummary({ results, help, wrongs }) {
  * @param {object} [view.student] - { id, name, results, help, wrongs }: who is being graded
  * @param {object[]} [view.students] - everyone being graded
  * @param {Array<{ label: string, icon: string }>} [view.extraActions]
- * @param {string} [view.note] - shown under the buttons
+ * @param {string} [view.note] - how points are counted, shown under the buttons
  */
 export function solveScreenHtml({ title, backLabel, puzzle, index, results, student, students = [], extraActions = [], note = '' }) {
   const total = results.length
@@ -101,7 +101,7 @@ export function solveScreenHtml({ title, backLabel, puzzle, index, results, stud
           ${button('Flip board', { icon: 'flip', size: 44, className: 'ct-on-desktop', attrs: { 'data-action': 'flip', 'data-flip': true } })}
           ${button('Solution', { icon: 'eye', size: 44, className: 'ct-solve-solution', attrs: { 'data-action': 'solution' } })}
           <div class="ct-solve-wide ct-solve-nav">${button('Previous', { icon: 'left', size: 44, attrs: { 'data-action': 'prev', disabled: index === 0 } })}${button('Next', { iconEnd: 'right', size: 44, attrs: { 'data-action': 'next', disabled: index === total - 1 } })}</div>
-          ${note ? `<div class="ct-note ct-solve-wide">${escapeHtml(note)}</div>` : ''}
+          ${note ? `<div class="ct-note ct-solve-wide ct-point-rules">${escapeHtml(note)}</div>` : ''}
         </div>
         ${extraActions.length ? `<div class="ct-solve-extra">${extraActions.map((a, i) => button(a.label, { icon: a.icon, size: 44, kind: 'quiet', attrs: { 'data-extra': String(i) } })).join('')}</div>` : ''}
         <div class="ct-solve-about">${about ? `<div>${escapeHtml(about)}</div>` : ''}<div class="ct-solve-fen"><code class="pv-fen-text">${escapeHtml(puzzle.fen)}</code>${button('', { icon: 'copy', size: 32, kind: 'quiet', name: 'Copy FEN', attrs: { 'data-action': 'copy-fen' } })}</div></div>

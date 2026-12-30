@@ -41,9 +41,9 @@ LSN and WEX use Critical to Low, PSL and PPL use P0 to P2.
 
 | Type | LSN | WEX | PSL | PPL | Total |
 |---|---|---|---|---|---|
-| Functional | 12 | 20 | 17 | 14 | 63 |
+| Functional | 12 | 20 | 18 | 14 | 64 |
 | Negative | 8 | 10 | 8 | 2 | 28 |
-| Boundary | 1 | 9 | 5 | 1 | 16 |
+| Boundary | 1 | 9 | 6 | 1 | 17 |
 | Edge | 2 | 4 | 0 | 0 | 6 |
 | Auth | 0 | 0 | 0 | 2 | 2 |
 | Security | 7 | 6 | 0 | 0 | 13 |
