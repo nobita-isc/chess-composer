@@ -134,6 +134,31 @@ describe('openStudentExercise', () => {
     expect(api.state.row).toMatchObject({ score: 0.5, puzzle_results: '1,,', puzzle_wrongs: '2,0,0' })
   })
 
+  it('keeps wrong moves when the page is loaded again while a save hangs', async () => {
+    const api = server()
+    const { saveStudentAttempt } = api
+    api.saveStudentAttempt = vi.fn(() => new Promise(() => {}))
+    await openStudentExercise(api, listed)
+    viewer.progress.wrongMove(0)
+    viewer.progress.wrongMove(1)
+    viewer.progress.wrongMove(1)
+    api.saveStudentAttempt = saveStudentAttempt
+    await openStudentExercise(api, listed) // the first page is gone, nothing was answered
+    expect(viewer.progress.wrongs).toEqual([1, 2, 0])
+    await viewer.progress.settled()
+    expect(api.state.row.puzzle_wrongs).toBe('1,2,0')
+    expect(localStorage.length).toBe(0)
+  })
+
+  it('counts a wrong move that the page from before only remembered', async () => {
+    localStorage.setItem('chess_wrong_moves_a1', '[1]')
+    const api = server()
+    await openStudentExercise(api, listed)
+    await viewer.progress.settled()
+    expect(api.state.row.puzzle_wrongs).toBe('0,1,0')
+    expect(localStorage.length).toBe(0)
+  })
+
   it('does not bring old results back when the teacher resets while it is open', async () => {
     const api = server({ row: { puzzle_results: '0,1,', puzzle_hints: '2,1,0' } })
     await openStudentExercise(api, { ...listed })

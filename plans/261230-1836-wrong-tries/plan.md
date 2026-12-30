@@ -1,6 +1,6 @@
 ---
 title: "Count wrong moves per puzzle; at most half a point after one"
-status: in-progress
+status: completed
 priority: P2
 size: M
 human_effort: 0.5-1h
@@ -59,11 +59,23 @@ Changes two rules of `plans/261227-2315-puzzle-scoring`: wrong moves were free w
 - Why: same limit as for hints; needs a page left open during the reset
 - Review later: no
 
+### Two tabs at the same moment
+- Chosen: each sends its total, the higher one is kept, so the number can be one too low
+- Alternatives: send increases with an id per move
+- Why: the points are the same, and a save sent twice must not count twice
+- Review later: no
+
+### Both services go live from one merge
+- Chosen: one pull request
+- Alternatives: `api` first, `web` after it is live
+- Why: new pages against the old server only lack the wrong moves for those minutes; the browser keeps them and sends them at the next opening. A puzzle solved in between gives the old points
+- Review later: no
+
 ## Risk
 
 CAUTION: a new nullable column in production, nothing rewritten. The version before ignores `puzzleWrongs` and the column, so going back needs no order; it then settles puzzles as wrong again.
 
-Plan review: by the author, no separate reviewer.
+Plan review: by the author, no separate reviewer. Code review: 4 findings, 2 fixed, 2 recorded as decisions.
 
 ## Out of scope
 

@@ -22,6 +22,26 @@ const drop = async (items) => { for (const item of items) await clearSyncQueueIt
 
 const refused = (error) => [400, 404].includes(error?.status)
 
+/** Wrong moves of one exercise that the server has not confirmed, kept over a reload. */
+function wrongStore(assignmentId) {
+  const key = `chess_wrong_moves_${assignmentId}`
+  return {
+    load() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(key))
+        // Before wrong moves were counted this was a list of puzzles with at least one.
+        return (Array.isArray(saved) ? Object.fromEntries(saved.map((i) => [i, 1])) : saved) || {}
+      } catch { return {} }
+    },
+    store(wrongs) {
+      try {
+        if (Object.keys(wrongs).length) localStorage.setItem(key, JSON.stringify(wrongs))
+        else localStorage.removeItem(key)
+      } catch { /* no storage in this browser */ }
+    }
+  }
+}
+
 /**
  * @param {object} apiClient
  * @param {object} assignment - row of the student's exercise list; its results may be out of date
@@ -55,6 +75,7 @@ export async function openStudentExercise(apiClient, assignment, { backLabel = '
   const progress = createSolveProgress({
     assignment: current,
     count,
+    wrongStore: wrongStore(row.id),
     save: async (id, answers) => {
       const send = (body) => apiClient.saveStudentAttempt(id, body)
       try {

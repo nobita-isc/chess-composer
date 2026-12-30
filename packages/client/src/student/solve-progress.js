@@ -47,14 +47,18 @@ const format = (results) => results.map(mark).join(',')
  * @param {number} opts.count - number of puzzles
  * @param {(id, answers: { puzzleResults: string, puzzleHints: string, puzzleWrongs: string }) => Promise<object>} opts.save
  *   gets only the puzzles that changed, the others are empty; answers with the row as it is stored
+ * @param {{ load: () => Record<string, number>, store: (wrongs: Record<string, number>) => void }} [opts.wrongStore]
+ *   keeps wrong moves the server has not confirmed, by puzzle, when the page is closed or loaded again during a save
  * @param {(state: 'saving'|'saved'|'failed') => void} [opts.onState]
  */
-export function createSolveProgress({ assignment, count, save, onState, now = new Date() }) {
+export function createSolveProgress({ assignment, count, save, onState, wrongStore, now = new Date() }) {
   const locked = isLocked(assignment, now)
   const results = parseResults(assignment.puzzle_results, count)
   const help = parseHelp(assignment.puzzle_hints, count)
   const wrongs = parseWrongs(assignment.puzzle_wrongs, count)
   let changed = new Set() // puzzles the server does not know the state of
+  const unconfirmed = new Set() // puzzles with wrong moves the server has not answered with
+  const storeWrongs = () => wrongStore?.store(Object.fromEntries([...unconfirmed].map((i) => [i, wrongs[i]])))
   let running = null
   let onChange = null
 
@@ -81,7 +85,12 @@ export function createSolveProgress({ assignment, count, save, onState, now = ne
       changed = new Set()
       onState?.('saving')
       try {
-        takeOver(await save(assignment.id, answersOf(sending)))
+        const row = await save(assignment.id, answersOf(sending))
+        takeOver(row)
+        if (row?.puzzle_wrongs !== undefined) { // a server from before this column confirms nothing
+          sending.forEach((i) => { if (!changed.has(i)) unconfirmed.delete(i) })
+          storeWrongs()
+        }
       } catch {
         changed = new Set([...sending, ...changed])
         onState?.('failed')
@@ -106,6 +115,17 @@ export function createSolveProgress({ assignment, count, save, onState, now = ne
     flush()
   }
 
+  // Wrong moves of an earlier visit that never got an answer.
+  for (const [key, count] of Object.entries(wrongStore?.load() || {})) {
+    const i = Number(key)
+    if (!counts(i) || !(count > wrongs[i])) continue
+    wrongs[i] = count
+    unconfirmed.add(i)
+    changed.add(i)
+  }
+  storeWrongs()
+  flush()
+
   return {
     locked,
     results,
@@ -118,6 +138,8 @@ export function createSolveProgress({ assignment, count, save, onState, now = ne
     wrongMove(i) {
       if (!counts(i)) return
       wrongs[i]++
+      unconfirmed.add(i)
+      storeWrongs()
       change(i, null)
     },
     hint(i) { if (!help[i]) change(i, null, HINT) },
