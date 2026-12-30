@@ -140,6 +140,7 @@ describe('openStudentExercise', () => {
     api.saveStudentAttempt = vi.fn(() => new Promise(() => {}))
     await openStudentExercise(api, listed)
     viewer.progress.wrongMove(0)
+    await vi.waitFor(() => expect(api.saveStudentAttempt).toHaveBeenCalled())
     viewer.progress.wrongMove(1)
     viewer.progress.wrongMove(1)
     api.saveStudentAttempt = saveStudentAttempt

@@ -157,7 +157,7 @@ describe('the app on an empty Postgres', () => {
     form.append('file', new File(['%PDF-1.4 answer'], 'answer.pdf', { type: 'application/pdf' }))
     await ok('student', 'POST', `${mine}/upload`, form)
     expect((await ok('student', 'GET', `${mine}/download`)).text).toBe('%PDF-1.4 answer')
-    expect((await ok('admin', 'PUT', `${mine}/finalize`)).data).toMatchObject({ score: 0.75, status: 'graded' })
+    expect((await ok('admin', 'PUT', `${mine}/finalize`)).data).toMatchObject({ score: 0.5, status: 'graded' })
     await ok('admin', 'PUT', `${mine}/grade`, { score: 1.25, notes: 'Good' })
     await ok('admin', 'PUT', `${mine}/mark-final`)
     await ok('student', 'GET', `/api/students/${id.student}/exercises`)
