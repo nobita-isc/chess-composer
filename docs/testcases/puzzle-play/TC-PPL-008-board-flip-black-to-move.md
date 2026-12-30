@@ -10,7 +10,7 @@
 - **Type:** Functional
 - **Priority:** P1
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-play.spec.ts` §8
+- **Automation:** `e2e/puzzle-play.spec.js` §8
 - **Precondition:**
   - Lesson puzzle FEN active color = 'b' (Black to move)
 - **Steps:**
@@ -31,7 +31,7 @@
 - **Type:** Functional
 - **Priority:** P2
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-play.spec.ts` §8
+- **Automation:** `e2e/puzzle-play.spec.js` §8
 - **Precondition:**
   - Lesson puzzle FEN active color = 'w' (White to move)
 - **Steps:**

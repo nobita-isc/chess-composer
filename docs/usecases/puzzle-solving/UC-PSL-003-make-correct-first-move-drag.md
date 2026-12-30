@@ -2,7 +2,7 @@
 
 **Module:** puzzle-solving
 **Actor:** Student
-**Last Updated:** 2026-05-03
+**Last Updated:** 2026-12-29
 
 ## Description
 Student drags a piece to the correct target square to submit the correct first move.
@@ -22,7 +22,7 @@ Student drags a piece to the correct target square to submit the correct first m
 - Same as UC-PSL-002
 
 ## Business Rules
-- Drag released on illegal square: piece snaps back, no attempt counted
+- Drag released on illegal square: piece snaps back, nothing is counted
 - Drag and click are equivalent input methods
 
 ## Related TCs

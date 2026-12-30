@@ -22,15 +22,18 @@ Points per puzzle: solved 1 point, solved after a hint 0.75, solution opened, wr
 - "Quick grade": any score in steps of 0.25, with notes, `PUT /:id/grade` with `{ score, notes }`
 
 ## Alternate Flows
-- Finalize on a graded exercise → 400
+- Finalize on a graded exercise → 400 "This exercise is already graded"
 - 3a. `score` missing → 400 "Score is required"
-- 3b. `score` < 0 → 400 "Score must be a non-negative number"
+- 3b. `score` < 0 → 400 "Score must be a non-negative number"; not in quarters → 400 "Score must be in steps of 0.25"; above the number of puzzles → 400 "Score must be between 0 and N"
 - 3c. `puzzleResults` invalid format → 400 "Invalid puzzleResults format"
-- 3d. Assignment not found → 400 (service error)
+- 3d. Assignment not found → 400 "Assignment not found"
 
 ## Postconditions
-- `student_exercises.score` and `notes` updated
+- `student_exercises`: `score`, `status`, `graded_at` and `notes` updated
+
+## Business Rules
+[SRS, section 6](../../requirements/srs.md#6-business-rules--validations): BR-009, BR-015, BR-016
 
 ## Related
 - API: `PUT /api/student-exercises/:id/finalize`, `PUT /api/student-exercises/:id/grade`
-- TCs: TC-WEX-005-01..03
+- TCs: TC-WEX-005-01..09

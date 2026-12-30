@@ -2,7 +2,7 @@
 
 **Module:** puzzle-solving
 **Actor:** Student
-**Last Updated:** 2026-05-03
+**Last Updated:** 2026-12-29
 
 ## Description
 Student clicks a piece then clicks the target square to submit the correct first move of a puzzle.
@@ -20,7 +20,7 @@ Student clicks a piece then clicks the target square to submit the correct first
 6. Next move prompt shown
 
 ## Postconditions
-- Move recorded in attempt
+- Nothing is saved until the puzzle is solved
 - Board reflects new position
 - If no engine reply: puzzle solved or next student move awaited
 

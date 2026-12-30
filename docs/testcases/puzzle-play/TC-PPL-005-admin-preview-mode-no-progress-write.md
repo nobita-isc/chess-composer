@@ -1,26 +1,23 @@
 # TC-PPL-005: Admin Preview Mode — No Progress Write
 
 **UC:** [UC-PPL-005](../../usecases/puzzle-play/UC-PPL-005-admin-preview-mode-no-progress-write.md)
-**Module:** puzzle-play | **Last Updated:** 2026-05-03
+**Module:** puzzle-play | **Last Updated:** 2026-12-29
 
 ---
 
-## TC-PPL-005-01: Admin solves puzzle in preview — no attempt record created
+## TC-PPL-005-01: Admin solves puzzle in preview — nothing saved
 
 - **Type:** Functional
 - **Priority:** P0
-- **Mode:** Automated
-- **Automation:** `e2e/puzzle-play.spec.ts` §5
-- **Precondition:**
-  - Admin authenticated; lesson puzzle content item exists (published)
+- **Mode:** Manual
+- **Precondition:** Admin signed in; course with a puzzle item
 - **Steps:**
-  1. Log in as admin; navigate to lesson puzzle
-  2. Assert preview mode indicator shown (e.g., "Preview" badge)
-  3. Monitor network; solve puzzle completely
-  4. Assert NO `POST /api/lesson-puzzle-attempts` fired
-  5. Assert success animation shown (preview still provides UX feedback)
+  1. Click "Preview" of the course
+  2. Open the item and solve the puzzle
 - **Expected Result:**
-  - Board interactive for admin; completion feedback shown; zero DB writes
+  - "Preview: progress is not saved" is shown
+  - "Puzzle solved" is shown
+  - No `PUT /api/my/content/:id/complete` is sent; `lesson_progress` is unchanged
 - **Actual Result:** __ fill on execution __
 - **Status:** Pending
 
@@ -31,7 +28,7 @@
 - **Type:** Auth
 - **Priority:** P0
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-play.spec.ts` §5
+- **Automation:** `e2e/puzzle-play.spec.js` §5
 - **Precondition:**
   - Lesson in draft state with a puzzle content item
 - **Steps:**
@@ -45,18 +42,17 @@
 
 ---
 
-## TC-PPL-005-03: Student JWT cannot spoof admin preview path
+## TC-PPL-005-03: Account without student record cannot save progress
 
 - **Type:** Auth
 - **Priority:** P0
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-play.spec.ts` §5
-- **Precondition:**
-  - Student authenticated
+- **Automation:** `e2e/puzzle-play.spec.js`, test 5
+- **Precondition:** Admin JWT
 - **Steps:**
-  1. As student, call `POST /api/lesson-puzzle-attempts` with `preview: true` flag in body
-  2. Assert server ignores/rejects preview flag; attempt recorded normally OR 403 returned
+  1. `PUT /api/my/content/:id/complete` with the admin JWT
 - **Expected Result:**
-  - Server enforces role-based preview via JWT role claim, not client flag
+  - Status 403, `{ error: "Student account required" }`
+  - No row in `lesson_progress`
 - **Actual Result:** __ fill on execution __
 - **Status:** Pending

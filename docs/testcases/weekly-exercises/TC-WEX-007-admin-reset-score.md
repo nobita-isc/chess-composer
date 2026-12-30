@@ -1,22 +1,23 @@
 # TC-WEX-007: Admin Resets Student Score
 
 **UC:** [UC-WEX-007](../../usecases/weekly-exercises/UC-WEX-007-admin-reset-score.md)
-**Module:** weekly-exercises | **Last Updated:** 2026-05-03
+**Module:** weekly-exercises | **Last Updated:** 2026-12-29
 
 ---
 
-## TC-WEX-007-01: Reset score — happy path
+## TC-WEX-007-01: Reset score — every puzzle counts again
 
 - **Type:** Functional
 - **Priority:** High
 - **Method:** API
-- **Precondition:** Admin JWT; `student_exercise` with `score = 75`, `is_final = true`
+- **Automation:** `packages/server/tests/puzzle-scoring.test.js`, `packages/server/tests/student-exercise-access-and-grades.test.js`
+- **Precondition:** Admin JWT; 4 puzzles, all solutions opened, `status = "graded"`, `is_final = 1`
 - **Steps:**
   1. `PUT /api/student-exercises/:id/reset-score` with admin JWT
+  2. As the student, `PUT /api/student-exercises/:id/attempt` with `{ "puzzleResults": "1,,,", "puzzleHints": "" }`
 - **Expected Result:**
-  - Status 200, `success: true`
-  - DB: `score = null`, `is_final = false`
-  - Student can submit a new attempt
+  - Status 200; `score = 0`, `status = "assigned"`, `is_final = 0`, `graded_at`, `puzzle_results` and `puzzle_hints` empty
+  - The attempt answers 200; `score = 1`
 - **Actual Result:** __ fill on execution __
 - **Status:** Pending
 

@@ -1,7 +1,9 @@
 # TC-PSL-007: Reset Puzzle
 
 **UC:** [UC-PSL-007](../../usecases/puzzle-solving/UC-PSL-007-reset-puzzle.md)
-**Module:** puzzle-solving | **Last Updated:** 2026-05-03
+**Module:** puzzle-solving | **Last Updated:** 2026-12-29
+
+> **Obsolete since 2026-12-29:** the solve screen of an exercise has no "Reset" button, and wrong moves are not counted. Do not run these cases. See TC-PSL-005-02 and TC-PSL-005-04; for lesson puzzles TC-PPL-006.
 
 ---
 
@@ -10,7 +12,7 @@
 - **Type:** Functional
 - **Priority:** P1
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-solving.spec.ts` §7
+- **Automation:** `e2e/puzzle-solving.spec.js` §7
 - **Precondition:**
   - Puzzle open; student has made ≥1 correct move (mid-solve)
 - **Steps:**
@@ -21,7 +23,7 @@
 - **Expected Result:**
   - Board restored to starting position; student can attempt again
 - **Actual Result:** __ fill on execution __
-- **Status:** Pending
+- **Status:** Obsolete
 
 ---
 
@@ -30,7 +32,7 @@
 - **Type:** Functional
 - **Priority:** P2
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-solving.spec.ts` §7
+- **Automation:** `e2e/puzzle-solving.spec.js` §7
 - **Precondition:**
   - Student made 2 wrong moves then clicked Reset
 - **Steps:**
@@ -41,4 +43,4 @@
 - **Expected Result:**
   - Wrong/hint counts accumulated before reset are preserved in final persistence
 - **Actual Result:** __ fill on execution __
-- **Status:** Pending
+- **Status:** Obsolete

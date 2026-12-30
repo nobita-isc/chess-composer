@@ -1,62 +1,58 @@
 # TC-PPL-003: Solve Multi-Challenge Composed Puzzle
 
 **UC:** [UC-PPL-003](../../usecases/puzzle-play/UC-PPL-003-solve-multi-challenge-composed-puzzle.md)
-**Module:** puzzle-play | **Last Updated:** 2026-05-03
+**Module:** puzzle-play | **Last Updated:** 2026-12-29
 
 ---
 
-## TC-PPL-003-01: Complete all challenges in sequence — overall completion recorded
+## TC-PPL-003-01: Solve all puzzles of an item — item finished
 
 - **Type:** Functional
 - **Priority:** P0
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-play.spec.ts` §3
-- **Precondition:**
-  - Lesson puzzle with 3 challenges; student on challenge 1
+- **Automation:** `e2e/student-course.spec.js`
+- **Precondition:** Item with 3 puzzles, not finished
 - **Steps:**
-  1. Solve challenge 1; assert transition to challenge 2; indicator = "2 of 3"
-  2. Solve challenge 2; assert transition to challenge 3; indicator = "3 of 3"
-  3. Solve challenge 3; assert overall success banner
-  4. Assert `POST /api/lesson-puzzle-attempts` with `completed: true`
+  1. Solve puzzle 1, click "Next"
+  2. Solve puzzle 2, click "Next"
+  3. Solve puzzle 3
 - **Expected Result:**
-  - All 3 challenges solved; overall completion persisted; progress indicator accurate
+  - After puzzle 1 and 2 nothing is sent
+  - After puzzle 3: "That was the last one. Well done!" and one `PUT /api/my/content/:id/complete`
+  - The item is marked as finished
 - **Actual Result:** __ fill on execution __
 - **Status:** Pending
 
 ---
 
-## TC-PPL-003-02: Fail challenge N — challenges 1..N-1 not reset
+## TC-PPL-003-02: Wrong move in one puzzle — the solved ones stay
 
 - **Type:** Functional
 - **Priority:** P1
-- **Mode:** Automated
-- **Automation:** `e2e/puzzle-play.spec.ts` §3
-- **Precondition:**
-  - 3-challenge puzzle; challenges 1 and 2 solved; on challenge 3
+- **Mode:** Manual
+- **Precondition:** Item with 3 puzzles; 1 and 2 solved in this visit, on puzzle 3
 - **Steps:**
-  1. Make a wrong move on challenge 3
-  2. Assert snapback on challenge 3 board
-  3. Navigate back to challenge 2
-  4. Assert challenge 2 shows solved/read-only state (not reset)
+  1. Play a wrong move
+  2. Play the solution
 - **Expected Result:**
-  - Wrong move on challenge 3 does not affect previously solved challenges
+  - "Not the best move" is shown and the move is taken back
+  - Puzzles 1 and 2 need not be solved again; the item is finished after puzzle 3
 - **Actual Result:** __ fill on execution __
 - **Status:** Pending
 
 ---
 
-## TC-PPL-003-03: Score aggregated across all challenges
+## TC-PPL-003-03: Item gives its XP once, whatever the number of puzzles
 
 - **Type:** Functional
-- **Priority:** P2
-- **Mode:** Automated
-- **Automation:** `e2e/puzzle-play.spec.ts` §3
-- **Precondition:**
-  - 2-challenge puzzle; challenge 1 solved clean (score=100), challenge 2 with 2 wrong (score=80)
+- **Priority:** P1
+- **Mode:** Manual
+- **Precondition:** Item with 2 puzzles and 20 XP, never finished
 - **Steps:**
-  1. Solve both challenges with above attempt counts
-  2. Assert API payload score = aggregate (e.g., average or sum per spec)
+  1. Solve puzzle 1 without a wrong move
+  2. Play 2 wrong moves in puzzle 2, then solve it
 - **Expected Result:**
-  - Aggregated score reflects combined performance across challenges
+  - `xp_earned` is 20; wrong moves change nothing
+  - There is no score per puzzle and no average
 - **Actual Result:** __ fill on execution __
 - **Status:** Pending

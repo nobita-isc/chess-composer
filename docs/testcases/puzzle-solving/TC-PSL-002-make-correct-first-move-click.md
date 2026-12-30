@@ -10,7 +10,7 @@
 - **Type:** Functional
 - **Priority:** P0
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-solving.spec.ts` §2
+- **Automation:** `e2e/puzzle-solving.spec.js` §2
 - **Precondition:**
   - Puzzle open; student turn; puzzle solution first move = e2-e4
 - **Test Data:** source = e2, target = e4
@@ -22,7 +22,7 @@
   5. Assert engine reply plays automatically
   6. Assert next student prompt shown
 - **Expected Result:**
-  - Move accepted; board updates; engine reply animates; no wrong-attempt increment
+  - Move accepted; board updates; engine reply animates; nothing is counted as wrong
 - **Actual Result:** __ fill on execution __
 - **Status:** Pending
 
@@ -33,7 +33,7 @@
 - **Type:** Negative
 - **Priority:** P1
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-solving.spec.ts` §2
+- **Automation:** `e2e/puzzle-solving.spec.js` §2
 - **Precondition:**
   - Puzzle open; White to move
 - **Steps:**

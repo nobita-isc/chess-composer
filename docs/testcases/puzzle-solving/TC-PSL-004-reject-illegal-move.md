@@ -10,7 +10,7 @@
 - **Type:** Negative
 - **Priority:** P0
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-solving.spec.ts` §4
+- **Automation:** `e2e/puzzle-solving.spec.js` §4
 - **Precondition:**
   - Puzzle position where moving King to a attacked square is possible to attempt
 - **Test Data:** King move to square covered by opponent piece
@@ -30,7 +30,7 @@
 - **Type:** Negative
 - **Priority:** P1
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-solving.spec.ts` §4
+- **Automation:** `e2e/puzzle-solving.spec.js` §4
 - **Precondition:**
   - Puzzle position has a pinned piece
 - **Steps:**
@@ -39,6 +39,6 @@
   3. Attempt drag to off-pin square; release
   4. Assert snap-back
 - **Expected Result:**
-  - Illegal move blocked; piece returns to origin; no wrong-attempt increment
+  - Illegal move blocked; piece returns to origin; nothing is counted as wrong
 - **Actual Result:** __ fill on execution __
 - **Status:** Pending

@@ -3,25 +3,26 @@
 **Module:** weekly-exercises | **Actor:** Student | **Priority:** P1
 
 ## Description
-Student views their score, admin notes/feedback, and whether the grade is marked final (read-only locked).
+Student sees the final score, how each puzzle went, and the feedback of the teacher.
 
 ## Preconditions
 - Student authenticated
-- `student_exercise` graded (score set)
+- The exercise is assigned to the student
 
 ## Main Flow
-1. Student opens exercise assignment
-2. System GETs `/api/student-exercises/:id`
-3. Response includes `score`, `notes` (admin feedback), `is_final`
-4. UI renders the points, how each puzzle went (solved, with a hint, solution opened, wrong), and feedback; if `is_final = true`, shows "Final" badge and hides resubmit option
+1. Student opens "My exercises"
+2. System GETs `/api/students/:id/exercises`
+3. Each row has `status`, `score`, `puzzle_results`, `puzzle_hints`, `notes` and `is_final`
+4. A graded exercise shows "Graded", the points, how each puzzle went (solved, with a hint, solution opened, wrong, open), the feedback, and "Review"
 
 ## Alternate Flows
-- 3a. Score not yet set → `score: null` shown as "Pending"
-- 3b. `is_final = false` → student can still submit attempt
+- 3a. Not graded and open → "Assigned" with the number of solved puzzles; no final score yet
+- 3b. Answer PDF uploaded, not graded → "Submitted"
+- 3c. Closed by the teacher or the week is over → "Closed" with the reason
 
 ## Postconditions
 - Read-only view
 
 ## Related
-- API: `GET /api/student-exercises/:id`
+- API: `GET /api/students/:id/exercises`, `GET /api/student-exercises/:id`
 - TCs: TC-WEX-014-01..02

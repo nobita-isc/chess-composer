@@ -2,7 +2,7 @@
 
 **Module:** puzzle-solving
 **Actor:** Student, System
-**Last Updated:** 2026-05-03
+**Last Updated:** 2026-12-29
 
 ## Description
 After the student completes all moves in a puzzle, the system saves the result; the server works out the score.
@@ -26,7 +26,8 @@ After the student completes all moves in a puzzle, the system saves the result; 
 ## Business Rules
 - Points per puzzle: solved 1 point, solved after a hint 0.75, solution opened, wrong or open 0
 - Saving the same again, or something else for a settled puzzle, changes nothing
-- Must be authenticated; 401 if token expired mid-solve
+- Must be authenticated; when the session ends mid-solve the answer waits in the browser
+- [SRS, section 6](../../requirements/srs.md#6-business-rules--validations): BR-009, BR-010, BR-013
 
 ## Related TCs
-TC-PSL-010-01, TC-PSL-010-02, TC-PSL-010-03
+TC-PSL-010-01..04

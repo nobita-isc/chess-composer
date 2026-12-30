@@ -10,7 +10,7 @@
 - **Type:** Functional
 - **Priority:** P0
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-solving.spec.ts` §3
+- **Automation:** `e2e/puzzle-solving.spec.js` §3
 - **Precondition:**
   - Puzzle open; student turn; solution first move = d2-d4
 - **Test Data:** drag from d2 → d4
@@ -32,7 +32,7 @@
 - **Type:** Negative
 - **Priority:** P1
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-solving.spec.ts` §3
+- **Automation:** `e2e/puzzle-solving.spec.js` §3
 - **Precondition:**
   - Puzzle open; student turn
 - **Test Data:** drag own piece to occupied-by-own-piece square
@@ -42,6 +42,6 @@
   3. Mouse-up
   4. Assert piece returns to origin
 - **Expected Result:**
-  - Piece snaps back; board unchanged; no attempt counter increment
+  - Piece snaps back; board unchanged; nothing is counted as wrong
 - **Actual Result:** __ fill on execution __
 - **Status:** Pending

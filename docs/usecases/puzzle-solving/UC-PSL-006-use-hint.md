@@ -2,7 +2,7 @@
 
 **Module:** puzzle-solving
 **Actor:** Student
-**Last Updated:** 2026-05-03
+**Last Updated:** 2026-12-29
 
 ## Description
 Student asks for a hint: the app names the piece to move and records that this puzzle had help.
@@ -25,6 +25,7 @@ Student asks for a hint: the app names the piece to move and records that this p
 - "Solution" asks too; it gives the puzzle 0 points and settles it (`puzzle_hints` 2, result 0)
 - On a settled puzzle help is free and not recorded
 - Hint does not auto-play the move; student must still execute it
+- [SRS, section 6](../../requirements/srs.md#6-business-rules--validations): BR-009, BR-011
 
 ## Related TCs
-TC-PSL-006-01, TC-PSL-006-02
+TC-PSL-006-01..05
