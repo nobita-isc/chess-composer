@@ -1,7 +1,7 @@
 # TC-WEX-015: Authorization — Student Cannot Grade, Mark-Final, or Reset-Score
 
 **UC:** [UC-WEX-015](../../usecases/weekly-exercises/UC-WEX-015-authorization-student-cannot-grade.md)
-**Module:** weekly-exercises | **Last Updated:** 2026-05-03
+**Module:** weekly-exercises | **Last Updated:** 2026-12-29
 
 ---
 
@@ -27,12 +27,12 @@
 - **Type:** Security
 - **Priority:** Critical
 - **Method:** API
-- **Precondition:** Student JWT; `student_exercise` with `score = 80`
+- **Precondition:** Student JWT; `student_exercise` with `score = 2`
 - **Steps:**
   1. `PUT /api/student-exercises/:id/reset-score` with student JWT
 - **Expected Result:**
   - Status 403 Forbidden
-  - Score remains 80 in DB
+  - Score remains 2 in DB
 - **Actual Result:** __ fill on execution __
 - **Status:** Pending
 

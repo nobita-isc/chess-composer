@@ -1,7 +1,7 @@
 # TC-PSL-009: Multi-Puzzle Exercise Navigation
 
 **UC:** [UC-PSL-009](../../usecases/puzzle-solving/UC-PSL-009-multi-puzzle-exercise-navigation.md)
-**Module:** puzzle-solving | **Last Updated:** 2026-05-03
+**Module:** puzzle-solving | **Last Updated:** 2026-12-29
 
 ---
 
@@ -10,7 +10,7 @@
 - **Type:** Functional
 - **Priority:** P1
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-solving.spec.ts` §9
+- **Automation:** `e2e/puzzle-solving.spec.js` §9
 - **Precondition:**
   - Exercise with 3 puzzles; student on puzzle 1
 - **Steps:**
@@ -26,39 +26,53 @@
 
 ---
 
-## TC-PSL-009-02: Previous puzzle shown read-only after solve
+## TC-PSL-009-02: Solved puzzle can be played again without changing the score
 
 - **Type:** Functional
 - **Priority:** P1
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-solving.spec.ts` §9
-- **Precondition:**
-  - Student has completed puzzle 1, now on puzzle 2
+- **Automation:** `e2e/puzzle-scoring.spec.js`, `packages/client/tests/solve-progress.test.js`
+- **Precondition:** Exercise open for solving; puzzle 1 solved with a hint (0.75), student on puzzle 2
 - **Steps:**
-  1. Click "Previous" button
-  2. Assert board loads puzzle 1 position (solved state)
-  3. Attempt to click a piece
-  4. Assert board non-interactive
+  1. Click "Previous"
+  2. Play the solution of puzzle 1 again
 - **Expected Result:**
-  - Solved puzzle shown read-only; no new moves accepted
+  - "You solved this puzzle with a hint" is shown and the board can be played
+  - Solving again says "Your score does not change."
+  - `puzzle_results`, `puzzle_hints` and `score` are unchanged
 - **Actual Result:** __ fill on execution __
 - **Status:** Pending
 
 ---
 
-## TC-PSL-009-03: Skip unsolved puzzle — allowed, stays unsolved
+## TC-PSL-009-03: Skip an untouched puzzle — it stays open
 
 - **Type:** Boundary
 - **Priority:** P2
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-solving.spec.ts` §9
-- **Precondition:**
-  - Exercise with 2 puzzles; puzzle 1 unsolved
+- **Automation:** `packages/client/tests/solve-progress.test.js`
+- **Precondition:** Exercise with 2 puzzles; puzzle 1 open, no move played
 - **Steps:**
-  1. Without solving puzzle 1, click "Next" (if available) or navigate directly to puzzle 2
-  2. Assert puzzle 2 loads and is interactive
-  3. Return to puzzle 1; assert it remains unsolved and interactive
+  1. Click "Next"
+  2. Click "Previous"
 - **Expected Result:**
-  - Navigation between puzzles allowed; unsolved puzzles remain interactive
+  - Nothing is saved for puzzle 1
+  - Puzzle 1 still counts and can give 1 point
+- **Actual Result:** __ fill on execution __
+- **Status:** Pending
+
+---
+
+## TC-PSL-009-04: Exercise opens at the first open puzzle
+
+- **Type:** Functional
+- **Priority:** P1
+- **Mode:** Automated
+- **Automation:** `e2e/puzzle-scoring.spec.js`
+- **Precondition:** Exercise with 3 puzzles; puzzles 1 and 2 are settled
+- **Steps:**
+  1. Open the exercise from "My exercises"
+- **Expected Result:**
+  - "Puzzle 3 of 3" is shown
 - **Actual Result:** __ fill on execution __
 - **Status:** Pending

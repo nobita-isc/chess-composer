@@ -2,7 +2,7 @@
 
 **Module:** puzzle-play
 **Actor:** Admin
-**Last Updated:** 2026-05-03
+**Last Updated:** 2026-12-29
 
 ## Description
 Admin views a lesson puzzle content item in preview mode. The board is fully interactive but no student progress is written to the backend.
@@ -19,7 +19,7 @@ Admin views a lesson puzzle content item in preview mode. The board is fully int
 5. Admin can reset and replay freely
 
 ## Postconditions
-- No `lesson_puzzle_attempts` rows created for admin session
+- No `lesson_progress` row is written
 - Board state is ephemeral (resets on navigate away)
 
 ## Business Rules

@@ -1,7 +1,7 @@
 # TC-PPL-006: Reset Within Lesson Context
 
 **UC:** [UC-PPL-006](../../usecases/puzzle-play/UC-PPL-006-reset-within-lesson-context.md)
-**Module:** puzzle-play | **Last Updated:** 2026-05-03
+**Module:** puzzle-play | **Last Updated:** 2026-12-29
 
 ---
 
@@ -10,7 +10,7 @@
 - **Type:** Functional
 - **Priority:** P1
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-play.spec.ts` §6
+- **Automation:** `e2e/puzzle-play.spec.js` §6
 - **Precondition:**
   - Lesson puzzle open; student has made 1 correct move (mid-solve)
 - **Steps:**
@@ -27,21 +27,17 @@
 
 ---
 
-## TC-PPL-006-02: Reset on already-solved puzzle — stays in review mode
+## TC-PPL-006-02: Reset a solved puzzle — can be played again
 
 - **Type:** Boundary
 - **Priority:** P2
-- **Mode:** Automated
-- **Automation:** `e2e/puzzle-play.spec.ts` §6
-- **Precondition:**
-  - Puzzle already completed by student
+- **Mode:** Manual
+- **Precondition:** Item finished; its puzzle is open and solved
 - **Steps:**
-  1. Navigate to solved puzzle
-  2. Click "Reset" (if button present in review mode)
-  3. Assert board shows starting position
-  4. Assert board remains non-interactive (review only)
-  5. Assert no new attempt API call
+  1. Click "Reset"
+  2. Solve the puzzle again
 - **Expected Result:**
-  - Reset in review mode shows starting position but does not re-enable solving
+  - The board shows the starting position and can be played
+  - The item stays finished; no second XP
 - **Actual Result:** __ fill on execution __
 - **Status:** Pending

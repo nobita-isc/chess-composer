@@ -2,7 +2,7 @@
 
 **Module:** puzzle-play
 **Actor:** Student
-**Last Updated:** 2026-05-03
+**Last Updated:** 2026-12-29
 
 ## Description
 Student navigates away from a lesson puzzle before completing it, then returns. System restores the puzzle to starting position (no partial state persisted).
@@ -15,7 +15,7 @@ Student navigates away from a lesson puzzle before completing it, then returns. 
 2. No partial attempt written to backend
 3. Student returns to the same puzzle content item
 4. Board renders at starting position (not mid-solve state)
-5. Student begins solving from scratch; previous wrong/hint counts lost
+5. Student begins solving from scratch
 
 ## Postconditions
 - Board at starting FEN on reopen
@@ -24,8 +24,7 @@ Student navigates away from a lesson puzzle before completing it, then returns. 
 
 ## Business Rules
 - Partial state is intentionally not persisted (simplicity + no resume complexity)
-- If puzzle was previously completed, reopen shows solved/read-only state
-- Wrong/hint counters from abandoned attempt are discarded
+- A finished item stays finished; its puzzle can be played again
 
 ## Related TCs
 TC-PPL-007-01, TC-PPL-007-02

@@ -2,7 +2,7 @@
 
 **Module:** puzzle-solving
 **Actor:** Student
-**Last Updated:** 2026-05-03
+**Last Updated:** 2026-12-29
 
 ## Description
 Student navigates to their weekly exercise and opens an assigned puzzle to solve it interactively.
@@ -21,13 +21,13 @@ Student navigates to their weekly exercise and opens an assigned puzzle to solve
 
 ## Postconditions
 - Board displays correct FEN position
-- Attempt record created or existing attempt resumed
+- Results and help saved earlier are shown; opening alone saves nothing
 - Side-to-move indicator visible
 
 ## Business Rules
 - Only puzzles belonging to assigned exercise are accessible
-- Completed exercises may be viewed read-only
-- If exercise has multiple puzzles, resume from first unsolved
+- A graded, submitted or closed exercise, or one whose week is over, opens for review: its puzzles can be played, but nothing is counted
+- If exercise has multiple puzzles, it opens at the first open one
 
 ## Related TCs
 TC-PSL-001-01, TC-PSL-001-02, TC-PSL-001-03

@@ -10,7 +10,7 @@
 - **Type:** Functional
 - **Priority:** P0
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-play.spec.ts` §1
+- **Automation:** `e2e/puzzle-play.spec.js` §1
 - **Precondition:**
   - Student authenticated; lesson published; contains puzzle content item
 - **Steps:**
@@ -31,7 +31,7 @@
 - **Type:** Negative
 - **Priority:** P1
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-play.spec.ts` §1
+- **Automation:** `e2e/puzzle-play.spec.js` §1
 - **Precondition:**
   - Lesson is in draft/unpublished state
 - **Steps:**
@@ -49,7 +49,7 @@
 - **Type:** Negative
 - **Priority:** P0
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-play.spec.ts` §1
+- **Automation:** `e2e/puzzle-play.spec.js` §1
 - **Precondition:**
   - No active session
 - **Steps:**

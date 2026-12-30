@@ -1,7 +1,7 @@
 # TC-PSL-008: Promotion Picker
 
 **UC:** [UC-PSL-008](../../usecases/puzzle-solving/UC-PSL-008-promotion-picker.md)
-**Module:** puzzle-solving | **Last Updated:** 2026-05-03
+**Module:** puzzle-solving | **Last Updated:** 2026-12-29
 
 ---
 
@@ -10,7 +10,7 @@
 - **Type:** Functional
 - **Priority:** P0
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-solving.spec.ts` §8
+- **Automation:** `e2e/puzzle-solving.spec.js` §8
 - **Precondition:**
   - Puzzle position: White pawn on e7; solution = e7-e8=Q
 - **Steps:**
@@ -30,18 +30,14 @@
 
 - **Type:** Negative
 - **Priority:** P1
-- **Mode:** Automated
-- **Automation:** `e2e/puzzle-solving.spec.ts` §8
-- **Precondition:**
-  - Same as TC-PSL-008-01; solution = e8=Q
+- **Mode:** Manual
+- **Precondition:** Same as TC-PSL-008-01; solution = e8=Q
 - **Steps:**
   1. Move pawn to e8
   2. Select Rook in picker
-  3. Assert wrong-move feedback shown
-  4. Assert board snaps back to pre-promotion position
-  5. Assert wrong-attempt counter +1
 - **Expected Result:**
-  - Wrong promotion treated as wrong-but-legal; snapback; counter incremented
+  - "Not the best move" is shown and the pawn is back on its square
+  - It counts like any wrong move (TC-PSL-005-02 and 005-04)
 - **Actual Result:** __ fill on execution __
 - **Status:** Pending
 

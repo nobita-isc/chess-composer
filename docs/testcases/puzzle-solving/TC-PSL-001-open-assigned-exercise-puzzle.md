@@ -1,7 +1,7 @@
 # TC-PSL-001: Open Assigned Exercise Puzzle
 
 **UC:** [UC-PSL-001](../../usecases/puzzle-solving/UC-PSL-001-open-assigned-exercise-puzzle.md)
-**Module:** puzzle-solving | **Last Updated:** 2026-05-03
+**Module:** puzzle-solving | **Last Updated:** 2026-12-29
 
 ---
 
@@ -10,7 +10,7 @@
 - **Type:** Functional
 - **Priority:** P0
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-solving.spec.ts` §1
+- **Automation:** `e2e/puzzle-solving.spec.js` §1
 - **Precondition:**
   - Student logged in
   - Exercise with 1 puzzle assigned to student; exercise status = open
@@ -21,7 +21,7 @@
   3. Assert side-to-move indicator visible
   4. Assert board is interactive (click a piece → legal squares highlight)
 - **Expected Result:**
-  - Board displays puzzle FEN; correct side highlighted; attempt record created or resumed
+  - Board displays puzzle FEN; correct side highlighted; nothing is saved by opening it
 - **Actual Result:** __ fill on execution __
 - **Status:** Pending
 
@@ -32,7 +32,7 @@
 - **Type:** Negative
 - **Priority:** P1
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-solving.spec.ts` §1
+- **Automation:** `e2e/puzzle-solving.spec.js` §1
 - **Precondition:**
   - Student logged in
   - Exercise exists but is NOT assigned to this student
@@ -46,19 +46,20 @@
 
 ---
 
-## TC-PSL-001-03: Open completed exercise — read-only board
+## TC-PSL-001-03: Open completed exercise — playing changes nothing
 
 - **Type:** Functional
 - **Priority:** P1
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-solving.spec.ts` §1
+- **Automation:** `e2e/puzzle-scoring.spec.js`
 - **Precondition:**
   - Student has already completed all puzzles in the exercise
 - **Steps:**
-  1. Navigate to `/exercises/ex-completed`
+  1. Open the exercise from "My exercises"
   2. Assert board renders
-  3. Attempt to click/drag a piece
+  3. Play the solution of a puzzle again
 - **Expected Result:**
-  - Board visible but non-interactive; solved state indicator shown; no new attempt created
+  - The status says how the puzzle went before; the board can be played
+  - "Your score does not change."; results, help and score are unchanged
 - **Actual Result:** __ fill on execution __
 - **Status:** Pending

@@ -2,7 +2,9 @@
 
 **Module:** puzzle-solving
 **Actor:** Student
-**Last Updated:** 2026-05-03
+**Last Updated:** 2026-12-29
+
+> **Obsolete since 2026-12-29:** the solve screen of an exercise has no "Reset" button. A wrong move is taken back by itself, and "Previous" and "Next" start a puzzle again. The ID stays reserved. For lesson puzzles see UC-PPL-006.
 
 ## Description
 Student resets the current puzzle to its starting position, discarding progress on the current attempt.

@@ -2,7 +2,7 @@
 
 **Module:** puzzle-solving
 **Actor:** Student
-**Last Updated:** 2026-05-03
+**Last Updated:** 2026-12-29
 
 ## Description
 When the correct puzzle move involves a pawn reaching the 8th rank, a promotion picker dialog appears for the student to choose the promotion piece.
@@ -20,7 +20,7 @@ When the correct puzzle move involves a pawn reaching the 8th rank, a promotion 
 
 ## Postconditions
 - Board reflects promoted piece
-- Attempt continues or wrong-attempt counter increments
+- The puzzle goes on, or the move counts as a wrong move (UC-PSL-005)
 
 ## Business Rules
 - Picker must block board input until selection is made

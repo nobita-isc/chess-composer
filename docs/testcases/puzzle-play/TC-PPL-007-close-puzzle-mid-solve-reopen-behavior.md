@@ -1,7 +1,7 @@
 # TC-PPL-007: Close Puzzle Mid-Solve → Reopen Behavior
 
 **UC:** [UC-PPL-007](../../usecases/puzzle-play/UC-PPL-007-close-puzzle-mid-solve-reopen-behavior.md)
-**Module:** puzzle-play | **Last Updated:** 2026-05-03
+**Module:** puzzle-play | **Last Updated:** 2026-12-29
 
 ---
 
@@ -10,7 +10,7 @@
 - **Type:** Functional
 - **Priority:** P1
 - **Mode:** Automated
-- **Automation:** `e2e/puzzle-play.spec.ts` §7
+- **Automation:** `e2e/puzzle-play.spec.js` §7
 - **Precondition:**
   - Lesson puzzle open; student has made 1 correct move (unsolved)
 - **Steps:**
@@ -26,21 +26,17 @@
 
 ---
 
-## TC-PPL-007-02: Reopen already-completed puzzle — shows solved state
+## TC-PPL-007-02: Reopen a finished item
 
 - **Type:** Functional
 - **Priority:** P1
-- **Mode:** Automated
-- **Automation:** `e2e/puzzle-play.spec.ts` §7
-- **Precondition:**
-  - Student has previously completed this puzzle
+- **Mode:** Manual
+- **Precondition:** Item with a puzzle, finished before
 - **Steps:**
-  1. Navigate away from lesson
-  2. Return to the same puzzle content item
-  3. Assert board shows solved/review state
-  4. Assert board non-interactive
-  5. Assert completion badge/indicator shown
+  1. Open the course
+  2. Select the item
 - **Expected Result:**
-  - Completed puzzle opens in read-only review mode on reopen
+  - The item is marked as finished and offers "Reset progress"
+  - "Solve the puzzle" opens the board at the starting position
 - **Actual Result:** __ fill on execution __
 - **Status:** Pending

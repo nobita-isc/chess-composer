@@ -2,7 +2,7 @@
 
 **Module:** puzzle-solving
 **Actor:** Student
-**Last Updated:** 2026-05-03
+**Last Updated:** 2026-12-29
 
 ## Description
 Student navigates between multiple puzzles within the same exercise using previous/next controls.
@@ -15,18 +15,17 @@ Student navigates between multiple puzzles within the same exercise using previo
 1. Student completes or skips current puzzle
 2. "Next Puzzle" button becomes active
 3. Student clicks Next → board loads subsequent puzzle position
-4. Student may click Previous to revisit earlier puzzles (read-only if already solved)
+4. Student may click Previous to revisit earlier puzzles (a settled puzzle can be played again without changing the score)
 5. Progress indicator updates (e.g., "Puzzle 2 of 4")
 
 ## Postconditions
 - Active puzzle index updated
-- Already-solved puzzles shown read-only
-- Unsolved puzzles remain interactive
+- A puzzle left after a wrong move is settled as wrong (UC-PSL-005); one left untouched stays open
 
 ## Business Rules
-- Navigation does not reset attempt counters for completed puzzles
-- Skipping an unsolved puzzle is allowed; it stays unsolved
+- Skipping a puzzle without a wrong move costs nothing
+- [SRS, section 6](../../requirements/srs.md#6-business-rules--validations): BR-010, BR-012
 - Final puzzle completion triggers UC-PSL-010
 
 ## Related TCs
-TC-PSL-009-01, TC-PSL-009-02, TC-PSL-009-03
+TC-PSL-009-01..04

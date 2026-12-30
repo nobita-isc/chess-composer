@@ -17,7 +17,7 @@ What a student does is saved after every puzzle and every use of help.
 5. Returns 200 with updated assignment data
 
 ## Alternate Flows
-- 4a. Exercise graded or closed → 400
+- 4a. Exercise graded or closed → 400 "This exercise is already graded and can no longer be changed"
 - 2a. No connection → kept on the device and sent later
 - 3c. `puzzleResults` invalid chars → 400 "Invalid puzzleResults format"
 - 3d. `puzzleHints` invalid chars → 400 "Invalid puzzleHints format"
@@ -25,6 +25,9 @@ What a student does is saved after every puzzle and every use of help.
 ## Postconditions
 - `student_exercises` attempt fields updated
 
+## Business Rules
+[SRS, section 6](../../requirements/srs.md#6-business-rules--validations): BR-010, BR-013, BR-014
+
 ## Related
 - API: `PUT /api/student-exercises/:id/attempt`
-- TCs: TC-WEX-011-01..03
+- TCs: TC-WEX-011-01..07

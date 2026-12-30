@@ -21,9 +21,9 @@ Admin closes an exercise for one student; student then sees it as read-only.
 
 ## Postconditions
 - `student_exercises.is_final = true`
-- Student UI shows grade as final/locked
+- Student sees "Closed" and can open the exercise only for review
 
 ## Related
 - API: `PUT /api/student-exercises/:id/mark-final`
 - Middleware: `requireRole('admin')`
-- TCs: TC-WEX-006-01..02
+- TCs: TC-WEX-006-01..03

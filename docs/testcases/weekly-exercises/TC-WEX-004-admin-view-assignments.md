@@ -1,7 +1,7 @@
 # TC-WEX-004: Admin Views Student Assignments
 
 **UC:** [UC-WEX-004](../../usecases/weekly-exercises/UC-WEX-004-admin-view-assignments.md)
-**Module:** weekly-exercises | **Last Updated:** 2026-05-03
+**Module:** weekly-exercises | **Last Updated:** 2026-12-29
 
 ---
 
@@ -16,7 +16,7 @@
 - **Expected Result:**
   - Status 200, `success: true`
   - Array length = 3
-  - Each record has `student_id`, `score` (null or number), `is_final`
+  - Each record has `student_id`, `student_name`, `status`, `score`, `puzzle_results`, `puzzle_hints`, `is_final`
 - **Actual Result:** __ fill on execution __
 - **Status:** Pending
 

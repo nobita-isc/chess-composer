@@ -2,7 +2,7 @@
 
 **Module:** puzzle-solving
 **Actor:** Student
-**Last Updated:** 2026-05-03
+**Last Updated:** 2026-12-29
 
 ## Description
 Board silently blocks a move that violates chess rules (e.g., moving into check, wrong piece color).
@@ -18,7 +18,7 @@ Board silently blocks a move that violates chess rules (e.g., moving into check,
 
 ## Postconditions
 - Board position unchanged
-- Attempt counter not incremented
+- Not counted as a wrong move
 - Student may try again
 
 ## Business Rules
